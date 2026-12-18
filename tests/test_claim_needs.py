@@ -434,3 +434,44 @@ def test_better_waiter_not_jumped_and_open_questions(rdb):
     assert claim(rdb, "alpha", "alpha:1")["id"] is None
     assert claim(rdb, "beta", "beta:1")["id"] == hi_beta
     assert task_row(rdb, lo_alpha)["status"] == "queued"
+
+
+def test_res_renew_task_renews_grants_reports_yield_and_checks_actor(rdb):
+    with pytest.raises(psycopg.errors.RaiseException):
+        rdb.execute("SELECT * FROM res_renew_task(1, '')")
+
+    t1 = enqueue(rdb, "multi", agent=AGENT, needs=["gpu:alpha", "emulator:beta"], lease_s=120)
+    assert claim(rdb)["id"] == t1
+    assert rdb.execute("SELECT task_start(%s, %s) AS ok", (t1, CLAIMER)).fetchone()["ok"]
+
+    # Wrong claimer gets nothing and does not renew.
+    rdb.execute("UPDATE resource_requests SET renewed_at = now() - interval '1 minute' WHERE task_id = %s", (t1,))
+    old_times = [r["renewed_at"] for r in task_reqs(rdb, t1)]
+    assert rdb.execute("SELECT * FROM res_renew_task(%s, 'other:1')", (t1,)).fetchall() == []
+    assert [r["renewed_at"] for r in task_reqs(rdb, t1)] == old_times
+
+    # Right claimer renews all granted requests and sees yield_requested = false.
+    rows = rdb.execute("SELECT * FROM res_renew_task(%s, %s)", (t1, CLAIMER)).fetchall()
+    assert [(r["resource"], r["status"], r["yield_requested"]) for r in rows] == [
+        ("emulator:beta", "granted", False),
+        ("gpu:alpha", "granted", False),
+    ]
+    assert all(r["renewed_at"] > old for r, old in zip(task_reqs(rdb, t1), old_times))
+
+    # A yield request on one resource is returned by res_renew_task without preempting.
+    rdb.execute(
+        "UPDATE resource_requests SET yield_requested_at = now() WHERE task_id = %s AND resource = 'gpu:alpha'",
+        (t1,),
+    )
+    rows = rdb.execute("SELECT * FROM res_renew_task(%s, %s)", (t1, CLAIMER)).fetchall()
+    assert [(r["resource"], r["status"], r["yield_requested"]) for r in rows] == [
+        ("emulator:beta", "granted", False),
+        ("gpu:alpha", "granted", True),
+    ]
+
+    # agent_workers role has EXECUTE on res_renew_task.
+    if rdb.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_workers') AS ok").fetchone()["ok"]:
+        assert rdb.execute(
+            "SELECT has_function_privilege('agent_workers', 'res_renew_task(bigint, text)', 'EXECUTE') AS ok"
+        ).fetchone()["ok"]
+
