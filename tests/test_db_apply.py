@@ -296,7 +296,9 @@ def test_history_database_must_adopt_the_baseline(scratch, capsys):
     assert rows["000_baseline.sql"] == apply_mod.sha256(BASELINE) and set(HISTORY) <= set(rows)
     assert run(schema, *ROLE_FLAGS) == 0
     out = capsys.readouterr().out
-    assert "applied" not in out and "skip     000_baseline.sql" in out and "history: 5 ledger rows" in out
+    # the baseline is never re-run; files after it (032 on) are pending on a history database and run once
+    assert "applied  000_baseline.sql" not in out and "skip     000_baseline.sql" in out
+    assert all(f"applied  {n}" in out for n in ORDER if n != "000_baseline.sql") and "history: 5 ledger rows" in out
     assert run(schema, "--adopt-baseline", *ROLE_FLAGS) == 0
     assert "kept     000_baseline.sql" in capsys.readouterr().out
 
