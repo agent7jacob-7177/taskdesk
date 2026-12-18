@@ -1,0 +1,226 @@
+/* Graph tab, the main agent's flow views (tasks 1030, 1031). Colours come from tokens.css only.
+   Lane colours: blue = the owner (--pc-1), yellow = peer agents (--pc-4), orange = CLI runs (--pc-5),
+   pink = Claude Code (--pc-6), green = local Qwen (--pc-3), violet = subagents (--pc-0), grey = schedules. */
+.l-you { --c: var(--pc-1); } .l-peer { --c: var(--pc-4); } .l-cli { --c: var(--pc-5); } .l-cc { --c: var(--pc-6); }
+.l-qwen { --c: var(--pc-3); } .l-sub { --c: var(--pc-0); } .l-sched { --c: var(--hold); }
+
+/* "out right now" strip */
+.fstrip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.fchip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: var(--r-pill); border: 1px solid var(--bd);
+  background: var(--surf); color: var(--mut); font-size: var(--fs-md); }
+.fchip b { font: 700 var(--fs-lg) var(--font-mono); color: var(--c, var(--tx)); }
+a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decoration: none; }
+
+.fcard h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.ffresh { margin-left: auto; font-weight: 400; font-size: var(--fs-sm); color: var(--mut); }
+.ffresh.stale { color: var(--prob); font-weight: 600; }
+.fwall { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
+
+/* shared SVG text */
+.frail, .fbow { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
+.frow { font-size: 12.5px; fill: var(--tx); }
+.fsub { font-size: 11px; fill: var(--mut); }
+.fhalf { font-size: 12px; font-weight: 600; fill: var(--mut); }
+.faxis { font: 11px var(--font-mono); fill: var(--mut); }
+.fnum { font: 600 13px var(--font-mono); fill: var(--tx); }
+.fmed { fill: var(--mut); }
+.fgrid { stroke: var(--bd); stroke-width: 1; opacity: .6; }
+
+/* Heartbeat rail */
+.ffuture { fill: var(--surf2); opacity: .55; }
+.frowline { stroke: var(--bd); stroke-dasharray: 2 4; }
+.fin circle { fill: var(--c); }
+.fstem { stroke: var(--c); stroke-width: 1; opacity: .3; }
+.ftick { stroke: var(--hold); stroke-width: 1; opacity: .45; }
+.ftick.tall { opacity: .8; }
+/* the clock's 1-hour face (task 1312): a tick each minute, a longer one every five; scheduled runs as diamonds */
+.fmin { stroke: var(--bd); stroke-width: 1; }
+.fmin.five { stroke: var(--mut); stroke-width: 1.5; opacity: .7; }
+.fsched { fill: var(--hold); }
+.fspine-l { font: 700 14px var(--font-mono); fill: var(--tx); }
+.fspine-future { stroke: var(--bd); stroke-width: 2; stroke-dasharray: 4 5; }
+.fecg { fill: none; stroke: var(--tx); stroke-width: 2; stroke-linejoin: round; }
+.fecg.glow { stroke: var(--acc); stroke-width: 6; opacity: .18; }
+.farc { fill: none; stroke: var(--c); stroke-width: 1.6; opacity: .8; }
+.farc.open { stroke-dasharray: 5 4; opacity: .95; }
+.farc-link { cursor: pointer; }
+.fdot { fill: var(--c); }
+.fopen { fill: var(--surf); stroke: var(--c); stroke-width: 2; }
+/* Picking a task arc (tasks 1251, 1255). Only task arcs catch the pointer, through a wide invisible stroke. With
+   flowpick.js (.pickable) the task arc nearest the pointer is redrawn on top in its own colour with a soft glow, like
+   the main agent's ECG line; nothing else on the chart changes (no dimming, no halo), so the picture stays calm. */
+.farc, .fdot, .fopen { pointer-events: none; transition: opacity .25s var(--ease-out); }
+.farc-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.frail:not(.pickable) .farc-link:hover .farc, .farc-link:focus-visible .farc { stroke-width: 2.6; opacity: 1; }
+.frail.picking { cursor: pointer; }
+/* the other arcs step back a little (not out): the bundle keeps its texture, the picked one reads first. Saturated
+   lane colours on the dark surface need a little more step back to separate. */
+.frail { --pick-dim: .28; }
+:root[data-theme="light"] .frail { --pick-dim: .42; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .frail { --pick-dim: .42; } }
+.frail.picking .farc, .frail.picking .fdot, .frail.picking .fopen { opacity: var(--pick-dim); }
+.fpick-hi { pointer-events: none; opacity: 0; transition: opacity .2s var(--ease-out); }
+.fpick-hi.on { opacity: 1; transition-duration: .1s; }
+.fpick-glow { fill: none; stroke: var(--c); stroke-width: 10; stroke-opacity: .26; stroke-linecap: round; stroke-linejoin: round; }
+.fpick-line { fill: none; stroke: var(--c); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.fpick-hi.open .fpick-line { stroke-dasharray: 5 4; stroke-linecap: butt; }
+/* a ring around arcs too small to see (runs of a minute or two), so the pick can be found */
+.fpick-ring { fill: none; stroke: var(--c); stroke-width: 2; display: none; }
+.fpick-hi.small:not(.open) .fpick-ring { display: inline; }
+.fin-link { cursor: pointer; }
+/* .fin circle fills the dot in the lane colour; the hit circle must stay invisible (task 1255: it drew blue blobs) */
+.fin .fin-hit { fill: transparent; pointer-events: all; }
+.fin-link:hover circle:not(.fin-hit), .fin-link:focus-visible circle:not(.fin-hit) { stroke: var(--tx); stroke-width: 2; }
+.fcard { position: relative; }
+/* the tooltip: a small label riding above the main agent's line at the pointer's x (never over the arcs or the axis) */
+.fpick { position: absolute; z-index: 5; left: 0; top: 0; max-width: min(440px, calc(100% - 16px)); padding: 7px 12px 8px;
+  border: 1px solid var(--bd); border-left: 3px solid var(--c); border-radius: var(--r-md); background: var(--surf);
+  box-shadow: var(--shadow-card); color: var(--mut); font-size: var(--fs-md); line-height: 1.4; pointer-events: none; will-change: transform;
+  opacity: 0; visibility: hidden; transition: opacity .14s var(--ease-out), visibility 0s linear .14s; }
+.fpick.on { opacity: 1; visibility: visible; transition: opacity .08s var(--ease-out); }
+.fpick-top { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.fpick-top i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.fpick-top b { font: 700 var(--fs-base) var(--font-mono); color: var(--tx); }
+.fpick-when { font-family: var(--font-mono); }
+.fpick-name { margin-top: 2px; color: var(--tx); font-size: var(--fs-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flegend .fl-pick { color: var(--mut); }
+/* the task list under the chart: one row per task (latest hand-off), newest first; a row and its arc light up together */
+.fplist { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bd); }
+.fplist h3 { margin: 0 0 6px; color: var(--mut); font-size: var(--fs-sm); font-weight: 600; }
+.fplist h3 b { margin-left: 4px; color: var(--tx); font-family: var(--font-mono); }
+.fplist ol { list-style: none; margin: 0; padding: 0; }
+.fprow { display: grid; grid-template-columns: 44px 132px 58px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  height: 30px; padding: 0 8px; border-radius: var(--r-sm); color: var(--tx); font-size: var(--fs-md); }
+.fprow:hover, .fprow.on { background: var(--surf2); box-shadow: inset 3px 0 0 var(--c); text-decoration: none; }
+.fprow time, .fprow-st { color: var(--mut); font: var(--fs-sm) var(--font-mono); white-space: nowrap; }
+.fprow-lane { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--mut); font-size: var(--fs-sm); }
+.fprow-lane span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fprow-lane i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.fprow b { color: var(--acc); font: 600 var(--fs-sm) var(--font-mono); }
+.fprow-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fplist summary { width: max-content; margin-top: 4px; padding: 4px 8px; border-radius: var(--r-sm); cursor: pointer;
+  color: var(--acc); font-size: var(--fs-sm); font-weight: 600; }
+.fplist summary:hover { background: var(--surf2); }
+.fnowline { stroke: var(--tx); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .6; }
+.fnowlab { font: 600 11.5px var(--font-mono); fill: var(--tx); }
+.fbeat { fill: none; stroke: var(--tx); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: fbeat 1.6s ease-out infinite; }
+@keyframes fbeat { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+.anim .farc:not(.open) { stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: fdraw 1.1s var(--ease-out) forwards; animation-delay: calc(min(var(--i), 40) * 25ms); }
+.anim .farc.open, .anim .fin { animation: ffade var(--t-rise) var(--ease-out) both; }
+@keyframes fdraw { to { stroke-dashoffset: 0; } }
+@keyframes ffade { from { opacity: 0; } }
+
+.flegend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--fs-sm); color: var(--mut); }
+.flegend li { display: inline-flex; align-items: center; gap: 6px; }
+.flegend i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.flegend b { color: var(--tx); font-family: var(--font-mono); }
+.flegend .fl-open i { width: 22px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--mut); }
+
+/* bow-tie */
+.fspark { fill: var(--c); }
+.frib { fill: var(--c); opacity: .26; }
+.fbar { fill: var(--c); }
+.fbar-open { stroke: var(--c); stroke-width: 1; }
+.fhatch { stroke: var(--tx); stroke-width: 1.6; opacity: .5; }
+.fcut { fill: none; stroke: var(--surf); stroke-width: 2.4; }
+.fcore { fill: var(--surf2); stroke: var(--bd); stroke-width: 1.5; }
+.fcore-l { font: 700 21px var(--font-mono); fill: var(--tx); }
+.fcore-n { font: 700 23px var(--font-mono); fill: var(--tx); }
+.fbow-link { cursor: pointer; }
+.fbow-link:hover .frow, .fbow-link:focus-visible .frow { text-decoration: underline; fill: var(--acc); }
+.fbow-link:hover .fbar { filter: brightness(1.2); }
+.anim .fbow .frib { animation: ffade var(--t-rise) var(--ease-out) both; animation-delay: calc(var(--i) * var(--stagger)); }
+.ffoot { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px;
+  font-size: var(--fs-sm); color: var(--mut); }
+.fl-hatch { display: inline-flex; align-items: center; gap: 5px; }
+.fl-hatch i { width: 14px; height: 10px; border: 1px solid var(--mut);
+  background: repeating-linear-gradient(45deg, var(--mut) 0 1.5px, transparent 1.5px 4px); }
+
+/* <main agent> lanes (task 1033) */
+.flanes, .fclock { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
+.fdotin { fill: var(--c); opacity: .8; }
+.fspineband { fill: var(--surf2); stroke: var(--bd); }
+.flane-bg { fill: var(--c); opacity: .045; }
+.flane-dot { fill: var(--c); font-size: 10px; }
+.fb rect { fill: var(--c); fill-opacity: .34; stroke: var(--c); stroke-width: 1.2; }
+.fb.open rect { fill-opacity: .1; stroke-dasharray: 4 3; }
+.fbartx { font-size: 11px; fill: var(--tx); pointer-events: none; paint-order: stroke; stroke: var(--surf); stroke-width: 3px; stroke-linejoin: round; }
+.fb.noend rect { fill-opacity: .18; stroke-dasharray: 1.5 1.5; }
+.flanes .fnowline { opacity: .85; stroke-width: 1.4; }
+.fbar-link { cursor: pointer; }
+.fbar-link:hover rect, .fbar-link:focus-visible rect { fill-opacity: .6; }
+.fcarry rect { fill: url(#flanes-hatch); stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.fhatchline { stroke: var(--mut); stroke-width: 1.6; opacity: .6; }
+.fchip { fill: var(--surf); stroke: none; }
+.flegend .fl-solid i { width: 22px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--mut) 40%, transparent); border: 1px solid var(--mut); }
+.flegend .fl-carry i { width: 22px; height: 10px; border-radius: 3px; border: 1px dashed var(--mut);
+  background: repeating-linear-gradient(45deg, var(--mut) 0 1.5px, transparent 1.5px 5px); }
+
+/* <main agent> clock (task 1034) */
+.fclockwrap { display: grid; grid-template-columns: minmax(0, 760px) minmax(260px, 360px); gap: 28px; align-items: start; }
+.fquiet { fill: url(#fclock-hatch); }
+.fring { fill: none; stroke: var(--mut); stroke-dasharray: 1 4; opacity: .55; }
+.fmajor { font-weight: 700; fill: var(--tx); }
+.ftrack { fill: none; stroke: var(--surf3); }
+.fband { fill: none; stroke: var(--c); stroke-opacity: .62; }
+.fbar-link:hover .fband, .fbar-link:focus-visible .fband { stroke-opacity: .85; }
+.fopenarc { fill: none; stroke: var(--c); stroke-width: 2.4; }
+.fopenhalo { fill: none; stroke: var(--surf); stroke-width: 5.5; }
+.fseam { font: 600 11px var(--font-mono); fill: var(--tx); opacity: .8; paint-order: stroke; stroke: var(--surf); stroke-width: 4px; }
+.fcarried { fill: none; stroke: var(--c); stroke-width: 2.8; stroke-dasharray: .5 5; stroke-linecap: round; }
+.fhand { stroke: var(--tx); stroke-width: 2; }
+.fhandtip { fill: var(--tx); }
+/* the breathing hand (task 1099): seconds ring inside the core, ping at the tip once a second (clock.js) */
+.fsring-bg { fill: none; stroke: var(--surf3); stroke-width: 3; }
+.fsring { fill: none; stroke: var(--tx); opacity: .85; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 60; pointer-events: none; }
+.fclock:not(.ticking) .fsring { display: none; }
+.fsring.flash { animation: fsflash .6s ease-out; }
+@keyframes fsflash { from { stroke-width: 7; } }
+.fping { fill: none; stroke: var(--tx); stroke-width: 1.5; opacity: 0; pointer-events: none; transform-box: fill-box;
+  transform-origin: center; animation: fping 1s ease-out infinite; }
+@keyframes fping { 0% { opacity: .7; transform: scale(1); } 80%, 100% { opacity: 0; transform: scale(3.4); } }
+.fclock-l { font-size: 18px; }
+.fclock-n { font-size: 14px; }
+.fside h3 { margin: 4px 0 8px; font-size: var(--fs-sm); color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
+.fkey { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; font-size: var(--fs-md); }
+.fkey li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.fkey b { font-family: var(--font-mono); }
+.fkey small { flex-basis: 100%; padding-left: 26px; color: var(--mut); font-size: var(--fs-sm); }
+.fkey i { flex: none; width: 18px; display: inline-block; align-self: center; }
+.fkey .kdot { height: 9px; width: 9px; margin: 0 4px; border-radius: 50%; background: var(--c); }
+.fkey .ktick { height: 12px; width: 2px; margin: 0 8px; background: var(--hold); }
+.fkey .kdiamond { height: 7px; width: 7px; margin: 0 5.5px; background: var(--hold); transform: rotate(45deg); }
+.fkey .kring { height: 8px; width: 8px; margin: 0 4px; border-radius: 50%; border: 2px solid var(--tx); border-left-color: var(--surf3); }
+.fkey .khatch { height: 10px; border: 1px solid var(--mut); background: repeating-linear-gradient(45deg, var(--mut) 0 1.5px, transparent 1.5px 4px); }
+.fkey .kband { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--c) 75%, transparent); }
+.fkey .kgloss { color: var(--mut); font-size: var(--fs-sm); }
+.fstats { margin: 0; display: grid; gap: 2px; }
+.fstats dt { color: var(--mut); font-size: var(--fs-sm); margin-top: 8px; }
+.fstats dd { margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fstats dd a, .fstats dd span { color: var(--tx); }
+
+/* phone: bars instead of the charts */
+.fbars { display: none; list-style: none; margin: 0; padding: 0; }
+.fbars li > a, .fbars li { display: grid; grid-template-columns: minmax(110px, 40%) 1fr 44px; align-items: center; gap: 10px; color: var(--tx); }
+.fbars li { padding: 7px 0; font-size: var(--fs-md); }
+.fbars li > a { padding: 0; grid-column: 1 / -1; }
+.fbars small { color: var(--mut); }
+.fbars span small { display: block; font-size: var(--fs-sm); }
+.fbars i { height: 10px; border-radius: var(--r-pill); background: var(--c); width: max(var(--w), 3px); }
+.fbars b { text-align: right; font-family: var(--font-mono); }
+
+@media (max-width: 719.98px) {
+  .frail, .fbow, .flanes, .fclock, .flegend, .ffoot, .fkey, .fside h3:not(:last-of-type), .fwall { display: none; }
+  .fpick, .fprow-lane span { display: none; }
+  /* phones: id, time and state on the first line, the title on up to two lines under it (rows ~52 px, easy to tap) */
+  .fprow { grid-template-columns: 10px auto 1fr auto; grid-template-areas: "dot id time st" ". name name name";
+    height: auto; padding: 8px 8px 9px; row-gap: 3px; column-gap: 8px; }
+  .fprow-lane { grid-area: dot; } .fprow b { grid-area: id; } .fprow time { grid-area: time; } .fprow-st { grid-area: st; }
+  .fprow-name { grid-area: name; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .fclockwrap { grid-template-columns: 1fr; }
+  .fbars { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim .farc, .anim .fin, .anim .fbow .frib, .fbeat { animation: none; stroke-dashoffset: 0; }
+  .fping, .fsring.flash { animation: none; }
+}

@@ -1,0 +1,100 @@
+{# App shell. Context: section ("board" | "list" | "projects" | "graph" | "calendar" | "finance" | "wiki"), csrf_token, grafana_url, user,
+   needs_count (Board badge: everything in Needs you, hidden at 0), reg (the entity registry; empty: a banner) (ui.page_context).
+   Blocks: title, head (per-screen CSS/JS), content. #}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import avatar, theme_switch %}
+{% macro navitem(key, href, label, ic, size) -%}
+{% set badge = key == "board" and needs_count %}
+<a class="navlink" href="{{ href }}"{% if section == key %} aria-current="page"{% endif %}>
+  {%- if badge %}<span class="nbic">{{ icon(ic, size) }}<b class="nbadge" aria-hidden="true">{{ needs_count if needs_count < 100 else "99+" }}</b></span>{% else %}{{ icon(ic, size) }}{% endif %}<span>{{ label }}</span>
+  {%- if badge %}<span class="sr-only">, {{ needs_count }} need{{ "s" if needs_count == 1 }} you</span>{% endif %}</a>
+{%- endmacro %}
+{% set nav = [("board", "/board", "Board", "board"), ("list", "/list", "List", "list"), ("projects", "/projects", "Projects", "folder"), ("graph", "/graph/now", "Graph", "flow"), ("calendar", "/calendar", "Calendar", "calendar"), ("scheduled", "/scheduled", "Scheduled", "clock"), ("finance", "/finance", "Finance", "finance"), ("wiki", "/wiki", "Wiki", "link")] %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="color-scheme" content="dark light">
+  <title>{% block title %}Task Desk{% endblock %}{% if self.title() != "Task Desk" %} · Task Desk{% endif %}</title>
+  <script src="/static/js/theme.js"></script>
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/task.css">
+  <link rel="stylesheet" href="/static/css/attachments.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/task.js" defer></script>
+  <script src="/static/js/attachments.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Main">
+      <a class="logo" href="/" title="Task Desk"><i aria-hidden="true"></i><span class="sr-only">Task Desk</span></a>
+      <nav class="nav" aria-label="Sections">
+        {% for key, href, label, ic in nav %}
+        {{ navitem(key, href, label, ic, 20) }}
+        {% endfor %}
+      </nav>
+      <div class="grow"></div>
+      {% if grafana_url %}
+      <a class="navlink" href="{{ grafana_url }}" rel="noopener noreferrer" target="_blank">{{ icon("chart", 20) }}<span>Grafana</span></a>
+      {% endif %}
+      {{ theme_switch(compact=True) }}
+      {% if user and not open_lan %}
+      <form class="logout" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ avatar(user) }}
+        <button type="submit">Sign out</button>
+      </form>
+      {% endif %}
+    </aside>
+
+    <header class="mbar">
+      <a class="logo" href="/" title="Task Desk"><i aria-hidden="true"></i><span class="sr-only">Task Desk</span></a>
+      <h1>{{ self.title() }}</h1>
+      <span class="grow"></span>
+      <details class="menu">
+        <summary aria-label="Menu">{% if user %}{{ avatar(user, large=True) }}{% else %}<span class="ib">{{ icon("filter", 16) }}</span>{% endif %}</summary>
+        <div class="menu-pop">
+          <span class="lbl">Theme</span>
+          {{ theme_switch() }}
+          {% if user and not open_lan %}
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn full">{{ icon("logout", 15) }}Sign out</button>
+          </form>
+          {% endif %}
+        </div>
+      </details>
+    </header>
+
+    <main class="main" id="main" tabindex="-1">
+      {% if reg is defined and reg.empty %}
+      <p class="note err" id="registry-empty" role="status">The entity registry is empty: run <code>db/apply.py --seed db/seed/example</code> or load your site seed.</p>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+
+    <nav class="bnav" aria-label="Sections">
+      {% for key, href, label, ic in nav %}
+      {{ navitem(key, href, label, ic, 21) }}
+      {% endfor %}
+      {% if grafana_url %}
+      <a class="navlink" href="{{ grafana_url }}" rel="noopener noreferrer" target="_blank">{{ icon("chart", 21) }}<span>Grafana</span></a>
+      {% endif %}
+    </nav>
+  </div>
+
+  <div id="panel" class="overlay" aria-live="off"></div>
+  <div id="dialog" class="overlay"></div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>

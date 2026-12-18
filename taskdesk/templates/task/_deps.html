@@ -1,0 +1,17 @@
+{# Dependencies section, read-only (task 973: dependencies are changed by agents). Context: task, host. #}
+{% from "task/_bits.html" import dep_chip %}
+<section class="sec deps" id="deps-{{ task.id }}" aria-labelledby="deps-h-{{ task.id }}">
+  <h4 id="deps-h-{{ task.id }}">Dependencies</h4>
+  <div class="dep" id="waits-{{ task.id }}">
+    <span class="dl">Waits on</span>
+    <div class="dv">
+      {% for row in task.waits_on %}{{ dep_chip(row, host) }}{% else %}<em class="none">nothing</em>{% endfor %}
+    </div>
+  </div>
+  <div class="dep" id="blocks-{{ task.id }}">
+    <span class="dl">Blocks</span>
+    <div class="dv">
+      {% for row in task.blocks %}{{ dep_chip(row, host) }}{% else %}<em class="none">nothing</em>{% endfor %}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,17 @@
+{% from "finance/_macros.html" import sec, more, money, tag, none_v %}
+{% call sec("Cash ledger", "What is paid. Assumed items are list prices, not invoices.") %}
+{% call more("Ledger lines", ledger_lines ~ (" line, " if ledger_lines == 1 else " lines, ") ~ money(ledger_total) ~ " a month") %}
+<div class="tablewrap fin"><table class="tbl fx ledger"><colgroup><col style="width: 22%"><col style="width: 24%"><col style="width: 15%"><col style="width: 9%"><col style="width: 30%"></colgroup>
+<thead><tr><th>Item</th><th>Basis</th><th class="r">Per month</th><th>Status</th><th>Source</th></tr></thead>
+<tbody>
+{% for l in ledger %}<tr><td data-th="Item" title="{{ l.item }}">{{ l.item }}{% if l.revenue %} <small>revenue</small>{% endif %}</td><td data-th="Basis">{{ l.basis }}</td>
+<td class="r" data-th="Per month">{% if l.none %}{{ none_v("no reading") }}{% elif l.once %}{{ none_v("one time, not in monthly") }}{% elif l.usd == 0 %}{{ none_v("$0") }}{% else %}{{ money(l.usd) }}{% endif %}</td>
+<td data-th="Status">{{ tag(l.status) }}</td><td class="src" data-th="Source"><span class="clamp2" title="{{ l.source }}">{{ l.source }}</span></td></tr>
+{% endfor %}
+{% if hardware_pending %}<tr><td data-th="Item">Hardware, 3-year spread</td><td data-th="Basis">purchases spread over 36 months</td><td class="r" data-th="Per month">{{ none_v("import pending") }}</td><td data-th="Status">{{ tag("pending") }}</td><td class="src" data-th="Source">home-lab purchases are not imported yet; no amount is shown</td></tr>{% endif %}
+{% if not ledger|selectattr("revenue")|list %}<tr><td data-th="Item">Revenue</td><td data-th="Basis">only real, recorded income counts</td><td class="r" data-th="Per month">{{ none_v("No revenue recorded") }}</td><td data-th="Status">{{ tag("pending", "none yet") }}</td><td class="src" data-th="Source">nothing to import</td></tr>{% endif %}
+</tbody>
+<tfoot><tr><td data-th="Item"><b>Cash out, {{ month.name }}</b></td><td data-th="Basis">{{ ledger_lines }} line{{ "" if ledger_lines == 1 else "s" }} with a monthly amount</td><td class="r" data-th="Per month"><b>{{ money(ledger_total) }}</b></td><td></td><td data-th="Source">{{ "without the hardware line" if hardware_pending }}</td></tr></tfoot>
+</table></div>
+{% endcall %}
+{% endcall %}

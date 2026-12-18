@@ -1,0 +1,21 @@
+{% from "finance/_macros.html" import sec, more, money, none_v, pill_project %}
+{% set pf = portfolio %}
+{% macro est() %}<span class="ph" title="Metered dollars in the last complete window ÷ its peak points. Main-agent use is not metered.">estimate (main-agent use not metered)</span>{% endmacro %}
+{% macro lnk(href, n) %}{% if href %}<a class="num" href="{{ href }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
+{% call sec("Portfolio", "Which projects fit into what is left of this window’s quota." ~ (" Selected projects only." if subset else "")) %}
+{% call more("Portfolio table", " " ~ pf.n ~ " projects") %}
+<div class="tablewrap fin"><table class="tbl dense fx">
+<colgroup><col style="width: 22%"><col style="width: 14%"><col style="width: 12%"><col style="width: 12%"><col style="width: 14%"><col style="width: 26%"></colgroup>
+<thead><tr><th>Project</th><th class="r">Committed, average</th><th class="r">P50</th><th class="r">P90</th><th class="r">Running total</th><th>This week’s quota</th></tr></thead><tbody>
+{% for r in pf.rows %}
+<tr><td data-th="Project">{{ pill_project(r.key, r.name, r.pc) }}</td>
+<td class="r" data-th="Committed, average">{{ money(r.avg) }} <small>{{ lnk(r.href, r.rows) }} rows</small></td>
+<td class="r" data-th="P50">{{ money(r.p50) }}</td><td class="r{{ ' over' if r.p90_over }}" data-th="P90">{{ money(r.p90) }}</td>
+<td class="r" data-th="Running total">{{ money(r.running) }}</td>
+<td data-th="This week’s quota">{% if r.fits is none %}{{ none_v("no headroom reading") }}{% else %}<span class="verdict {{ 'keep' if r.fits else 'tune' }}">{{ "fits this week" if r.fits else "after the reset" }}</span>{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+<tfoot><tr><td data-th="Project"><b>All projects, simulated together</b></td><td class="r" data-th="Committed, average"><b>{{ money(pf.total.avg) }}</b> <small>{{ lnk(pf.total.href, pf.total.rows) }} rows</small></td><td class="r" data-th="P50"><b>{{ money(pf.total.p50) }}</b></td><td class="r" data-th="P90"><b>{{ money(pf.total.p90) }}</b></td><td class="r" data-th="Running total"><b>{{ money(pf.total.avg) }}</b></td><td data-th="This week’s quota"><small>{% if pf.headroom is not none %}headroom {{ money(pf.headroom) }}{% else %}no headroom reading{% endif %}</small></td></tr></tfoot></table></div>
+{% endcall %}
+<p class="foot">{% if pf.headroom is not none %}Headroom = the {{ "%.0f"|format(pf.left_pct) }} quota points left before 100% × {{ money(pf.usd_per_point) }} per point {{ est() }} = <b>{{ money(pf.headroom) }}</b>. Projects are taken smallest committed average first; a project fits while the running total of averages stays within the headroom, and its P90 is marked when that alone is more than the headroom left. {% if pf.total.fits %}All together they fit: {{ money(pf.total.avg) }} committed on average against {{ money(pf.headroom) }} (P50 {{ money(pf.total.p50) }}, P90 {{ money(pf.total.p90) }}).{% else %}Together they do not fit: {{ money(pf.total.avg) }} is committed on average against {{ money(pf.headroom) }} (P90 {{ money(pf.total.p90) }}).{% endif %}{% else %}There is no headroom: the 7-day quota or the dollars per quota point {{ est() }} could not be read, so no project is marked as fitting.{% endif %} Percentiles of a total are not sums of percentiles. Committed is the same {{ n_routable }} open routable rows as everywhere else{{ " in the selected projects" if subset }}.</p>
+{% endcall %}

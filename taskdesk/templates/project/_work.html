@@ -1,0 +1,60 @@
+{# Phase progress and the open tasks, grouped by board column. Re-read on task-changed (#pwork).
+   Context: card (views.projects._card or None), groups [{key, label, rows}], open_count, urls. #}
+{% from "components/macros.html" import empty_state, size_badge, avatar %}
+{% from "components/icons.html" import icon %}
+<div id="pwork">
+  <section class="psec pphases" aria-labelledby="pphases-h">
+    <h2 id="pphases-h">Progress</h2>
+    {% if card and card.phases %}
+    <div class="pprog">
+      <div class="ring" style="--p:{{ card.percent }}" role="img" aria-label="{{ card.percent }}% done"><span>{{ card.percent }}%</span></div>
+      <div class="pstats">
+        <span><b>{{ card.done }}</b> done</span>
+        <span><b>{{ card.in_progress }}</b> in progress</span>
+        <span><b>{{ card.open }}</b> open</span>
+      </div>
+    </div>
+    <ul class="phases">
+      {% for p in card.phases %}
+      <li>
+        <{{ "a" if p.href else "div" }} class="phr"{% if p.href %} href="{{ p.href }}"{% endif %}>
+          <span class="phn" title="{{ p.name }}">{{ p.name }}</span>
+          <span class="bar" aria-hidden="true"><i style="width:{{ p.done_width }}%"></i><u style="width:{{ p.progress_width }}%"></u></span>
+          <b>{{ p.done }}/{{ p.total }}</b>
+        </{{ "a" if p.href else "div" }}>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <em class="none">No tasks yet.</em>
+    {% endif %}
+  </section>
+
+  <section class="psec ptasks" aria-labelledby="ptasks-h">
+    <h2 id="ptasks-h">Open tasks <span class="count">{{ open_count }}</span>
+      <a class="pdone" href="{{ urls.done }}">Done tasks {{ icon("arrow", 13) }}</a></h2>
+    {% set ns = namespace(any=False) %}
+    {% for g in groups if g.rows %}
+    {% set ns.any = True %}
+    <section class="pgroup s-{{ g.key }}" id="pgroup-{{ g.key }}" aria-labelledby="pgroup-{{ g.key }}-h">
+      <h3 id="pgroup-{{ g.key }}-h"><i aria-hidden="true"></i>{{ g.label }}<b class="count" title="{{ g.rows|length }} tasks">{{ g.rows|length }}</b></h3>
+      <ul class="prows">
+        {% for t in g.rows %}
+        {% set href = "/task/%d"|format(t.id|int) %}
+        <li><a class="prow{{ ' running' if t.locked }}" id="prow-{{ t.id }}" href="{{ href }}" hx-get="{{ href }}" hx-target="#panel" hx-swap="innerHTML" hx-push-url="true">
+          <span class="id">#{{ t.id }}</span>
+          <span class="pt">{{ t.title }}</span>
+          {% if t.locked %}<span class="prun" title="A dispatcher is running this task">{{ icon("lock", 12) }}{{ t.status }}</span>{% endif %}
+          {% if t.phase %}<span class="pph" title="{{ t.phase }}">{{ t.phase }}</span>{% endif %}
+          {{ size_badge(t.size) }}
+          {{ avatar(t.assignee) }}
+        </a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+    {% if not ns.any %}
+    {{ empty_state("No open tasks", "Everything in this project is done or cancelled.", "check") }}
+    {% endif %}
+  </section>
+</div>

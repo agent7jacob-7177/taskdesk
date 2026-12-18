@@ -1,0 +1,29 @@
+{% from "finance/_macros.html" import sec, money, none_v %}
+{% macro idlist(a) %}{% for i in a.ids %}<a href="{{ i.href }}">#{{ i.id }}</a>{{ ", " if not loop.last }}{% endfor %}{% if a.more %} <small>and {{ a.more }} more</small>{% endif %}{% endmacro %}
+{% call sec("Suggestions", "Numbered once; the scorecard refers to the same numbers. Comment apply N to take one.") %}
+{% if cards %}
+<div class="sugs">
+{% for c in cards %}
+<article class="sug" id="s{{ c.number }}"><div class="sn">{{ c.number }}</div><div class="sb">
+<h3><span class="skey">{{ c.number }} · {{ c.key }}</span>{{ c.title }}</h3>
+<p>{{ c.text }}</p>
+<div class="sm">
+<span>{% if c.saving %}<b>+{{ money(c.saving) }}</b> <small>expected saving</small>{% else %}<span class="none-v">no saving: {{ c.tag }}</span>{% endif %}</span>
+<span class="conf {{ c.confidence }}">{{ c.confidence }} confidence</span>
+<span>{% if c.parts %}{% if c.parts|length == 1 %}<a class="num" href="{{ c.parts[0].href }}">{{ c.n_rows }}</a>{% else %}{{ c.n_rows }}{% endif %} <small>rows affected{% if c.parts|length > 1 %}: {% for q in c.parts %}<a class="num" href="{{ q.href }}">{{ q.n }}</a> from {{ q.lane }}{{ ", " if not loop.last }}{% endfor %}{% endif %}</small>{% elif c.n_rows %}{{ c.n_rows }} <small>rows affected</small>{% else %}<small>no rows to change</small>{% endif %}</span>
+</div>
+<div class="apply">{{ c.apply.lead }}{% if c.apply.ids %} {{ idlist(c.apply) }}{% endif %}.<br>To take it: comment <code>apply {{ c.number }}</code> below.{% if c.subset_note %} <small>With a project selection the card lists only the selected rows; the number is the one for all projects, and applying it acts on all of them.</small>{% endif %}</div>
+</div></article>
+{% endfor %}
+</div>
+{% else %}
+<div class="empty-st"><b>No suggestions</b><span>Nothing clears the evidence bar for the selected projects.</span></div>
+{% endif %}
+{% if finance_task %}
+<div class="comment-box">
+<h3 class="mini">Comment <code>apply N</code> here</h3>
+<p class="foot">This is the Finance epic’s own comment thread (<a href="/task/{{ finance_task }}">task {{ finance_task }}</a>). A comment such as <code>apply 1</code> (or <code>apply 5: M</code> for a re-size) is read by {{ main }}’s ingest job, which carries it out. Nothing on this page changes by itself.</p>
+<div class="comments" hx-get="/notes/task/{{ finance_task }}" hx-trigger="load" hx-swap="innerHTML"><p class="foot">Loading comments… <a href="/task/{{ finance_task }}">Open task {{ finance_task }}</a> if they do not appear.</p></div>
+</div>
+{% endif %}
+{% endcall %}

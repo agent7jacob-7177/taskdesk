@@ -1,0 +1,195 @@
+/* Calendar (task 1564; docs/CALENDAR.md, mockup calendar/cal_month.html in the private design archive). Tokens only. */
+.cal .topbar { align-items: flex-start; }
+.calnav { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+/* fixed width (longest label "Nov 30 – Dec 6, 2026" is ~159 px): the buttons and the switcher never move between months/weeks/days */
+.calnav .range { font-size: var(--fs-lg); margin-left: 10px; width: 176px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.calnav .btn { text-decoration: none; }
+
+/* Month | Week | Day: every label reserves its bold width, so the switcher keeps its size and place on every view */
+.cviews { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--bd); border-radius: var(--r-btn); background: var(--surf); }
+.cviews a, .cviews .off { display: inline-flex; flex-direction: column; align-items: center; padding: 5px 14px; border-radius: var(--r-md);
+  color: var(--mut); font-size: var(--fs-md); white-space: nowrap; }
+.cviews a:hover { color: var(--tx); text-decoration: none; }
+.cviews a[aria-current="page"] { background: var(--surf3); color: var(--tx); font-weight: 600; }
+.cviews .off { opacity: .5; cursor: default; }
+.cviews a::after, .cviews .off::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
+
+.filters { display: flex; gap: 6px; align-items: center; margin: 6px 0 12px; flex-wrap: wrap; }
+.fchip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--bd);
+  border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--mut); background: var(--surf); white-space: nowrap; }
+a.fchip:hover, summary.fchip:hover { text-decoration: none; border-color: var(--acc); }
+.fchip.on { color: var(--tx); background: var(--surf2); }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.sw.done { background: var(--pcs-0); }
+.sw.running { background: repeating-linear-gradient(45deg, var(--mut) 0 3px, transparent 3px 5px); border: 1px solid var(--mut); }
+.sw.plan { border: 1.5px dashed var(--pcs-1); }
+.sw.due { background: var(--pcs-6); clip-path: polygon(0 0, 100% 30%, 0 60%); }
+.sw.notable, .sw.every { background: var(--mut); border-radius: 50%; }
+.sw.quota { border: 1.5px solid var(--mut); border-radius: 50%; }
+.lanemenu > summary { list-style: none; cursor: pointer; }
+.filters .lanemenu { margin-right: 8px; }
+.lanemenu > .menu-pop { left: 0; right: auto; min-width: 190px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.lanemenu .chip { text-decoration: none; display: flex; align-items: center; gap: 6px; }
+
+.card { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg); }
+.mwrap { padding: 14px; }
+.mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 86px; gap: 6px; }
+.mh { font-size: var(--fs-xs); color: var(--mut); text-transform: uppercase; letter-spacing: .06em; padding: 0 6px; }
+.mh.wkh { text-align: center; }
+.mweek { display: contents; }
+.dw { display: none; }
+.mc { position: relative; display: flex; flex-direction: column; min-height: 128px; border: 1px solid var(--bd); border-radius: var(--r-card); padding: 6px 8px; overflow: hidden; background: var(--surf); }
+.mc.out { background: var(--surf2); }  /* not faded by opacity: that would pull its text under 4.5:1 */
+.mc.out .heat { display: none; }
+.mc .heat { position: absolute; inset: 0; background: color-mix(in srgb, var(--pcs-0) var(--h), transparent); pointer-events: none; }
+.mc > * { position: relative; }
+/* the day number's link covers the whole cell; counts, bars and chips sit above it with their own links */
+.mc > .dn { position: static; }
+.mc a:not(.dn) { position: relative; z-index: 1; }
+.dn { font-size: var(--fs-sm); color: var(--mut); font-weight: 600; }
+.dn::after { content: ""; position: absolute; inset: 0; }
+.dn:hover { text-decoration: none; }
+.mc .n { font-size: 26px; font-weight: 700; line-height: 1.1; margin-top: 6px; }
+.mc .n a { color: var(--tx); }
+.mc .n small { font-size: var(--fs-xs); font-weight: 400; color: var(--mut); }
+.lb { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 8px; gap: 1px; }
+.lb a { display: block; min-width: 2px; }
+.tp { font-size: var(--fs-xs); color: var(--mut); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc.today { outline: 2px solid var(--acc-bg); outline-offset: -1px; }
+.mc.today .dn { color: var(--tx); font-weight: 700; }  /* --acc fell under 4.5:1 on a busy (heat) cell; the outline marks today */
+.live { font-size: var(--fs-xs); margin-top: 6px; color: var(--tx); }
+.live i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pcs-3); margin-right: 5px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pcs-3) 25%, transparent); }
+.mc .cchip { display: block; white-space: normal; font-size: 10.5px; line-height: 1.25;
+  /* the 2-line clamp sits on the inner text: on the padded chip itself a third line peeks through the padding */
+  padding: 2px 6px; border-radius: 6px; margin-top: 4px; text-decoration: none; }
+.cchip .ct { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cchip b { margin-right: 4px; }
+.cchip .mono { font-family: var(--font-mono); font-size: 10px; margin-right: 2px; }
+.cchip.due { background: color-mix(in srgb, var(--pcs-6) 14%, var(--surf)); color: var(--pc-6); }
+.cchip.plan { border: 1px dashed var(--pcs-1); color: var(--pc-1); }
+.cchip.once { background: color-mix(in srgb, var(--pcs-4) 14%, var(--surf)); color: var(--pc-4); }
+.cchip.rec { color: var(--mut); background: var(--surf2); }
+.cchip.quota { color: var(--mut); border: 1px solid var(--bd); }
+.more { font-size: var(--fs-xs); color: var(--tx); text-decoration: underline; margin-top: 3px; display: block; }
+/* in the flow, pushed to the bottom of the cell: it never overlaps chips on a busy cell */
+.mc .bg { margin-top: auto; padding-top: 6px; font-size: 10px; color: var(--mut); }
+.wk { font-size: var(--fs-xs); color: var(--mut); align-self: center; text-align: center; line-height: 1.4; }
+.wk:hover { text-decoration: none; color: var(--tx); }
+.wk b { display: block; font-size: 18px; color: var(--tx); }
+.leg { display: flex; gap: 14px; font-size: var(--fs-xs); color: var(--mut); margin-top: 10px; flex-wrap: wrap; }
+.leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.leg .grow { flex: 1; }
+
+/* phone (task 1567): a list of week groups, each headed by its total; every day kept, an empty future day is one muted line */
+@media (max-width: 719.98px) {
+  .calnav { margin-left: 0; width: 100%; }
+  .cviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .mgrid { display: flex; flex-direction: column; gap: 14px; }
+  .mh { display: none; }
+  .mweek { display: flex; flex-direction: column; gap: 5px; }
+  .wk { order: -1; align-self: stretch; text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--bd); font-size: var(--fs-sm); }
+  .wk:empty { display: none; }
+  .wk b { display: inline; font-size: var(--fs-md); margin-right: 4px; }
+  .mc { min-height: 0; padding: 6px 10px 8px; }
+  .dw { display: inline; }
+  .mc.blank { padding-top: 3px; padding-bottom: 3px; }
+  .mc.blank .dn { font-weight: 400; }
+  .mc.today { outline-width: 2px; }  /* no tint: tint + heat took --acc, --pc-1 and --mut under 4.5:1 */
+  .mc .n { margin-top: 2px; }
+}
+
+/* ---- Week and Day (tasks 1565, 1566; mockups cal_week.html, cal_day.html). Calendar classes are prefixed: tl-, cchip, cstats ---- */
+.cstats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.cstats > div { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-card); padding: 8px 12px; }
+.cstats b { font-size: 20px; display: block; }
+.cstats small { color: var(--mut); font-size: var(--fs-xs); }
+.tlcard { padding: 0; min-width: 0; overflow: hidden; }
+.tl-scroll { overflow-x: auto; }
+.tl { --lw: 150px; position: relative; padding: 8px 0 30px; min-width: calc(var(--lw) + var(--tw)); }
+.tl-row { position: relative; z-index: 1; display: flex; align-items: stretch; border-bottom: 1px solid color-mix(in srgb, var(--bd) 60%, transparent); }
+.tl-ax, .tl-sep { border-bottom: none; }
+.tl-sep { margin-top: 10px; }
+.tl-ln { position: sticky; left: 0; z-index: 4; width: var(--lw); flex: none; box-sizing: border-box; padding: 6px 8px 4px 12px;
+  display: flex; flex-direction: column; justify-content: center; background: var(--surf); }
+.tl-ln b { font-size: var(--fs-md); }
+.tl-ln b a { color: var(--tx); }
+.tl-ln small { font-size: var(--fs-xs); color: var(--mut); }
+.tl-more { color: var(--pc-6); }
+.tl-sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; flex: none; }
+.tl-job .tl-ln { padding-left: 12px; padding-top: 2px; padding-bottom: 2px; }
+.tl-job .tl-ln b { font-size: var(--fs-sm); }
+.tl-trk { position: relative; flex: 1; min-width: var(--tw); height: 24px; }
+.tl-ax .tl-trk { height: 20px; }
+.tl-tk { position: absolute; top: 2px; font-size: var(--fs-xs); color: var(--mut); transform: translateX(4px); white-space: nowrap; }
+.tl-tkend { transform: translateX(-100%); }
+.tl-bg, .tl-nowbox { position: absolute; z-index: 0; top: 28px; bottom: 30px; left: var(--lw); right: 0; min-width: var(--tw); pointer-events: none; }
+.tl-nowbox { z-index: 3; }
+.tl-gl { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--bd) 70%, transparent); }
+.tl-fut { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--bd) 35%, transparent) 8px 9px); }
+.tl-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--pcs-6); }
+.tl-now span { position: absolute; top: 100%; margin-top: 6px; left: 50%; transform: translateX(-50%); background: var(--pcs-6); color: var(--on-acc);
+  font-size: 10px; padding: 1px 6px; border-radius: var(--r-pill); white-space: nowrap; }
+.tl-now span.r { transform: translateX(-85%); }
+.tl-now span.l { transform: translateX(-15%); }
+.tl-bar { position: absolute; min-width: 2px; box-sizing: border-box; border-radius: 3px; background: var(--c); overflow: hidden; color: var(--on-acc);
+  font-size: 10.5px; line-height: 14px; text-decoration: none; }
+.tl-bar:hover { text-decoration: none; outline: 1px solid var(--tx); z-index: 2; }
+.tl-bar span { padding: 0 5px; white-space: nowrap; display: block; overflow: hidden; text-overflow: ellipsis; }
+/* labels on striped (running) bars sit on a solid chip of the lane colour so the stripes do not cross the text */
+.tl-bar.run span { display: inline-block; max-width: calc(100% - 4px); box-sizing: border-box; background: var(--c); border-radius: 3px; }
+.tl-bar.run { background: repeating-linear-gradient(45deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 55%, transparent) 6px 10px); box-shadow: 0 0 0 1px var(--c); }
+.tl-bar.clip { border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tx) 35%, var(--c)); }
+.tl-bar.run.clip { box-shadow: 0 0 0 1px var(--c), inset 3px 0 0 color-mix(in srgb, var(--tx) 35%, var(--c)); }
+/* planned start / due date: 10 px marker, label beside it (left of it near the right edge) */
+.tl-mk { position: absolute; z-index: 2; box-sizing: border-box; width: 10px; height: 10px; margin-left: -5px; border-radius: 2px; text-decoration: none;
+  color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--surf)); border: 1.5px dashed var(--c); }
+.tl-mk.due { border: 1.5px solid var(--pcs-6); color: var(--pc-6); background: color-mix(in srgb, var(--pcs-6) 10%, var(--surf)); }
+.tl-mk > span, .tl-qm > span { position: absolute; left: calc(100% + 5px); top: -3px; padding: 0 4px; border-radius: 4px; background: var(--surf);
+  white-space: nowrap; font-size: 10.5px; font-weight: 600; line-height: 16px; color: var(--tx); }
+.tl-mk.due > span { color: var(--pc-6); }
+.tl-mk.flip > span, .tl-qm.flip > span { left: auto; right: calc(100% + 5px); }
+.tl-mk:hover { text-decoration: none; }
+.tl-band { position: absolute; left: 0; right: 0; top: 7px; height: 11px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--mut) 22%, transparent);
+  font-size: 9.5px; line-height: 11px; color: var(--mut); padding-left: 8px; white-space: nowrap; overflow: hidden; }
+.tl-band.bad { color: var(--pc-6); background: color-mix(in srgb, var(--pcs-6) 12%, var(--surf)); }
+.tl-jt { position: absolute; top: 5px; width: 2px; height: 14px; margin-left: -1px; background: var(--mut); border-radius: 1px; }
+.tl-jt.fut { background: transparent; border-left: 2px dotted var(--mut); border-radius: 0; }
+.tl-jt.fail { background: var(--pcs-6); border-color: var(--pcs-6); top: 4px; height: 16px; }
+.tl-jc { position: absolute; z-index: 2; font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 5px; white-space: nowrap; text-decoration: none;
+  background: var(--surf2); color: var(--mut); border: 1px solid var(--bd); transform: translateX(-4px); }
+.tl-jc.once { background: color-mix(in srgb, var(--pcs-4) 16%, var(--surf)); color: var(--pc-4); border-color: var(--pcs-4); }
+.tl-jc.flip { transform: translateX(calc(-100% + 4px)); }
+.tl-jc:hover { text-decoration: none; }
+/* no z-index on the marker: its label (z-index 3) must paint above the circles of later markers */
+.tl-qm { position: absolute; box-sizing: border-box; width: 10px; height: 10px; margin-left: -5px; border: 1.5px solid var(--mut); border-radius: 50%; background: var(--surf); }
+/* past markers fade by colour, not opacity: opacity would trap their label under later circles */
+.tl-qm.past { border-color: color-mix(in srgb, var(--mut) 55%, transparent); background: var(--surf2); }
+.tl-qm > span { color: var(--mut); font-weight: 400; z-index: 3; }
+.tl-stale { position: absolute; left: 8px; top: 4px; font-size: var(--fs-xs); color: var(--mut); font-style: italic; }
+.tl-leg { padding: 0 14px 12px; margin-top: 0; }
+.tlcard + .tl-leg { margin-top: 8px; }
+.tl-leg .sw { margin-right: 5px; vertical-align: -1px; }
+
+/* Day: the timeline and the Coming up panel side by side */
+.dwrap { display: flex; gap: 12px; align-items: flex-start; }
+.dwrap .tlcard { flex: 1; min-width: 0; }
+.agenda { width: 250px; flex: none; box-sizing: border-box; padding: 12px 14px; }
+.agenda h3 { font-size: var(--fs-md); margin: 0 0 4px; }
+.agenda h4 { font-size: var(--fs-xs); color: var(--mut); text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 4px; }
+.ai { display: flex; gap: 8px; padding: 5px 8px; margin-top: 4px; border-radius: 7px; font-size: var(--fs-sm); line-height: 1.3; color: var(--tx); text-decoration: none; }
+a.ai:hover { text-decoration: none; border-color: var(--acc); }
+.ai .mono { font-family: var(--font-mono); font-size: 10.5px; color: var(--mut); flex: none; padding-top: 1px; }
+.ai.due { background: color-mix(in srgb, var(--pcs-6) 12%, transparent); color: var(--pc-6); }
+.ai.plan { border: 1px dashed var(--pcs-1); color: var(--pc-1); }
+.ai.once { background: color-mix(in srgb, var(--pcs-4) 12%, transparent); color: var(--pc-4); }
+.ai.rec { background: var(--surf2); }
+.ai.quota { border: 1px solid var(--bd); color: var(--mut); }
+.agenda .none { color: var(--mut); font-size: var(--fs-sm); }
+.hint { font-size: var(--fs-xs); color: var(--mut); margin-top: 14px; border-top: 1px solid var(--bd); padding-top: 10px; }
+
+@media (max-width: 719.98px) {
+  .cstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dwrap { flex-direction: column; }
+  .dwrap .tlcard, .agenda { width: 100%; }
+  .tl { --lw: 104px; }
+}

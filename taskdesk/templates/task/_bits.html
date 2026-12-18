@@ -1,0 +1,9 @@
+{# Small pieces shared by the task panel templates. #}
+
+{# A task chip that loads that task into the same host (panel or page). #}
+{% macro dep_chip(row, host) -%}
+{% set href = "/task/%d"|format(row.id|int) %}
+<a class="dchip" href="{{ href }}" hx-get="{{ href }}" hx-target="{{ host }}" hx-swap="innerHTML" data-task-link>
+  <span class="id">#{{ row.id }}</span><span class="dt">{{ row.title }}</span><em class="tg s-{{ state_class(row.state) }}">{{ state_label(row.state) }}</em>
+</a>
+{%- endmacro %}

@@ -1,0 +1,4 @@
+# Binary files allowed in the public tree (scripts/privacy_check.py reads this). One glob per line.
+# Add a file here only after checking what it shows.
+taskdesk/static/img/apple-touch-icon.png
+taskdesk/static/img/favicon-32.png

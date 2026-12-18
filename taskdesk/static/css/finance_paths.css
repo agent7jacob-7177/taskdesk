@@ -1,0 +1,79 @@
+/* Finance, Paths view (task 1595): the parts only this view uses. Shared styles are in finance.css; tokens only. */
+.fin-paths b.good { color: var(--done); }
+.tbl.dense td { padding: 6px 12px; }
+.tbl td.tt { max-width: 340px; overflow: hidden; }
+.thin { font-size: var(--fs-2xs); font-style: normal; font-weight: 500; color: var(--needs); border: 1px dashed var(--needs); border-radius: var(--r-pill); padding: 0 6px; white-space: nowrap; margin-left: 8px; }
+.size-tag { align-self: flex-start; font: 600 var(--fs-xs) var(--font-mono); padding: 1px 7px; border-radius: var(--r-xs); background: var(--surf3); }
+.ph { font-size: var(--fs-2xs); font-style: normal; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--needs); border: 1px dashed var(--needs); border-radius: var(--r-pill); padding: 0 6px; }
+.conf { font-size: var(--fs-xs); padding: 1px 8px; border-radius: var(--r-pill); border: 1px solid var(--bd); color: var(--mut); white-space: nowrap; }
+.conf.high { color: var(--done); } .conf.medium { color: var(--needs); }
+.conf.low { color: var(--prob); background: color-mix(in srgb, var(--prob) 14%, var(--surf)); border-color: var(--prob); font-weight: 600; }
+.verdict { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; padding: 2px 9px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--c) 14%, var(--surf)); color: var(--c); white-space: nowrap; }
+.verdict.keep { --c: var(--done); } .verdict.tune { --c: var(--needs); } .verdict.drop { --c: var(--prob); } .verdict.unknown { --c: var(--hold); }
+
+/* the ladder: three boxes, a "fails" arrow between them; stacked on phones */
+.tree-row { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-xl); padding: 12px 16px 16px; margin-bottom: 10px; min-width: 0; }
+.th { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.th b { font: 700 18px var(--font-mono); }
+.cmp { color: var(--mut); font-size: var(--fs-sm); margin-left: auto; }
+.tree { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 56px; }
+.rung { position: relative; padding-top: 22px; min-width: 0; }
+.done-here { position: absolute; top: 0; left: 24px; font: 12px var(--font-mono); color: var(--done); padding: 0 0 0 10px; border-left: 2px solid var(--done); border-top: 2px solid var(--done); border-top-left-radius: 12px; height: 22px; line-height: 18px; margin-left: 40px; white-space: nowrap; }
+.tb { background: var(--surf); border: 2px solid var(--c); border-radius: var(--r-lg); padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-height: 96px; min-width: 0; }
+.rl { font: 600 var(--fs-lg) var(--font-sans); display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; }
+.rm { font: 12px var(--font-mono); color: var(--mut); overflow-wrap: anywhere; }
+.rm.flag { color: var(--needs); }
+.rm.bl { font-style: italic; }  /* the `font` shorthand above resets the style: thin rungs stay italic, as the footnote says */
+/* Paths has four tiles: fill the row (the shared .kpis grid has five columns, for Spend) */
+.kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fail { position: absolute; right: -56px; top: 66px; width: 56px; display: flex; flex-direction: column; align-items: center; font-size: var(--fs-xs); color: var(--mut); }
+.fail i { display: block; width: 100%; height: 2px; background: var(--needs); position: relative; }
+.fail i::after { content: ''; position: absolute; right: 0; top: -4px; width: 8px; height: 8px; border-top: 2px solid var(--needs); border-right: 2px solid var(--needs); transform: rotate(45deg); }
+
+/* suggestion cards */
+.sugs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sug { display: flex; gap: 14px; background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-xl); padding: 14px 16px; min-width: 0; scroll-margin-top: 16px; }
+.sug:target { border-color: var(--acc); }
+.sn { width: 30px; height: 30px; border-radius: 50%; background: var(--acc-bg); color: var(--on-acc); font: 700 14px var(--font-mono); display: grid; place-items: center; flex: none; }
+.sb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sb h3 { font-size: var(--fs-lg); }
+.skey { display: block; font: 500 var(--fs-xs) var(--font-mono); color: var(--mut); letter-spacing: .3px; }
+.sb p { color: var(--mut); font-size: var(--fs-md); margin: 0; }
+.sm { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: var(--fs-md); }
+.sm b { font: 600 18px var(--font-mono); color: var(--done); }
+.apply { font-size: var(--fs-sm); color: var(--mut); border-top: 1px solid var(--bd); padding-top: 8px; overflow-wrap: anywhere; }
+.comment-box { margin-top: 18px; max-width: 900px; }
+.comment-box .mini { margin-top: 0; }
+
+/* route groups */
+.grp { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg); margin-bottom: 8px; overflow: hidden; }
+.grp > summary { display: flex; gap: 14px; align-items: center; padding: 10px 14px; cursor: pointer; flex-wrap: wrap; }
+.grp > summary b { margin-left: auto; }
+.grp .tablewrap { border: 0; border-radius: 0; }
+.grp .foot { padding: 0 14px 10px; }
+.chev { width: 7px; height: 7px; border-right: 2px solid var(--mut); border-bottom: 2px solid var(--mut); transform: rotate(-45deg); flex: none; transition: transform var(--t-fast); }
+.grp[open] > summary .chev { transform: rotate(45deg); }
+.sgn { color: var(--mut); font-size: var(--fs-sm); }
+.tbl td.over { color: var(--needs); }
+
+/* scorecard, subscription */
+.score td.wrap { white-space: normal; }
+.subs .sug-line { margin: 12px 0; max-width: 980px; }
+
+@media (max-width: 1100px) { .sugs { grid-template-columns: 1fr; } }
+@media (max-width: 719.98px) {
+  .th { flex-direction: column; gap: 2px; }
+  .cmp { margin-left: 0; }
+  .tree { grid-template-columns: 1fr; gap: 0; }
+  .rung { padding-top: 0; margin-bottom: 4px; }
+  .done-here { position: static; display: block; border: 0; height: auto; margin: 0 0 2px; padding: 0; line-height: 1.3; }
+  .fail { position: static; width: auto; flex-direction: row; gap: 8px; padding: 4px 0 4px 12px; }
+  .fail i { width: 2px; height: 14px; }
+  .fail i::after { display: none; }
+  .grp > summary b { margin-left: 0; }
+  .tbl td.tt { max-width: none; }
+  .tbl td.wrap { flex-direction: column; gap: 2px; text-align: left; }
+  .tbl td.wrap > .wt { display: block; }
+  .sug { padding: 12px; gap: 10px; }
+}

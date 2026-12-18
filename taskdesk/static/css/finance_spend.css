@@ -1,0 +1,7 @@
+/* Finance, Spend view (task 1593): the parts only this view uses. Shared styles are in finance.css; tokens only. */
+.tbl.ledger td.src { color: var(--mut); }
+/* Ledger sources are audit notes, often a paragraph: two lines here, the whole note on hover (title). */
+.tbl.ledger .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+@media (max-width: 719.98px) {
+  .tbl.ledger td.src { text-align: right; }
+}

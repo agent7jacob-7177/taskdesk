@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}List{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/list.css">{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>List</h1><small>every task, including finished ones</small></div>
+  {# the other query values are hidden inputs inside #list-body, tied to this form, so they follow htmx swaps #}
+  <form class="search" id="list-search" role="search" method="get" action="/list">
+    {{ icon("search", 15) }}
+    <input type="search" name="q" value="{{ chosen.q }}" placeholder="Search tasks, #id" aria-label="Search tasks" data-search>
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+</header>
+<div id="list-body">
+  {% include "list/_table.html" %}
+</div>
+{% endblock %}

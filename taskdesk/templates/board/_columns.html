@@ -1,0 +1,37 @@
+{# Board columns. Swapped whole (outerHTML) by the poll, the task-changed event and the filter form.
+   Context: columns [{key, label, count, questions, cards, more_href}] (questions: open agent questions,
+   Needs you only; count includes them), shown (column the phone starts on), query. #}
+{% from "components/macros.html" import task_card, question_card, empty_state %}
+<div id="columns" class="bwrap" data-shown="{{ shown }}"
+     hx-get="/board/columns{{ '?' ~ query if query }}" hx-trigger="every 10s, task-changed from:body" hx-swap="outerHTML">
+  <div class="ptabs" role="tablist" aria-label="Board columns">
+    {% for col in columns %}
+    <button type="button" role="tab" class="s-{{ col.key }}" data-show="{{ col.key }}" aria-controls="col-{{ col.key }}"
+            aria-selected="{{ 'true' if col.key == shown else 'false' }}"><i aria-hidden="true"></i>{{ col.label }} <b>{{ col.count }}</b></button>
+    {% endfor %}
+  </div>
+  <div class="board">
+    {% set n = namespace(i=0) %}
+    {% for col in columns %}
+    <section class="col s-{{ col.key }}" id="col-{{ col.key }}" data-key="{{ col.key }}" aria-labelledby="colh-{{ col.key }}">
+      <h2 id="colh-{{ col.key }}"><i aria-hidden="true"></i>{{ col.label }}<b class="n" title="{{ col.count }} {{ 'items' if col.questions else 'tasks' }}">{{ col.count }}</b></h2>
+      <div class="cards" data-key="{{ col.key }}">
+        {% for q in col.questions %}
+        {{ question_card(q, i=[n.i, 20]|min) }}
+        {% set n.i = n.i + 1 %}
+        {% endfor %}
+        {% for task in col.cards %}
+        {{ task_card(task, i=[n.i, 20]|min, attrs={
+             "hx-get": "/task/%d"|format(task.id|int), "hx-target": "#panel", "hx-swap": "innerHTML", "hx-push-url": "true"}) }}
+        {% set n.i = n.i + 1 %}
+        {% else %}
+        {% if not col.questions %}{{ empty_state("Nothing here", icon_name="inbox") }}{% endif %}
+        {% endfor %}
+      </div>
+      {% if col.more_href %}
+      <a class="more" href="{{ col.more_href }}">show all {{ col.count }} in the list</a>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</div>

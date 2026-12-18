@@ -1,0 +1,40 @@
+{% from "finance/_macros.html" import sec, more, money, pill_lane, none_v %}
+{% macro n_link(c) %}{% if c.href %}<a class="num" href="{{ c.href }}">{{ c.n }}</a>{% else %}{{ c.n }}{% endif %}{% endmacro %}
+{% macro it(text, thin) %}{% if thin %}<em class="bl" title="blended with the size average: fewer than {{ thin_k }} rows">{{ text }}</em>{% else %}{{ text }}{% endif %}{% endmacro %}
+{% macro pct_have(c) %}{{ "%.0f"|format(c.have) }}%{% endmacro %}
+{% macro hours(h) %}{% if h is none %}–{% elif h < 1 %}{{ "%.0f"|format(h * 60) }} min{% else %}{{ "%.1f"|format(h) }} h{% endif %}{% endmacro %}
+{% macro cost(c) %}{% if c.unmeasured %}{{ none_v("not measured") }}{% else %}{{ it(money(c.cost), c.cost_thin) }}{% endif %}{% endmacro %}
+
+{% call sec("Rate manual", "What a row costs and how often it works, by lane and size. This is the table the other numbers are built on." ~ (" Fleet-wide: a rate needs every done row, so the project selection does not change it." if subset else "")) %}
+<div class="heat">
+<div class="hg hh"><span></span>{% for s in ("XS", "S", "M", "L") %}<span>{{ s }}</span>{% endfor %}</div>
+{% for row in manual.grid %}
+<div class="hg"><span class="hl">{{ pill_lane(row.lane, row.colour) }}</span>
+{% for c in row.cells %}
+{% if c.empty %}<div class="hc nil" data-size="{{ c.size }}" title="{{ c.title }}"><b class="hc-c">–</b><span class="hc-f">–</span><span class="hc-n">n 0</span></div>
+{% else %}<div class="hc{{ ' thinc' if c.thin }}" data-size="{{ c.size }}" style="--lv: {{ c.level }}%" title="{{ c.title }}">
+<b class="hc-c{{ ' nm' if c.unmeasured }}">{{ cost(c) }}{% if c.unmeasured %} <small>{{ pct_have(c) }} have a cost</small>{% endif %}</b>
+<span class="hc-f {{ c.tone }}">{{ it(("%.0f"|format(c.first_pass)) ~ "% first-pass", c.thin) }} · {{ it(("%.0f"|format(c.rework)) ~ "% rework", c.thin) }}</span>
+<span class="hc-n">n {{ n_link(c) }}{% if c.thin %}<span class="thin">thin data</span>{% endif %}</span></div>{% endif %}
+{% endfor %}</div>
+{% endfor %}
+</div>
+<p class="foot">Each cell: average cost per row, first-pass % and chance of rework (they add up to 100%), done rows (n). Shading follows the average cost on the two Claude Code lanes. “–” = no done rows. <em class="bl">Italics</em> = fewer than {{ thin_k }} rows, blended with the size average. Main-agent Opus records cost on few rows, so it shows “not measured”.</p>
+
+{% call more("Full rate table", (manual.table|length) ~ " lane and size rows") %}
+<div class="tablewrap fin"><table class="tbl dense rates">
+<thead><tr><th>Lane</th><th>Size</th><th class="r">Rows</th><th class="r">First-pass</th><th class="r">Chance of rework</th><th class="r">Avg cost</th><th class="r">P90 cost</th><th class="r">Median time</th><th class="chipc"></th></tr></thead>
+<tbody>
+{% for c in manual.table %}
+{% if c.empty %}<tr><td data-th="Lane">{{ pill_lane(c.lane, c.colour) }}</td><td data-th="Size">{{ c.size }}</td><td class="r" data-th="Rows">0</td><td class="r" data-th="First-pass">–</td><td class="r" data-th="Chance of rework">–</td><td class="r" data-th="Avg cost">–</td><td class="r" data-th="P90 cost">–</td><td class="r" data-th="Median time">–</td><td class="chipc"></td></tr>
+{% else %}<tr><td data-th="Lane">{{ pill_lane(c.lane, c.colour) }}</td><td data-th="Size">{{ c.size }}</td><td class="r" data-th="Rows">{{ n_link(c) }}</td>
+<td class="r" data-th="First-pass">{{ it(("%.0f"|format(c.first_pass)) ~ "%", c.thin) }}</td><td class="r" data-th="Chance of rework">{{ it(("%.0f"|format(c.rework)) ~ "%", c.thin) }}</td>
+<td class="r" data-th="Avg cost">{{ cost(c) }}{% if c.unmeasured %} <small>{{ pct_have(c) }} have a cost</small>{% endif %}</td>
+<td class="r" data-th="P90 cost">{{ money(c.p90) }}</td><td class="r" data-th="Median time">{{ it(hours(c.hours), c.thin) }}</td>
+<td class="chipc">{% if c.thin %}<span class="thin">thin data</span>{% endif %}</td></tr>{% endif %}
+{% endfor %}
+</tbody>
+<tfoot><tr><td data-th="Lane"><b>Done rows</b></td><td></td><td class="r" data-th="Rows"><b>{{ manual.sized }}</b> sized</td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tfoot></table></div>
+<p class="foot">{{ manual.sized }} of the {% if manual.done_href %}<a class="num" href="{{ manual.done_href }}">{{ manual.done }}</a>{% else %}{{ manual.done }}{% endif %} done rows have a size XS to L; {{ manual.unsized }} have none, of which {{ manual.unsized_other }} are on no named lane. Rows per lane add up to the {{ manual.done }}: {{ manual.by_lane|join(" + ") }}.</p>
+{% endcall %}
+{% endcall %}

@@ -1,0 +1,29 @@
+{% from "finance/_macros.html" import sec, money, pct %}
+{% macro n_link(r) %}{% if r.n_href %}<a class="num" href="{{ r.n_href }}">{{ r.n }}</a>{% else %}{{ r.n }}{% endif %}{% endmacro %}
+{% call sec("The ladder, per size", "Local Qwen first, then Claude Code Sonnet, then Claude Code Opus. Probabilities are first-pass rates; costs are average metered dollars." ~ (" Rates are fleet-wide, whatever projects are selected." if subset else "")) %}
+{% for t in ladder %}
+<div class="tree-row">
+<div class="th"><span class="size-tag">{{ t.size }}</span>
+<span>{% if t.head.kind == "ladder" %}<b>{{ money(t.head.cost) }}</b> expected per row, local first <small>(the route for {{ t.size }})</small>
+{% elif t.head.kind == "lane" %}route: <b>{{ t.head.name }} {{ money(t.head.cost) }}</b> a row <small>(Local Qwen has {{ t.head.local_n }} done rows here, under 20). Ladder for reference: {{ money(t.head.ladder) }}</small>
+{% else %}no route: <small>no lane has 20 done rows at 85% first-pass. Ladder for reference: {{ money(t.head.ladder) }}</small>{% endif %}</span>
+<span class="cmp">Sonnet only {{ money(t.sonnet) }} · Opus only {{ money(t.opus) }} · open routable {% if t.open_href %}<a class="num" href="{{ t.open_href }}">{{ t.open }}</a>{% else %}{{ t.open }}{% endif %} rows</span></div>
+<ol class="tree">
+{% for r in t.rungs %}
+<li class="rung" style="--c: {{ r.colour }}">
+<span class="done-here">done here {{ "%.0f"|format(r.done_here) }}%</span>
+<div class="tb">
+<b class="rl">{{ r.lane }}{% if r.thin %}<span class="thin">thin data</span>{% endif %}</b>
+<span class="rm{{ ' bl' if r.thin or r.size_avg }}">first-pass {{ pct(r.first_pass) }}{{ " (size average)" if r.size_avg }} · {{ money(r.cost) }} a row</span>
+<span class="rm">n {{ n_link(r) }} done in this lane and size</span>
+<span class="rm">reached by {{ "%.0f"|format(r.reached) }}%</span>
+{% if r.flag %}<span class="rm flag">{{ r.flag }}</span>{% endif %}
+</div>
+{% if not r.last %}<span class="fail"><span>fails {{ "%.0f"|format(r.fails) }}%</span><i aria-hidden="true"></i></span>{% endif %}
+</li>
+{% endfor %}
+</ol>
+</div>
+{% endfor %}
+<p class="foot">Each box is one step of the ladder. The arrow says “fails X%” = 100% − that step’s first-pass. “Reached by” = the product of the fail rates above it. Expected cost = each step’s average cost × the share of rows that reach it. A step with under {{ thin_k }} done rows is thin and uses a blended first-pass (shown in italics); a step with under 20 is never a route target. The open routable count is for {{ "the selected projects" if subset else "all projects" }}.</p>
+{% endcall %}

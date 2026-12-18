@@ -1,0 +1,201 @@
+"""The entity registry (task 1673, docs/ENTITIES.md): invariants of the example seed, worker_group() and fin_lane()
+reading it, and the owner state of agent_task_dash. Runs in the throwaway schema, which holds db/migrations plus
+db/seed/example/. The one-time guard of the cut-over file 031_entity_switch.sql moved with the site history (task 1656):
+000_baseline.sql holds the switched objects."""
+import psycopg
+import pytest
+
+from tests.conftest import SEED_FILES, SQL_DIR
+
+BASELINE = (SQL_DIR / "000_baseline.sql").read_text()
+GRANTS = BASELINE[BASELINE.index("-- Grants (task 1656)"):]  # the grant blocks at the end of the baseline
+
+
+def one(db, query, *params):
+    return db.execute(query, params).fetchone()
+
+
+def new_task(db, assignee="alpha", worker=None, status="queued", kind="task"):
+    return db.execute(
+        "INSERT INTO agent_tasks (created_by, assignee, title, brief, status, worker, kind) "
+        "VALUES (%s, %s, 't', 'b', %s, %s, %s) RETURNING id",
+        (assignee, assignee, status, worker, kind)).fetchone()["id"]
+
+
+# ── invariants of section f ─────────────────────────────────────────────────
+
+def test_one_owner_and_the_owner_has_a_human_lane(db):
+    owners = db.execute("SELECT key, display FROM entity_people WHERE role = 'owner'").fetchall()
+    assert owners == [{"key": "owner", "display": "Alex"}]
+    lane = one(db, "SELECT kind, person_key FROM entity_agents WHERE key = 'owner'")
+    assert lane == {"kind": "human", "person_key": "owner"}
+
+
+def test_second_owner_and_second_main_agent_are_refused(db):
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        db.execute("INSERT INTO entity_people (key, display, role) VALUES ('other', 'Other', 'owner')")
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        db.execute("INSERT INTO entity_agents (key, label, kind, is_main) VALUES ('x', 'x', 'agent', true)")
+
+
+def test_one_main_agent_with_a_lane(db):
+    assert [r["key"] for r in db.execute("SELECT key FROM entity_agents WHERE is_main")] == ["alpha"]
+    assert one(db, "SELECT host_key FROM entity_agents WHERE key = 'alpha-main'")["host_key"] == "alpha"
+
+
+def test_dispatchers_peers_and_host(db):
+    rows = db.execute("SELECT key FROM entity_agents WHERE dispatches ORDER BY key").fetchall()
+    assert [r["key"] for r in rows] == ["alpha", "beta", "delta", "gamma"]
+    assert [r["key"] for r in db.execute("SELECT key FROM entity_agents WHERE peer ORDER BY key")] == [
+        "beta", "delta", "gamma"]
+    assert one(db, "SELECT kind, schedule_host FROM entity_agents WHERE key = 'omega'") == {
+        "kind": "host", "schedule_host": True}
+
+
+def test_exactly_one_other_finance_lane(db):
+    assert [r["key"] for r in db.execute("SELECT key FROM entity_fin_lanes WHERE is_other")] == ["Other / unattributed"]
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        db.execute("INSERT INTO entity_fin_lanes (key, label, short, sort, colour_slot, is_other) "
+                   "VALUES ('x', 'x', 'x', 1, 1, true)")
+
+
+def test_colour_slots_are_0_to_7_and_cash_slot_is_unused(db):
+    agents = one(db, "SELECT min(colour_slot) AS lo, max(colour_slot) AS hi FROM entity_agents")
+    lanes = one(db, "SELECT min(colour_slot) AS lo, max(colour_slot) AS hi FROM entity_fin_lanes")
+    for r in (agents, lanes):
+        assert 0 <= r["lo"] and r["hi"] <= 7
+    assert not db.execute("SELECT 1 FROM entity_fin_lanes WHERE colour_slot = 3").fetchall()
+    for bad in (-1, 8):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            db.execute("INSERT INTO entity_agents (key, label, kind, colour_slot) VALUES ('y', 'y', 'host', %s)",
+                       (bad,))
+
+
+def test_every_flow_lane_is_accepted_and_an_unknown_one_is_not(db):
+    lanes = [r["key"] for r in db.execute("SELECT key FROM entity_flow_lanes")]
+    assert len(lanes) == 15
+    for lane in lanes:
+        dir_ = one(db, "SELECT dir FROM entity_flow_lanes WHERE key = %s", lane)["dir"]
+        db.execute("INSERT INTO agent_flow_events (src_key, at, dir, lane, item) VALUES (%s, now(), %s, %s, %s)",
+                   (f"k-{lane}", dir_, lane, f"i-{lane}" if dir_ == "out" else None))
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        db.execute("INSERT INTO agent_flow_events (src_key, at, dir, lane) VALUES ('k-x', now(), 'in', 'nowhere')")
+    db.execute("TRUNCATE agent_flow_events")
+
+
+def test_references_between_registry_tables_hold(db):
+    assert not db.execute("SELECT 1 FROM entity_flow_lanes l LEFT JOIN entity_agents a ON a.key = l.agent_key "
+                          "WHERE l.agent_key IS NOT NULL AND a.key IS NULL").fetchall()
+    assert not db.execute("SELECT 1 FROM entity_workers w LEFT JOIN entity_fin_lanes f ON f.key = w.fin_lane "
+                          "WHERE f.key IS NULL").fetchall()
+    assert not db.execute("SELECT 1 FROM entity_worker_patterns w LEFT JOIN entity_fin_lanes f ON f.key = w.fin_lane "
+                          "WHERE f.key IS NULL").fetchall()
+
+
+def test_example_seed_is_idempotent(db):
+    before = one(db, "SELECT (SELECT count(*) FROM entity_workers) w, (SELECT count(*) FROM entity_agents) a")
+    for path in SEED_FILES:
+        db.execute(path.read_text())
+    assert one(db, "SELECT (SELECT count(*) FROM entity_workers) w, (SELECT count(*) FROM entity_agents) a") == before
+
+
+def test_registry_is_readable_by_the_view_readers(db, schema):
+    # The baseline grants to the roles that exist when it runs. In CI the session schema is built before an earlier
+    # test creates the roles (the fresh build in test_db_apply), so run its grant blocks again (idempotent), then check.
+    db.execute(GRANTS)
+    for role in ("taskdesk_app", "grafana_ro", "agents", "agent_inbox", "agent_workers"):
+        if not db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchall():
+            continue
+        for table in ("entity_workers", "entity_worker_patterns", "entity_fin_lanes", "entity_settings",
+                      "entity_people", "entity_agents", "entity_flow_lanes", "entity_quota_providers"):
+            ok = one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", role, f"{schema}.{table}")["ok"]
+            assert ok, (role, table)
+            assert not one(db, "SELECT has_table_privilege(%s, %s, 'INSERT') AS ok", role, f"{schema}.{table}")["ok"]
+
+
+# ── worker_group() and fin_lane() ──────────────────────────────────────────
+
+@pytest.mark.parametrize("label,group,lane", [
+    # exact rows
+    ("Claude Code Opus", "Claude Opus", "Claude Code Opus"),
+    ("alpha main (Opus)", "alpha (main agent)", "alpha main (Opus)"),
+    ("alpha subagent (Opus)", "alpha (main agent)", "alpha subagent (Opus)"),
+    ("local Qwen on beta", "Local Qwen", "Local Qwen"),
+    ("Gemini (Antigravity) on gamma", "Gemini", "Gemini (Antigravity)"),
+    ("Claude Code Haiku", "Claude Haiku", "Other / unattributed"),
+    ("owner", "Alex", "Other / unattributed"),
+    ("script", "Other", "Other / unattributed"),
+    # patterns (first match by priority), case-insensitive
+    ("Claude Code Opus 5", "Claude Opus", "Other / unattributed"),
+    ("some SONNET run", "Claude Sonnet", "Other / unattributed"),
+    ("Gemini 3 Pro", "Gemini", "Gemini (Antigravity)"),
+    ("local Qwen on epsilon", "Local Qwen", "Local Qwen"),
+    ("local agent on delta", "Local Qwen", "Other / unattributed"),
+    ("alpha-main", "alpha (main agent)", "Other / unattributed"),
+    ("alpha main (Opus) x", "alpha (main agent)", "Other / unattributed"),
+    ("owner's laptop", "Alex", "Other / unattributed"),
+    ("alpha opus run", "Claude Opus", "Other / unattributed"),   # %opus% comes before alpha%
+    # fallback
+    ("something else", "Other", "Other / unattributed"),
+    ("delta", "Other", "Other / unattributed"),
+])
+def test_worker_group_and_fin_lane(db, label, group, lane):
+    r = one(db, "SELECT worker_group(%s) AS g, fin_lane(%s) AS l", label, label)
+    assert (r["g"], r["l"]) == (group, lane)
+
+
+def test_null_worker(db):
+    r = one(db, "SELECT worker_group(NULL) AS g, fin_lane(NULL) AS l")
+    assert r == {"g": None, "l": "Other / unattributed"}
+
+
+def test_the_fallback_is_a_setting(db):
+    with db.transaction():
+        db.execute("UPDATE entity_settings SET value = 'Misc' WHERE key = 'worker_group_other'")
+        assert one(db, "SELECT worker_group('zzz') AS g")["g"] == "Misc"
+        raise psycopg.Rollback()
+    assert one(db, "SELECT worker_group('zzz') AS g")["g"] == "Other"
+
+
+def test_functions_are_stable(db):
+    rows = db.execute("SELECT proname, provolatile FROM pg_proc "
+                      "WHERE pronamespace = current_schema()::regnamespace::oid "
+                      "AND proname IN ('worker_group', 'fin_lane', 'fin_lane_from_text', 'fin_label_lane')").fetchall()
+    assert len(rows) == 4 and all(r["provolatile"] == "s" for r in rows)
+
+
+def test_text_words_pick_the_lane(db):
+    assert one(db, "SELECT fin_lane_from_text('alpha main first') AS l")["l"] == "alpha main (Opus)"
+    assert one(db, "SELECT fin_lane_from_text('qwen, then opus') AS l")["l"] == "Local Qwen"
+    assert one(db, "SELECT fin_label_lane(ARRAY['x-local-agent']) AS l")["l"] == "Local Qwen"
+    assert one(db, "SELECT fin_label_lane(ARRAY['local-agent', 'lane:sonnet']) AS l")["l"] == "Claude Code Sonnet"
+
+
+# ── the owner state ─────────────────────────────────────────────────────────
+
+def test_owner_state_is_needs_owner(db):
+    mine = new_task(db, assignee="owner")
+    agent = new_task(db, assignee="alpha")
+    gate = new_task(db, assignee="owner", kind="gate")
+    states = {r["id"]: r["state"] for r in db.execute("SELECT id, state FROM agent_task_dash")}
+    assert states[mine] == "needs owner" and states[agent] == "todo" and states[gate] == "needs owner"
+    assert not any(s.startswith("needs ") and s != "needs owner" for s in states.values())
+
+
+def test_owner_state_follows_the_registry(db):
+    t = new_task(db, assignee="alpha")
+    with db.transaction():
+        db.execute("UPDATE entity_people SET role = 'member' WHERE role = 'owner'")
+        db.execute("INSERT INTO entity_people (key, display, role) VALUES ('alpha', 'A', 'owner')")
+        assert one(db, "SELECT state FROM agent_task_dash WHERE id = %s", t)["state"] == "needs owner"
+        assert not one(db, "SELECT fin_task_facts.is_open AS o FROM fin_task_facts WHERE id = %s", t)["o"]
+        raise psycopg.Rollback()
+    assert one(db, "SELECT state FROM agent_task_dash WHERE id = %s", t)["state"] == "todo"
+
+
+def test_registry_reads_in_the_finance_facts(db):
+    xs = new_task(db)
+    db.execute("UPDATE agent_tasks SET size = 'XS' WHERE id = %s", (xs,))
+    assert one(db, "SELECT likely_lane FROM fin_task_facts WHERE id = %s", xs)["likely_lane"] == "Local Qwen"
+    mine = new_task(db, assignee="owner")
+    assert not one(db, "SELECT is_open FROM fin_task_facts WHERE id = %s", mine)["is_open"]

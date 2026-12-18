@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{# Graph tab, "<main agent> now" (Heartbeat rail, task 1030). Context: views.flow.now_context + view. #}
+{% block title %}{{ reg.main_name }} now · Graph{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/flow.css"><script src="/static/js/flowpick.js" defer></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>Graph</h1><small>{{ reg.main_name }} now · the last 24 hours: what came in, what {{ reg.main_name }} handed out, and what came back. Updates every minute.</small></div>
+  {% include "graph/_views.html" %}
+</header>
+{% include "graph/_now_live.html" %}
+{% endblock %}

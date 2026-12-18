@@ -1,0 +1,83 @@
+/* Task panel (task 3.4, read-only since task 973): panel body, fields grid, timeline, dependency chips,
+   full page and phone layout. Uses only custom properties from tokens.css. */
+
+.tpanel { gap: 0; }
+.tpanel .ph1 { flex-wrap: wrap; }
+.tpanel .ph1 .proj { margin-left: 0; }
+.tpanel .ptitle:focus, .tpanel .ptitle:focus-visible { outline: none; }  /* focus target on open, not a control */
+.tpanel .grow { flex: 1; }
+.tpanel .mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.tpanel .wrap { overflow-wrap: anywhere; }
+.tpanel .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tpanel .f > div { min-width: 0; }
+.tpanel .lockmsg { margin: -4px 0 12px; }
+
+/* result / error */
+.resbox, .errbox {
+  border-radius: var(--r-card); padding: 10px 14px; font-size: var(--fs-md);
+  background: color-mix(in srgb, var(--done) 9%, var(--surf)); border: 1px solid color-mix(in srgb, var(--done) 35%, var(--bd));
+}
+.resbox p + p { margin-top: 6px; }
+.reslink { display: flex; align-items: center; gap: 6px; color: var(--mut); overflow-wrap: anywhere; }
+.errbox { background: color-mix(in srgb, var(--prob) 12%, var(--surf)); border-color: color-mix(in srgb, var(--prob) 40%, var(--bd)); color: var(--prob); }
+
+/* dependencies */
+.deps .dep { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 7px; }
+.deps .dl { width: 62px; flex: none; color: var(--mut); font-size: 12px; line-height: 30px; }
+.dv { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; align-items: center; min-height: 30px; }
+.dv.col { flex-direction: column; align-items: flex-start; }
+.dchip {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0;
+  background: var(--surf2); border: 1px solid var(--bd); border-radius: var(--r-md);
+  padding: 5px 10px; font-size: 12.3px; color: var(--tx);
+}
+.dchip:hover { border-color: color-mix(in srgb, var(--acc) 45%, var(--bd)); text-decoration: none; }
+.dchip .dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* history timeline */
+.tl { list-style: none; margin: 0 0 0 5px; padding: 0 0 0 16px; border-left: 2px solid var(--bd); }
+.ev { position: relative; font-size: 12.3px; padding: 4px 0; }
+.ev > i {
+  position: absolute; left: -22px; top: 8px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surf); border: 2px solid var(--hold);
+}
+.ev > i.e-j { border-color: var(--needs); background: var(--needs); }
+.evl { display: flex; gap: 10px; align-items: baseline; }
+.evs { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ev time { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--mut); white-space: nowrap; }
+.chgs { list-style: none; margin: 3px 0 0; padding: 0; color: var(--mut); font-size: var(--fs-sm); }
+.chgs li { overflow-wrap: anywhere; }
+.chgs b { color: var(--tx); font-weight: 600; }
+.oldbrief { margin-top: 4px; font-size: var(--fs-sm); color: var(--mut); }
+.oldbrief summary { cursor: pointer; width: fit-content; }
+.oldbrief .pre, .evnote {
+  margin-top: 4px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surf2);
+  font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--tx); max-height: 220px; overflow: auto;
+}
+.evnote { font-family: var(--font-sans); color: var(--mut); }
+
+/* full page (GET /task/{id} without htmx) */
+.tpage { max-width: 820px; margin: 0 auto; }
+.tpanel.in-page {
+  position: static; width: auto; min-height: calc(100vh - 18px); box-shadow: none; animation: none;
+  border: 1px solid var(--bd); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+.tpanel.in-page .pbody { overflow: visible; }
+.tpanel.in-page .back { margin-right: 2px; }
+
+/* phone: full-page panel */
+@media (max-width: 719.98px) {
+  .tpanel .ptitle { font-size: var(--fs-2xl); }
+  .tpanel .fields { grid-template-columns: 1fr 1fr; }
+  .tpanel .pbody { order: 2; }
+  .deps .dep { flex-direction: column; gap: 4px; }
+  .deps .dl { line-height: 1.4; }
+  .dchip { display: flex; flex-wrap: wrap; }
+  .dchip .dt { white-space: normal; }
+
+  .tpage { margin: 0 -16px; }
+  .tpanel.in-page { border: 0; border-radius: 0; min-height: 0; padding: 4px 18px 0; }
+}
+
+/* Project pill links to the project page (task 348) */
+.plink { text-decoration: none; }
+.plink:hover .proj, .plink:focus-visible .proj { filter: brightness(1.15); }

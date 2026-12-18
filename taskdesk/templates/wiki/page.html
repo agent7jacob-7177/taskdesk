@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state %}
+{% block title %}Wiki{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/wiki.css">{% endblock %}
+{% block content %}
+{% include "wiki/_head.html" %}
+<div class="wiki">
+  {% if unconfigured %}
+  {{ empty_state("No wiki folder is configured", "Set TASKDESK_WIKI_DIR to a folder of markdown notes (for example in ~/.config/taskdesk/env) and restart the service. The wiki is read-only: Task Desk never writes there.", "folder") }}
+  {% endif %}
+  {% if missing %}
+  {{ empty_state("Not shown", missing, "warn") }}
+  {% endif %}
+  {% if page %}
+  {% if page.meta %}
+  <p class="wmeta">
+    {% for key in ("Status", "Updated", "Keywords") if page.meta[key] %}
+    <span><b>{{ key }}</b> {{ page.meta[key] }}</span>
+    {% endfor %}
+  </p>
+  {% endif %}
+  <article class="md wmd">{{ page.html }}</article>
+  {% endif %}
+  {% if listing %}
+  <div class="wlist">
+    <div class="wlisthead">
+      <h4>In this folder</h4>
+      <a class="chip{{ ' on' if show_all else '' }}" href="{{ toggle }}">{{ "Hide archive and raw sources" if show_all else "Show archive and raw sources" }}</a>
+    </div>
+    {% if listing.folders or listing.pages %}
+    <ul>
+      {% for f in listing.folders %}
+      <li><a href="{{ f.href }}">{{ icon("folder", 15) }}<span>{{ f.name }}/</span></a></li>
+      {% endfor %}
+      {% for p in listing.pages %}
+      <li><a href="{{ p.href }}">{{ icon("list", 15) }}<span>{{ p.title }}<small>{{ p.name }}</small></span></a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state("No pages here", icon_name="folder") }}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

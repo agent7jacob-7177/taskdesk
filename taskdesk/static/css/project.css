@@ -1,0 +1,91 @@
+/* Project page (task 6.5): header, description, phase progress, open tasks by column, notes.
+   Uses only custom properties from tokens.css; works in dark and light. The phase rows follow the Projects
+   screen (projects.css is not loaded here, so the few rules it needs are repeated). */
+
+.ppage { padding-bottom: 24px; }
+.pback { margin-top: 12px; text-align: center; }
+.pback a { display: inline-flex; align-items: center; gap: 4px; }
+.mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
+
+/* header + description */
+.phead { margin-bottom: 16px; }
+.phtop { margin-bottom: 8px; align-items: flex-start; }
+.phtop h1 { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.phtop h1 i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); flex: none; }
+.phtop .ttl small a { color: var(--mut); }
+.phtop .ttl small a:hover { color: var(--tx); }
+.phmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.prepo { display: inline-flex; align-items: center; gap: 5px; color: var(--mut); font-family: var(--font-mono); font-size: var(--fs-sm); overflow-wrap: anywhere; min-width: 0; }
+.pdesc .md, .pdesc > .none {
+  display: block; background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-card);
+  padding: 12px 16px; font-size: var(--fs-md); overflow-wrap: anywhere;
+}
+.pdesc > .none { color: var(--mut); }
+
+/* two columns: work on the left, notes on the right */
+.pcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 18px; align-items: start; }
+.pmain, .pside { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.psec {
+  background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-xl); padding: 14px 16px;
+  animation: rise var(--t-rise) var(--ease-out) both;
+}
+.psec > h2 {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+  font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .6px; color: var(--mut);
+}
+.pside .psec { position: sticky; top: 12px; }
+#pnotes .skel + .skel { margin-top: 8px; }
+
+/* phase progress */
+.pprog { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+.ring {
+  width: 54px; height: 54px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: conic-gradient(var(--pc) calc(var(--p) * 1%), var(--surf3) 0);
+}
+.ring span {
+  width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surf); font: 700 var(--fs-sm) var(--font-mono);
+}
+.pstats { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--mut); font-size: 12px; }
+.pstats b { color: var(--tx); font-size: 14px; }
+.phases { list-style: none; padding: 0; margin: 0; }
+.phr {
+  display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 6px 4px; font-size: 12px; color: var(--mut); border-radius: var(--r-xs);
+}
+a.phr:hover { color: var(--tx); text-decoration: none; background: var(--surf2); }
+.phn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phr b { min-width: 44px; font: 600 11px var(--font-mono); text-align: right; color: var(--tx); }
+.bar { display: flex; height: 7px; overflow: hidden; border-radius: var(--r-pill); background: var(--surf3); }
+.bar i { background: var(--pc); }
+.bar u { background: color-mix(in srgb, var(--pc) 40%, transparent); }
+
+/* open tasks */
+.pdone { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: var(--fs-sm); }
+.pgroup + .pgroup { margin-top: 12px; }
+.pgroup h3 {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--fs-sm); font-weight: 650; color: var(--tx);
+}
+.pgroup h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.pgroup h3 .count { margin-left: 2px; }
+.prows { list-style: none; margin: 0; padding: 0; border-left: 2px solid color-mix(in srgb, var(--c) 45%, var(--bd)); }
+.prow {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding: 6px 8px 6px 10px;
+  color: var(--tx); font-size: 12.6px; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+.prow:hover, .prow:focus-visible { background: var(--surf2); text-decoration: none; }
+.prow .id { flex: none; font-family: var(--font-mono); }
+.prow .pt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
+.prow .pph { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mut); font-size: var(--fs-xs); }
+.prun { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--prog); font-size: var(--fs-xs); }
+
+@media (max-width: 1099.98px) {
+  .pcols { grid-template-columns: minmax(0, 1fr); }
+  .pside .psec { position: static; }
+}
+@media (max-width: 719.98px) {
+  .phtop .phmeta { width: 100%; }
+  .psec { padding: 12px; border-radius: var(--r-lg); }
+  .phr { grid-template-columns: minmax(0, 120px) minmax(0, 1fr) auto; }
+  .prow .pph { display: none; }
+}

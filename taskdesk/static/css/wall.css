@@ -1,0 +1,68 @@
+/* <main agent> clock wall view (task 1114): a full-screen monitor page, the owner's layout B. Tokens only. The dial stays a
+   square in the middle, as tall as the screen, and the stats sit in the corners beside it.
+   Task 1357 (tested in Safari at MacBook sizes): corner text never wraps. Its sizes are in --u, which is 1vh
+   while a corner has the room for its widest line (26u) and shrinks with the corner after that; the dial gives up
+   width only when a corner would get less than 22vh. Windows close to square or taller (aspect under 1.12, where
+   that dial would be smaller than this one) put the corners above and below a dial of up to 54vh. */
+html.wallpage, .wallpage body { height: 100%; margin: 0; overflow: hidden; background: var(--surf); color: var(--tx);
+  font-family: var(--font-sans); }
+html.wallpage {
+  --side: min(96vh, 96vw, calc(100vw - 58vh));
+  --wc-w: calc((100vw - var(--side)) / 2 - 7vh);
+  --u: min(1vh, calc(var(--wc-w) / 26));
+}
+@media (max-aspect-ratio: 28/25) {
+  html.wallpage { --side: min(96vw, 54vh); --wc-w: calc(50vw - 7vh); }
+}
+.wstage { position: fixed; inset: 0; transition: transform 2s ease; }
+.wall { position: absolute; inset: 0; }
+.wall .wdial { position: absolute; left: 50%; top: 50%; width: var(--side); height: var(--side);
+  transform: translate(-50%, -50%); }
+.wall .fclock { width: 100%; height: 100%; display: block; }
+/* bigger type on the dial (SVG units; a 1080p dial is drawn ~1.36x) for reading across a room */
+.wall .faxis { font-size: 13.5px; }
+.wall .fsub { font-size: 12px; }
+.wall .fseam { font-size: 12.5px; }
+
+.wc { position: absolute; display: grid; gap: calc(.7 * var(--u)); max-width: var(--wc-w); }
+.wc.tl { top: 4vh; left: 5vh; }
+.wc.tr { top: 4vh; right: 5vh; text-align: right; }
+/* the top corners sit outside #flow-wall (inset: 0), which comes later and would take their clicks: before task
+   1312 the full-screen button only worked with the F key */
+.wc.tl, .wc.tr { z-index: 1; }
+.wc.bl { bottom: 4vh; left: 5vh; }
+.wc.br { bottom: 4vh; right: 5vh; text-align: right; }
+.wname { font: 700 calc(4.1 * var(--u))/1.1 var(--font-mono); white-space: nowrap; }
+.wsub { font-size: calc(1.7 * var(--u)); color: var(--mut); white-space: nowrap; }
+.wtime { font: 700 min(8.5vh, calc(var(--wc-w) / 4.85))/1 var(--font-mono); letter-spacing: -.02em; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+/* every stat line: the number first, then what it counts */
+.wline { font-size: calc(2 * var(--u)); color: var(--mut); white-space: nowrap; }
+.wline b { font: 700 calc(3.5 * var(--u)) var(--font-mono); color: var(--tx); margin-right: calc(.4 * var(--u)); }
+.wc.bl .wline b { display: inline-block; min-width: 3.2ch; text-align: right; }
+.wfresh { white-space: normal; }
+.wfresh.stale { color: var(--prob); font-weight: 600; }
+
+/* the window switch, 24 h | 1 h (task 1312), and the full-screen button: one row under the date, the same height
+   (task 1357: two pills of text stacked on MacBook screens). They show while the pointer moves and hide with it
+   after 3 s (wall.js adds body.idle). */
+.wctl { --h: calc(3.4 * var(--u) + 2px); justify-self: start; display: flex; align-items: center;
+  gap: calc(.8 * var(--u)); margin-top: calc(1.2 * var(--u)); }
+.wwin { box-sizing: border-box; display: inline-flex; align-items: stretch; gap: calc(.3 * var(--u)); height: var(--h);
+  padding: calc(.3 * var(--u)); background: var(--surf2); border: 1px solid var(--bd); border-radius: var(--r-pill);
+  transition: opacity .4s ease; }
+.wwin a { display: inline-flex; align-items: center; padding: 0 calc(1.3 * var(--u)); border-radius: var(--r-pill);
+  font: 600 calc(1.5 * var(--u))/1 var(--font-sans); color: var(--mut); text-decoration: none; white-space: nowrap; }
+.wwin a:hover, .wwin a:focus-visible { color: var(--tx); }
+.wwin a[aria-current="page"] { background: var(--surf3); color: var(--tx); }
+.wfull { box-sizing: border-box; display: inline-grid; place-items: center; width: var(--h); height: var(--h); padding: 0;
+  color: var(--mut); background: var(--surf2); border: 1px solid var(--bd); border-radius: 50%; cursor: pointer;
+  transition: opacity .4s ease; }
+.wfull svg { width: calc(1.5 * var(--u)); height: calc(1.5 * var(--u)); fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wfull .wexit, .wfull.on .wenter { display: none; }
+.wfull.on .wexit { display: inline; }
+.wfull:hover, .wfull:focus-visible { color: var(--tx); border-color: var(--acc); }
+body.idle { cursor: none; }
+body.idle .wfull, body.idle .wwin { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .wstage { transition: none; } }

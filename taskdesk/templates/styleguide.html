@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{# Living style guide: every component and macro with sample data. No route; rendered by tests/test_ui.py
+   and for visual checks. Sample data is local so it renders with only the page context. #}
+{% from "components/icons.html" import icon, ICON_PATHS %}
+{% from "components/macros.html" import state_pill, project_pill, size_badge, avatar, task_card, button, chip,
+   dialog, field, segmented, toggle, prop, empty_state, ext_link, theme_switch %}
+{% set states = ["needs owner", "todo", "in progress", "waiting", "problem", "done", "cancelled"] %}
+{% set projects = [("taskdesk", "Task Desk"), ("books", "Books"), ("mon-ha", "Monitoring"), ("ops", "Ops"),
+   ("sports-fan", "FanDeck"), ("tech-updates", "Tech Updates"), ("wotw", "Word of the World"), ("home", "Home")] %}
+{% set tasks = [
+  {"id": 203, "title": "Plug an Ethernet cable into the grafana box", "project": "mon-ha", "project_name": "Monitoring",
+   "phase": "2 Watch the watcher", "assignee": "owner", "state": "needs owner", "status": "queued"},
+  {"id": 260, "title": "Nightly backup of agent_db with restore test and staleness alert", "project": "ops",
+   "project_name": "Ops", "assignee": "alpha", "size": "S", "state": "todo", "status": "queued"},
+  {"id": 219, "title": "Content updater (download newer index and packs)", "project": "sports-fan",
+   "project_name": "FanDeck", "phase": "1 Data", "assignee": "beta", "size": "S", "state": "in progress",
+   "status": "running", "worker": "beta"},
+  {"id": 270, "title": "SQL 007: task_edit, task_reopen, dependency add/remove", "project": "taskdesk",
+   "project_name": "Task Desk", "phase": "2 Foundation", "assignee": "alpha", "size": "S", "state": "waiting",
+   "status": "hold", "hold_reason": "deps", "waiting_on": [269]},
+  {"id": 130, "title": "Privacy: password rotation and pg_hba tightening", "project": "books", "project_name": "Books",
+   "phase": "1 Setup", "assignee": "alpha", "state": "waiting", "status": "hold", "hold_reason": "manual"},
+  {"id": 201, "title": "Bluesky author feed", "project": "sports-fan", "project_name": "FanDeck", "phase": "1 Data",
+   "assignee": "gamma", "size": "S", "state": "problem", "status": "failed", "attempt": 2, "max_attempts": 2},
+  {"id": 221, "title": "Plain search and profile screens on real data", "project": "sports-fan",
+   "project_name": "FanDeck", "phase": "1 Data", "assignee": "Claude Code", "size": "M", "state": "done",
+   "status": "done", "cost_usd": 1.04},
+  {"id": 999, "title": "Escaping check: <script>alert(1)</script> & \"quotes\"", "project": "taskdesk",
+   "assignee": "alpha", "size": "XS", "state": "todo", "status": "queued"},
+] %}
+{% set brief = "agent_db has replicas but no **scheduled backup**.\n\n- a nightly `pg_dump -Fc agent_db` from a systemd timer\n- an alert over 36 hours\n\n<script>raw html is shown as text</script>" %}
+
+{% block title %}Style guide{% endblock %}
+{% block head %}
+<style>
+  /* style-guide layout only */
+  .sg > h2 { margin: 28px 0 12px; font-size: 15px; }
+  .sg .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .sg .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .sg .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .sg .sw { border: 1px solid var(--bd); border-radius: var(--r-md); overflow: hidden; font-size: 11px; background: var(--surf); }
+  .sg .sw i { display: block; height: 34px; }
+  .sg .sw span { display: block; padding: 4px 8px; }
+  .sg .frame { position: relative; height: 440px; border: 1px solid var(--bd); border-radius: var(--r-lg); overflow: hidden; transform: translateZ(0); background: var(--bg); }
+  .sg .narrow { max-width: 640px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sg">
+<header class="topbar">
+  <div class="ttl"><h1>Style guide</h1><small>tokens, components and macros · docs/DESIGN_SYSTEM.md</small></div>
+  <label class="search">{{ icon("search", 15) }}<input type="search" data-search placeholder="Search tasks, #id" aria-label="Search tasks"><kbd>/</kbd></label>
+  {{ button("New task", "primary", "plus") }}
+</header>
+<nav class="chips" aria-label="Filters">
+  {{ chip("All projects", on=True, href="/board") }}{{ chip("Task Desk", href="/board?project=taskdesk") }}{{ chip("Books") }}{{ chip("Phase", ghost=True, icon_name="filter") }}{{ chip("Assignee", ghost=True, icon_name="filter") }}
+</nav>
+
+<h2>Colours</h2>
+<div class="swatches">
+  {% for name in ["bg", "surf", "surf2", "surf3", "bd", "tx", "mut", "acc", "acc-bg", "needs", "todo", "prog", "hold", "prob", "done"] %}
+  <div class="sw"><i style="background: var(--{{ name }})"></i><span>--{{ name }}</span></div>
+  {% endfor %}
+  {% for n in range(8) %}
+  <div class="sw"><i style="background: var(--pc-{{ n }})"></i><span>--pc-{{ n }} / --pcs-{{ n }}</span></div>
+  {% endfor %}
+</div>
+
+<h2>State pills</h2>
+<div class="row">{% for s in states %}{{ state_pill(s) }}{% endfor %}</div>
+<div class="row"><span class="tg s-todo">moves to To do</span><span class="tg s-hold">waits on #268</span><span class="tg s-done">done</span></div>
+
+<h2>Project pills (data-pc 0..7)</h2>
+<div class="row">{% for key, name in projects %}{{ project_pill(key, name) }}{% endfor %}</div>
+
+<h2>Size badges and avatars</h2>
+<div class="row">{% for s in ["XS", "S", "M", "L", "XL"] %}{{ size_badge(s) }}{% endfor %}</div>
+<div class="row">{% for a in ["owner", "alpha", "beta", "gamma", "Claude Code", "opus", None] %}{{ avatar(a) }}{% endfor %}{{ avatar("owner", large=True) }}</div>
+
+<h2>Buttons</h2>
+<div class="row">
+  {{ button("Default") }}{{ button("Start", "primary", "play") }}{{ button("Hold", None, "pause") }}{{ button("Done", "good", "check") }}{{ button("Cancel", "danger", "x") }}{{ button("Ghost", "ghost") }}{{ button("Small", size="sm") }}{{ button("Disabled", "primary", attrs={"disabled": True}) }}
+  <button type="button" class="ib" aria-label="Edit">{{ icon("pencil", 16) }}</button><button type="button" class="ib" aria-label="Close">{{ icon("x", 16) }}</button>
+</div>
+
+<h2>Icons</h2>
+<div class="row mut">{% for name in ICON_PATHS %}<span title="{{ name }}">{{ icon(name, 20) }}</span>{% endfor %}</div>
+
+<h2>Task cards</h2>
+<div class="grid">
+  {% for t in tasks %}{{ task_card(t, i=loop.index0, selected=(t.id == 260)) }}{% endfor %}
+</div>
+
+<h2>Form fields</h2>
+<div class="narrow">
+  {{ field("Title", "title", "Second copy of Task Desk on beta", cls="", attrs={"autocomplete": "off"}) }}
+  <div class="row2">
+    {{ field("Project", "project", "taskdesk", kind="select", options=[("taskdesk", "Task Desk"), ("books", "Books")]) }}
+    {{ field("Priority", "priority", 0, kind="number") }}
+  </div>
+  {{ field("Link", "result_url", "", kind="url", placeholder="Link to the pull request or result", hint="optional") }}
+  {{ field("Result", "result", "", kind="textarea", error="A result is required to mark a task done.", required=True) }}
+  {{ field("Brief", "brief", brief, kind="textarea", hint="markdown", mono=True) }}
+  <div class="row2">
+    <div class="fld"><span class="lbl">Kind</span>{{ segmented("kind", ["task", "admin", "epic"], "task", label="Kind") }}</div>
+    <div class="fld"><span class="lbl">Size</span>{{ segmented("size", ["XS", "S", "M", "L"], "S", label="Size") }}</div>
+  </div>
+  <div class="row" style="margin-top: 14px">{{ toggle("Starts on hold until #281 is done", "hold", checked=True) }}{{ toggle("Force release", "force") }}</div>
+  <div class="row"><span class="lab">backup <b>×</b></span><span class="lab add">+ add</span></div>
+  <span class="lbl">Theme</span>{{ theme_switch() }}
+</div>
+
+<h2>Tabs and table</h2>
+<nav class="tabsbar" aria-label="States">
+  <a href="/list" aria-current="page">All <span class="n">255</span></a><a href="/list?state=open">Open <span class="n">102</span></a><a href="/list?state=done">Done <span class="n">122</span></a>
+</nav>
+<div class="tablewrap">
+  <table class="tbl">
+    <thead><tr><th>ID</th><th>Status</th><th>Title</th><th>Project</th><th>Assignee</th><th>Size</th><th>Updated <span class="sort">▼</span></th></tr></thead>
+    <tbody>
+      {% for t in tasks[:5] %}
+      <tr class="{{ 'selected' if t.id == 260 }}"><td class="id">#{{ t.id }}</td><td>{{ state_pill(t.state) }}</td><td class="tt">{{ t.title }}</td>
+        <td>{{ project_pill(t.project, t.project_name) }}</td><td>{{ avatar(t.assignee) }}&nbsp; <span class="mut">{{ t.assignee }}</span></td>
+        <td>{{ size_badge(t.size) or "–" }}</td><td class="mut mono">Dec 1, 22:01</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>Panel fields, markdown, links</h2>
+<div class="fields">
+  {% call prop("Assignee") %}{{ avatar("alpha") }} alpha{% endcall %}
+  {% call prop("Kind") %}task{% endcall %}
+  {% call prop("Size") %}{{ size_badge("S") }}{% endcall %}
+  {% call prop("Phase") %}<em class="none">none</em>{% endcall %}
+  {% call prop("Link") %}{{ ext_link(grafana_url, "Grafana") }}{% endcall %}
+  {% call prop("Unsafe link") %}{{ ext_link("javascript:alert(1)") }}{% endcall %}
+</div>
+<div class="sec"><h4>Brief</h4><div class="md">{{ brief|markdown }}</div></div>
+
+<h2>Empty state and skeleton</h2>
+<div class="grid">
+  {{ empty_state("Nothing here", "No task matches these filters.") }}
+  <div><span class="skel line"></span><span class="skel line short"></span><span class="skel card"></span></div>
+</div>
+
+<h2>Toast</h2>
+<div class="toasts" style="position: static; transform: none; margin: 0">
+  <div class="toast s-prob"><span class="msg">Row is locked: a dispatcher is running it.</span><button type="button" class="x" aria-label="Dismiss">×</button></div>
+  <div class="toast s-needs"><span class="msg">The task changed since you opened it. Reloaded.</span><button type="button" class="x" aria-label="Dismiss">×</button></div>
+</div>
+
+<h2>Dialog with scrim</h2>
+<div class="frame">
+  {% call dialog("Mark done", heading="Repo, app skeleton, architecture contract and CI", state="done", icon_name="check", id="sg-done") %}
+    {{ field("Result", "sg_result", "Private repo created, CI green on main.", kind="textarea", hint="shown in Grafana's Completed table") }}
+    <div class="actions">{{ button("Cancel", attrs={"data-close": ""}) }}{{ button("Mark done and release", "good", "check", type="submit") }}</div>
+  {% endcall %}
+</div>
+
+<h2>Attachments (panel section)</h2>
+<div class="frame" style="max-width: 560px;">
+  {% set _items = [
+    {"id": 1, "kind": "file", "group": "image", "state": "ok", "title": "Onboarding, step 2", "href": "/static/img/apple-touch-icon.png", "download": "#", "size": "84 KB", "review": true, "added_by": "beta", "at": "Dec 12, 09:30", "iso": "", "ref": none},
+    {"id": 2, "kind": "file", "group": "pdf", "state": "ok", "title": "Design report", "href": "#", "download": "#", "size": "1.2 MB", "review": false, "added_by": "alpha", "at": "Dec 11, 18:02", "iso": "", "ref": none},
+    {"id": 3, "kind": "wiki", "group": "wiki", "state": "ok", "title": "iOS build and release", "wiki_href": "/wiki", "ref": "x.md", "size": "", "review": false, "added_by": "beta", "at": "Dec 11, 17:40", "iso": "", "href": none},
+    {"id": 4, "kind": "file", "group": "video", "state": "missing", "title": "Screen recording", "size": "30 MB", "review": true, "added_by": "beta", "at": "Dec 10, 12:00", "iso": "", "href": none, "ref": none},
+    {"id": 5, "kind": "file", "group": "text", "state": "removed", "title": "Old log", "size": "4 KB", "review": false, "added_by": "beta", "at": "Dec 1, 08:00", "iso": "", "removed": "Dec 9, 08:00", "removed_iso": "", "href": none, "ref": none},
+  ] %}
+  {% with items = _items, task_id = 0 %}{% include "task/_attachments.html" %}{% endwith %}
+</div>
+
+<h2>Slide-in panel</h2>
+<div class="frame">
+  <div class="scrim soft"></div>
+  <aside class="panel" role="dialog" aria-label="Task #260">
+    <div class="ph1"><span class="id big">#260</span>{{ state_pill("todo") }}{{ project_pill("ops", "Ops") }}<span class="grow"></span>
+      <button type="button" class="ib" aria-label="Edit">{{ icon("pencil", 16) }}</button><button type="button" class="ib" aria-label="Close">{{ icon("x", 16) }}</button></div>
+    <h2 class="ptitle">Nightly backup of agent_db with restore test and staleness alert</h2>
+    <div class="acts">{{ button("Start", "primary", "play") }}{{ button("Hold", None, "pause") }}{{ button("Done", "good", "check") }}{{ button("Cancel", "danger", "x") }}</div>
+    <div class="pbody"><div class="sec"><h4>Brief</h4><div class="md">{{ brief|markdown }}</div></div></div>
+  </aside>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{# Graph tab, "<main agent> week" (bow-tie, task 1031). Context: chart (taskdesk.flow.bowtie + href per task lane),
+   bars, days, day_labels, collector, freshness, scripts_per_day, view. #}
+{% block title %}{{ reg.main_name }} week · Graph{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/flow.css">{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>Graph</h1><small>{{ reg.main_name }} week · the last {{ days }} days: where work came from, where {{ reg.main_name }} handed it, and how much came back. Click a task lane to list those tasks.</small></div>
+  {% include "graph/_views.html" %}
+</header>
+{% set c = chart %}
+{% if c.n_in or c.n_out %}
+<section class="gcard fcard anim" aria-labelledby="fweek-h">
+  <h2 id="fweek-h">{{ "{:,}".format(c.n_in) }} came in · {{ "{:,}".format(c.n_out) }} handed out · {{ "{:,}".format(c.n_back) }} came back · {{ c.n_open }} still out
+    <span class="ffresh{{ ' stale' if collector.stale }}">{{ freshness }}</span></h2>
+  <svg class="fbow" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img"
+       aria-label="{{ c.n_in }} came in, {{ c.n_out }} handed out, {{ c.n_back }} came back, {{ c.n_open }} still out">
+    <defs><pattern id="fhatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="fhatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>
+    <text class="fhalf" x="20" y="24">Where work comes from</text>
+    <text class="fsub" x="20" y="40">bars: per day, {{ day_labels[0] }} → {{ day_labels[-1] }}</text>
+    <text class="fhalf" x="912" y="24">Where it goes</text>
+    <text class="fhalf" x="1052" y="24">median</text><text class="fsub" x="1052" y="40">round trip</text>
+    <text class="fhalf" x="1120" y="24">per day</text><text class="fsub" x="1120" y="40">{{ day_labels[0] }} → {{ day_labels[-1] }}</text>
+    {% for r in c.left %}
+    <g class="l-{{ r.colour }}" style="--i:{{ loop.index0 }}">
+      <title>{{ r.label }}: {{ r.n }} in the last {{ days }} days</title>
+      <g transform="translate(20,{{ r.mid - 11 }})">{% for b in r.spark %}<rect class="fspark" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="1"><title>{{ day_labels[loop.index0] }}: {{ b.n }}</title></rect>{% endfor %}</g>
+      <text class="frow" x="112" y="{{ r.mid - 4 }}">{{ r.label }}</text>
+      <text class="fnum" x="112" y="{{ r.mid + 12 }}">{{ "{:,}".format(r.n) }}{% if r.cut %}<tspan class="fsub"> · bar cut to fit</tspan>{% endif %}</text>
+      <path class="frib" d="{{ r.d }}"/>
+      <rect class="fbar" x="{{ r.bar.x }}" y="{{ r.bar.y }}" width="{{ r.bar.w }}" height="{{ r.bar.h }}" rx="3"/>
+      {% if r.cut %}<path class="fcut" d="M299,{{ r.mid - 3 }} l5,-4 l5,4 l5,-4 l5,4"/><path class="fcut" d="M299,{{ r.mid + 4 }} l5,-4 l5,4 l5,-4 l5,4"/>{% endif %}
+    </g>
+    {% endfor %}
+    <rect class="fcore" x="{{ c.core.x }}" y="{{ c.core.y }}" width="{{ c.core.w }}" height="{{ c.core.h }}" rx="14"/>
+    {% set cx = c.core.x + c.core.w / 2 %}{% set top = c.core.mid - 140 %}
+    <text class="fcore-l" x="{{ cx }}" y="{{ top + 26 }}" text-anchor="middle">{{ reg.main_name }}</text>
+    <text class="fsub" x="{{ cx }}" y="{{ top + 46 }}" text-anchor="middle">last {{ days }} days</text>
+    {% for v, l in ((c.n_in, "came in"), (c.n_out, "handed out"), (c.n_back, "came back"), (c.n_open, "still out")) %}
+    <text class="fcore-n" x="{{ cx }}" y="{{ top + 98 + loop.index0 * 56 }}" text-anchor="middle">{{ "{:,}".format(v) }}</text>
+    <text class="fsub" x="{{ cx }}" y="{{ top + 116 + loop.index0 * 56 }}" text-anchor="middle">{{ l }}</text>
+    {% endfor %}
+    {% for r in c.right %}
+    <g class="l-{{ r.colour }}" style="--i:{{ loop.index0 + 5 }}">
+      <path class="frib" d="{{ r.d }}"/>
+      {% if r.href %}<a href="{{ r.href }}" class="fbow-link"><title>{{ r.label }}: {{ r.n }} tasks handed out in the last {{ days }} days, {{ r.back }} came back. Click to list them.</title>{% else %}<g><title>{{ r.label }}: {{ r.n }} handed out in the last {{ days }} days, {{ r.back }} came back</title>{% endif %}
+      <rect class="fbar" x="{{ r.bar_back.x }}" y="{{ r.bar_back.y }}" width="{{ r.bar_back.w }}" height="{{ r.bar_back.h }}" rx="2"/>
+      {% if r.bar_open %}<rect class="fbar-open" x="{{ r.bar_open.x }}" y="{{ r.bar_open.y }}" width="{{ r.bar_open.w }}" height="{{ r.bar_open.h }}" rx="2" fill="url(#fhatch)"/>{% endif %}
+      <text class="frow" x="912" y="{{ r.mid - 4 }}">{{ r.label }}</text>
+      <text class="fnum" x="912" y="{{ r.mid + 12 }}">{{ r.back }}/{{ r.n }}<tspan class="fsub"> {{ "tasks" if r.tasks else "runs" }} back{{ " · cut" if r.cut }}</tspan></text>
+      {% if r.extra %}<text class="fsub" x="912" y="{{ r.mid + 26 }}">+{{ r.extra }} {{ "question" if r.key == "ask" else "message" }}{{ "s" if r.extra != 1 }}</text>{% endif %}
+      {% if r.href %}</a>{% else %}</g>{% endif %}
+      <text class="fnum fmed" x="1052" y="{{ r.mid + 4 }}">{{ r.median }}</text>
+      <g transform="translate(1120,{{ r.mid - 9 }})">{% for b in r.spark %}<rect class="fspark" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="1"><title>{{ day_labels[loop.index0] }}: {{ b.n }}</title></rect>{% endfor %}</g>
+    </g>
+    {% endfor %}
+  </svg>
+  <ul class="ffoot">
+    <li>Ribbon height is proportional to the count{% if c.cut %}; {{ c.cut|join(" and ") }} cut to fit (marked){% endif %}.</li>
+    <li class="fl-hatch"><i></i> still out</li>
+    <li>Task lanes count tasks and link to the list; CLI runs and subagents count runs.</li>
+    <li>Not drawn: no-model script checks, about {{ "{:,}".format(scripts_per_day) }} a day.</li>
+  </ul>
+  {# Phone: the same numbers as bars. #}
+  <ul class="fbars">
+    {% for b in bars %}<li class="l-{{ b.colour }}">{% if b.href %}<a href="{{ b.href }}">{% endif %}<span>{{ b.label }}{% if b.dir == "out" %} <small>{{ b.back }} back</small>{% endif %}</span><i style="--w:{{ b.w }}%"></i><b>{{ b.n }}</b>{% if b.href %}</a>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% else %}
+{% from "components/macros.html" import empty_state %}
+{{ empty_state("Nothing recorded yet", freshness) }}
+{% endif %}
+{% endblock %}

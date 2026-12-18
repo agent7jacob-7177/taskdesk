@@ -1,0 +1,49 @@
+/* List screen: filter row, table layout and the phone layout. Colours come from tokens.css only. */
+
+/* filter row: the project chips scroll, the Phase and Assignee menus stay outside the scroller */
+.list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; position: relative; }
+.list-filters > .chips { margin-bottom: 0; max-width: 100%; }
+.lmenu > summary.chip { border-radius: var(--r-pill); }
+.lmenu > .menu-pop { left: 0; right: auto; max-height: 60vh; overflow-y: auto; align-items: flex-start; gap: 6px; }
+
+#list-body { min-width: 0; padding-bottom: 18px; }
+#list-body > .tabsbar { overflow-y: hidden; }
+.list-tbl tbody tr { cursor: pointer; }
+.list-tbl td a { color: inherit; }
+.list-tbl td.tt { width: 100%; max-width: 0; min-width: 220px; }
+.list-tbl td.tt .ttw { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.list-tbl td.tt a { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.list-tbl td.as .av { margin-right: 4px; }
+.pager { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; }
+
+.list-tbl td.du { white-space: nowrap; font-size: var(--fs-xs); }
+.list-tbl td.du .late { color: var(--prob); font-weight: 600; }
+
+@media (max-width: 719.98px) {
+  #list-search { flex: 1 1 0; min-width: 0; }
+  #list-search kbd { display: none; }
+  #list-body > .tabsbar { gap: 16px; }
+  .list-filters > .chips { width: 100%; }
+  .lmenu { position: static; }
+  .lmenu > .menu-pop { right: 0; }
+
+  .list-tbl, .list-tbl tbody { display: block; }
+  .list-tbl thead, .list-tbl td.ph, .list-tbl td.si, .list-tbl td.up { display: none; }
+  .list-tbl tbody tr {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "id st st" "tt tt tt" "pr du as";
+    align-items: center; gap: 5px 8px; padding: 10px 12px; border-bottom: 1px solid var(--bd);
+  }
+  .list-tbl tbody tr:last-child { border-bottom: 0; }
+  .list-tbl tbody tr td { display: block; padding: 0; border: 0; min-width: 0; background: none; box-shadow: none; }
+  .list-tbl tbody tr:hover { background: var(--surf2); }
+  .list-tbl tbody tr:hover td { background: none; }
+  .list-tbl tbody tr.selected { background: color-mix(in srgb, var(--acc) 8%, var(--surf)); box-shadow: inset 3px 0 0 var(--acc); }
+  .list-tbl tbody tr.selected td, .list-tbl tbody tr.selected td:first-child { background: none; box-shadow: none; }
+  .list-tbl td.id { grid-area: id; }
+  .list-tbl td.st { grid-area: st; overflow: hidden; }
+  .list-tbl td.tt { grid-area: tt; width: auto; max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .list-tbl td.pr { grid-area: pr; overflow: hidden; }
+  .list-tbl td.du { grid-area: du; justify-self: end; }
+  .list-tbl td.as { grid-area: as; justify-self: end; }
+}

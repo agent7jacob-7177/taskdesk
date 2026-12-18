@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import prop, empty_state %}
+{% block title %}{% if job %}{{ job.name }}{% else %}Job not found{% endif %}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/scheduled.css">{% endblock %}
+{% block content %}
+{% if job is none %}
+<p><a href="/scheduled">Scheduled</a></p>
+{{ empty_state("There is no such job", "It may have been mistyped, or the link is old.", "clock") }}
+{% else %}
+<header class="topbar"><div class="ttl"><h1>{{ job.name }}</h1><small><a href="/scheduled">Scheduled</a> · {{ job.host }}</small></div></header>
+{# systemd and launchd jobs have no prompt, skills, delivery, timezone or failure streak: Hermes-only fields stay off their pages #}
+{% set hermes = job.source == "hermes" %}
+<div class="fields sjob">
+  {% call prop("Host") %}{{ job.host }}{% endcall %}
+  {% call prop("Source") %}{{ source_label }}{% endcall %}
+  {% if hermes %}
+  {% call prop("Profile") %}{% if job.scope %}{{ job.scope }}{% else %}<em class="none">default</em>{% endif %}{% endcall %}
+  {% elif job.source == "launchd" %}
+  {% call prop("Domain") %}{{ job.scope or "–" }}{% endcall %}
+  {% else %}
+  {% call prop("Unit") %}<span class="mono">{{ job.job_key }}</span>{% endcall %}
+  {% if job.scope %}{% call prop("User") %}{{ job.scope }}{% endcall %}{% endif %}
+  {% endif %}
+  {% call prop("Schedule") %}<span class="mono">{{ job.schedule or "–" }}</span>{% if job.one_shot %} (one-shot){% endif %}{% endcall %}
+  {% if hermes %}{% call prop("Timezone") %}{{ job.timezone or "–" }}{% endcall %}{% endif %}
+  {% call prop("Kind") %}{{ kind_label or "–" }}{% endcall %}
+  {% call prop("State") %}{{ job.state or "–" }}{% if job.enabled is false %} <span class="sbadge">paused</span>{% endif %}{% endcall %}
+  {% call prop("Next run") %}{% if job.next_run_at %}{{ stamp(job.next_run_at) }} ({{ next_rel }}){% elif job.source == "launchd" %}<em class="none">not recorded</em>{% else %}–{% endif %}{% endcall %}
+  {% call prop("Last run") %}{% if job.last_run_at %}{{ stamp(job.last_run_at) }} ({{ relative(job.last_run_at) }}){% else %}<em class="none">{{ no_run }}</em>{% endif %}{% endcall %}
+  {% call prop("Last status") %}{{ job.last_status or "–" }}{% endcall %}
+  {% if job.last_error %}{% call prop("Last error") %}<span class="pre">{{ job.last_error }}</span>{% endcall %}{% endif %}
+  {% if hermes %}{% call prop("Failure streak") %}{{ job.failure_streak or 0 }}{% endcall %}{% endif %}
+  {% if monitor_changed %}{% call prop("Monitor last changed") %}{{ monitor_changed }}{% endcall %}{% endif %}
+  {% if hermes %}
+  {% call prop("Skills") %}{% for s in job.skills %}<span class="lab">{{ s }}</span>{% else %}<em class="none">none</em>{% endfor %}{% endcall %}
+  {% call prop("Script") %}{% if job.script %}<span class="mono wrap">{{ job.script }}</span>{% else %}<em class="none">none</em>{% endif %}{% endcall %}
+  {% call prop("Deliver") %}{{ job.deliver or "–" }}{% endcall %}
+  {% else %}
+  {% call prop("Command") %}{% if job.script %}<span class="mono wrap">{{ job.script }}</span>{% else %}<em class="none">not recorded</em>{% endif %}{% endcall %}
+  {% endif %}
+  {% call prop("First seen") %}{{ stamp(job.first_seen_at) }}{% endcall %}
+  {% call prop("Last seen") %}{{ stamp(job.seen_at) }}{% endcall %}
+  {% call prop("Changed") %}{{ stamp(job.changed_at) }}{% endcall %}
+  {% if job.removed_at %}{% call prop("Removed") %}{{ stamp(job.removed_at) }}{% endcall %}{% endif %}
+</div>
+<section class="sec"><h2 class="sh">Linked tasks</h2>
+  {% if tasks %}<ul class="slist">{% for t in tasks %}
+    <li class="sitem"><a href="/task/{{ t.id }}"><span class="id">#{{ t.id }}</span> {{ t.title }}</a> <em class="tg s-{{ state_class(t.state) }}">{{ state_label(t.state) }}</em></li>
+  {% endfor %}</ul>{% else %}<p class="none">No task is named in this job.</p>{% endif %}
+</section>
+{% if hermes %}<section class="sec"><h2 class="sh">Prompt</h2>
+  {% if job.prompt %}<pre class="sprompt">{{ job.prompt }}</pre>{% else %}<p class="none">No prompt.</p>{% endif %}
+</section>{% endif %}
+{% endif %}
+{% endblock %}

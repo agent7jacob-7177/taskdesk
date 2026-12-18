@@ -1,0 +1,20 @@
+{% from "finance/_macros.html" import kpi, money, stackbar, none_v %}
+{% set k = kpis %}
+<div class="kpis">
+  {% set cash_sub %}{{ k.cash.lines }} ledger line{{ "" if k.cash.lines == 1 else "s" }}.{% if k.cash.no_power %} Electricity has no power reading, so it is not in the total.{% elif k.cash.estimate %} Electricity is an estimate.{% endif %}{% endset %}
+  {{ kpi("Cash out, " ~ month.name, money(k.cash.usd), cash_sub) }}
+  {% set met_sub %}{{ stackbar(k.metered.lanes) }}<span class="ks">{{ money(k.metered.total) }} to date{% if k.metered.since %}, since {{ k.metered.since.strftime("%b %-d") }}{% endif %}. API-equivalent dollars, quota used, not paid{% if subset %}. Selected projects only{% endif %}</span>{% endset %}
+  {{ kpi("Metered, " ~ month.name, money(k.metered.usd), met_sub) }}
+  {% set mult %}{% if k.multiple is none %}–{% else %}{{ "%.1f"|format(k.multiple) }}×{% endif %}{% endset %}
+  {{ kpi("Metered ÷ cash", mult, money(k.metered.usd) ~ " of " ~ month.name ~ " quota for " ~ money(k.cash.usd) ~ " of cash") }}
+  {% if k.quota.pct is none %}
+  {{ kpi("Claude Max, 7-day window", none_v("no reading"), "Prometheus has no fresh reading", "quiet") }}
+  {% else %}
+  {{ kpi("Claude Max, 7-day window", "%.0f%%"|format(k.quota.pct), ("window since " ~ k.quota.since.strftime("%b %-d") ~ "; resets " ~ k.quota.resets.strftime("%a %b %-d, %-I:%M %p")) if k.quota.resets else "window start not known", "warn" if k.quota.warn else "") }}
+  {% endif %}
+  {% if k.revenue.usd is none %}
+  {{ kpi("Revenue", none_v("None"), "No revenue recorded", "quiet") }}
+  {% else %}
+  {{ kpi("Revenue", money(k.revenue.usd), "recorded in the ledger for " ~ month.name) }}
+  {% endif %}
+</div>

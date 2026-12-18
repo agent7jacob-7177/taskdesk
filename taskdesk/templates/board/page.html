@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}Board{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="/static/css/board.css">
+  <script src="/static/js/board.js" defer></script>
+{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl">
+    <h1>Board</h1>
+    <small>{{ project_count }} project{{ "s" if project_count != 1 }}' worth of work · <span id="board-updated" aria-live="off">updated 0 s ago</span></small>
+  </div>
+  <label class="search">{{ icon("search", 15) }}<input type="search" id="q" name="q" form="{{ form_id }}" value="{{ filters.q or '' }}" data-search placeholder="Search tasks, #id" aria-label="Search tasks" autocomplete="off"><kbd>/</kbd></label>
+</header>
+
+<form id="{{ form_id }}" class="chips bfilters" method="get" action="/board" role="search" aria-label="Filters"
+      hx-get="/board/columns" hx-target="#columns" hx-swap="outerHTML"
+      hx-trigger="change, submit, input changed delay:300ms from:#q">
+  <input type="hidden" name="project" value="{{ filters.project or '' }}" data-project-input>
+  {% for p in project_links %}
+  {% set on = (p.key or None) == filters.project %}
+  <a class="chip{{ ' on' if on }}" href="{{ p.href }}" data-project="{{ p.key or '' }}"{% if on %} aria-current="true"{% endif %} title="{{ p.name }}">{{ short_name(p.name) }}</a>
+  {% endfor %}
+  {% for name, label, values in [("phase", "Phase", phases), ("assignee", "Assignee", assignees), ("kind", "Kind", kinds)] %}
+  {% set current = filters[name] %}
+  <label class="chip ghost fsel{{ ' set' if current }}">{{ icon("filter", 13) }}<span class="sr-only">{{ label }}</span>
+    <select name="{{ name }}" aria-label="{{ label }}">
+      <option value="">{{ label }}</option>
+      {% for v in values %}<option value="{{ v }}"{% if v == current %} selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <label class="chip ghost fsel{{ ' set' if filters.quiet }}" title="Only interactive tasks with no recent activity">
+    <input type="checkbox" name="quiet" value="1"{% if filters.quiet %} checked{% endif %}> Quiet only
+  </label>
+  <noscript><button type="submit" class="chip">Apply</button></noscript>
+</form>
+
+{% include "board/_columns.html" %}
+{% endblock %}

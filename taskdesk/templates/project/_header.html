@@ -1,0 +1,22 @@
+{# Project header and description (read-only since task 973). Context: project, urls, status_state, status_label. #}
+{% from "components/macros.html" import state_pill, ext_link %}
+{% from "components/icons.html" import icon %}
+<section class="phead" id="phead" data-pc="{{ project_colour(project.key) }}" aria-labelledby="ptitle">
+  <header class="topbar phtop">
+    <div class="ttl">
+      <h1 id="ptitle"><i aria-hidden="true"></i>{{ project.name }}</h1>
+      <small><a href="/projects">Projects</a> · <span class="mono">{{ project.key }}</span></small>
+    </div>
+    <div class="phmeta">
+      {{ state_pill(status_state, status_label) }}
+      {% if project.repo %}<span class="prepo">{{ icon("link", 13) }}{{ ext_link(project.repo) }}</span>{% endif %}
+    </div>
+  </header>
+  <div class="pdesc">
+    {% if project.description and project.description.strip() %}
+    <div class="md" id="pdesc">{{ project.description|markdown }}</div>
+    {% else %}
+    <em class="none" id="pdesc">No description</em>
+    {% endif %}
+  </div>
+</section>

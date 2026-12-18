@@ -1,0 +1,96 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_TEST_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q -rs
+
+  # Tasks 1656, 1682: a new install from the public db/ alone, on PostgreSQL 16, 17 and 18. An empty database gets the
+  # roles (taskdesk_owner and the group roles), the extensions, 000_baseline.sql and the example seed through
+  # deploy/setup.sh (apply.py --fresh). The administrator is a role with CREATEROLE and no SUPERUSER, so the
+  # least-privilege path is the one tested; every object must belong to taskdesk_owner. The app connects as the
+  # restricted role taskdesk_app, without a wiki folder, and deploy/smoke.sh checks the pages read-only.
+  fresh-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "17", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SUPERUSER_DSN: postgresql://postgres:postgres@localhost:5432/taskdesk_fresh
+      ADMIN_DSN: postgresql://ci_admin:ci-only-admin-password@localhost:5432/taskdesk_fresh
+      APP_PASSWORD: ci-only-app-password
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: empty database and a non-superuser administrator
+        run: |
+          psql postgresql://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE ci_admin LOGIN CREATEROLE PASSWORD 'ci-only-admin-password'" \
+            -c 'CREATE DATABASE taskdesk_fresh OWNER ci_admin'
+          psql "$ADMIN_DSN" -Atc 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user' | grep -qx f
+      - name: deploy/setup.sh as that administrator (apply.py --fresh with the example seed, the app login)
+        run: |
+          printf '%s\n' "$APP_PASSWORD" > "$RUNNER_TEMP/app-password"
+          deploy/setup.sh --admin-dsn "$ADMIN_DSN" --app-password-file "$RUNNER_TEMP/app-password" \
+            --no-web-password --no-install
+          rm "$RUNNER_TEMP/app-password"
+      - name: setup.sh again changes nothing
+        run: |
+          deploy/setup.sh --admin-dsn "$ADMIN_DSN" --no-app-login --no-web-password --no-install | tee rerun.log
+          grep -q 'skip     000_baseline.sql' rerun.log && ! grep -q 'seeded' rerun.log
+      - name: taskdesk_owner owns everything, no SECURITY DEFINER function is a superuser's, the password is SCRAM
+        run: psql "$SUPERUSER_DSN" -X -v ON_ERROR_STOP=1 -f .github/fresh-install-asserts.sql
+      - name: the app against the new database (no wiki folder), then the smoke
+        env:
+          TASKDESK_DSN: postgresql://taskdesk_app:${{ env.APP_PASSWORD }}@localhost:5432/taskdesk_fresh
+          TASKDESK_OPEN_LAN: "1"
+          TASKDESK_CONFIG_DIR: ${{ runner.temp }}/taskdesk-config
+          TASKDESK_GRAFANA_FALLBACK_URL: ""
+        run: |
+          mkdir -p "$TASKDESK_CONFIG_DIR"
+          uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port 8787 > app.log 2>&1 &
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:8787/healthz >/dev/null && break; sleep 1; done
+          ok=0
+          bash deploy/smoke.sh http://127.0.0.1:8787 || ok=1
+          curl -s http://127.0.0.1:8787/wiki | grep -q 'No wiki folder is configured' || ok=1
+          if grep -q Traceback app.log; then echo "Traceback in the app log"; ok=1; fi
+          [ "$ok" = 0 ] || { cat app.log; exit 1; }

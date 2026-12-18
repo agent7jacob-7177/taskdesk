@@ -1,0 +1,19 @@
+{# Search box and breadcrumb shared by the wiki pages. Context: crumbs, show_all, q (search page). #}
+{% from "components/icons.html" import icon %}
+<header class="topbar">
+  <div class="ttl"><h1>Wiki</h1><small>notes · read only</small></div>
+  <form class="search" role="search" method="get" action="/wiki/search">
+    {{ icon("search", 15) }}
+    <input type="search" name="q" value="{{ q|default('') }}" placeholder="Search the wiki" aria-label="Search the wiki" maxlength="200" data-search>
+    {% if show_all %}<input type="hidden" name="all" value="1">{% endif %}
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+</header>
+<nav class="wcrumbs" aria-label="Breadcrumb">
+  <ol>
+    {% for c in crumbs %}
+    <li>{% if c.href %}<a href="{{ c.href }}">{{ c.name }}</a>{% else %}<span aria-current="page">{{ c.name }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <a class="wbrowse" href="/wiki/{{ '?all=1' if show_all else '' }}">All folders</a>
+</nav>

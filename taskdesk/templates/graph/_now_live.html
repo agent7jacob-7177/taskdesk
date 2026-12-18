@@ -1,0 +1,80 @@
+{# "<main agent> now" block (task 1030): the strip and the Heartbeat rail. Refreshes itself every refresh_s seconds;
+   the refreshed copy has animate=False so nothing replays. Context: views.flow.now_context.
+   Task 1251: task arcs carry data-* for the picker (static/js/flowpick.js: the task arc nearest the pointer glows and
+   a click opens it) and a wide invisible hit stroke for browsers without JS; arcs with no task never catch the
+   pointer (flow.css). Task Desk comment dots link to their task.
+   Task 1255 (the owner's pick, option B + the list): the picked arc's task shows in a small tooltip riding above the main agent's
+   line at the pointer's x; under the chart, the day's tasks (latest hand-off each, newest first) are rows that open
+   the task, and hovering a row lights its arc. #}
+{% macro handoff_row(a) -%}
+<li><a class="fprow l-{{ a.colour }}" href="{{ a.href }}" data-arc="{{ a.n }}"><time>{{ a.out_hm }}</time><span class="fprow-lane"><i></i><span>{{ a.lane_label }}</span></span><b>#{{ a.task_id }}</b><span class="fprow-name">{{ a.name }}</span><span class="fprow-st">{{ a.status }}</span></a></li>
+{%- endmacro %}
+<div id="flow-now" class="fnow{{ ' anim' if animate }}" hx-get="/graph/now/live" hx-trigger="every {{ refresh_s }}s" hx-swap="outerHTML">
+  <nav class="fstrip" aria-label="Out right now">
+    {% for s in strip %}
+    {% if s.href %}<a class="fchip {{ s.cls }}" href="{{ s.href }}"><b>{{ s.n }}</b> {{ s.label }}</a>
+    {% else %}<span class="fchip {{ s.cls }}"><b>{{ s.n }}</b> {{ s.label }}</span>{% endif %}
+    {% endfor %}
+  </nav>
+
+  <section class="gcard fcard" aria-labelledby="fnow-h">
+    <h2 id="fnow-h">Last 24 hours: {{ chart.n_in }} in · {{ chart.n_out }} handed out · {{ chart.n_back }} back · {{ chart.n_open }} still out · {{ "{:,}".format(chart.n_schedule) }} scheduled runs
+      <span class="ffresh{{ ' stale' if collector.stale }}">{{ freshness }}</span></h2>
+    {% set c = chart %}
+    <svg class="frail" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" data-pick-base="{{ c.base }}" data-pick-spine="{{ c.spine }}"
+         aria-label="Last 24 hours: {{ c.n_in }} in, {{ c.n_out }} handed out, {{ c.n_back }} back, {{ c.n_schedule }} scheduled runs">
+      {% for h in c.hours %}<line class="fgrid" x1="{{ h.x }}" y1="{{ c.top - 14 }}" x2="{{ h.x }}" y2="{{ c.axis_y - 14 }}"/>
+      <text class="faxis" x="{{ h.x }}" y="{{ c.axis_y }}" text-anchor="middle">{{ h.label }}</text>{% endfor %}
+      <rect class="ffuture" x="{{ c.now_x }}" y="{{ c.top - 16 }}" width="{{ [c.x1 - c.now_x + 4, 0]|max }}" height="{{ c.axis_y - c.top }}"/>
+      <text class="fhalf" x="{{ c.x0 - 12 }}" y="{{ c.top - 26 }}" text-anchor="end">↓ coming in</text>
+      {% for r in c.rows %}
+      <text class="frow" x="{{ c.x0 - 12 }}" y="{{ r.y + 4 }}" text-anchor="end">{{ r.label }}</text>
+      <line class="frowline" x1="{{ c.x0 }}" y1="{{ r.y }}" x2="{{ c.x1 }}" y2="{{ r.y }}"/>
+      {% for d in r.dots %}{% if d.href %}<a href="{{ d.href }}" class="fin-link" aria-label="{{ d.title }}. Open the task">{% endif %}<g class="fin l-{{ r.colour }}"><title>{{ d.title }}{% if d.href %}. Click to open the task.{% endif %}</title>
+        <line class="fstem" x1="{{ d.x }}" y1="{{ r.y + 4 }}" x2="{{ d.x }}" y2="{{ c.spine - 14 }}"/><circle cx="{{ d.x }}" cy="{{ r.y }}" r="4"/>{% if d.href %}<circle class="fin-hit" cx="{{ d.x }}" cy="{{ r.y }}" r="11"/>{% endif %}</g>{% if d.href %}</a>{% endif %}{% endfor %}
+      {% endfor %}
+      <text class="frow" x="{{ c.x0 - 12 }}" y="{{ c.spine - 12 }}" text-anchor="end">Scheduled runs</text>
+      {% for t in c.ticks %}<line class="ftick{{ ' tall' if t.tall }}" x1="{{ t.x }}" y1="{{ c.spine - 5 }}" x2="{{ t.x }}" y2="{{ c.spine - (16 if t.tall else 9) }}"><title>{{ t.title }}</title></line>{% endfor %}
+      <text class="fspine-l" x="{{ c.x0 - 12 }}" y="{{ c.spine + 5 }}" text-anchor="end">{{ reg.main_name }}</text>
+      <line class="fspine-future" x1="{{ c.x0 }}" y1="{{ c.spine }}" x2="{{ c.x1 }}" y2="{{ c.spine }}"/>
+      <path class="fecg glow" d="{{ c.path }}"/><path class="fecg" d="{{ c.path }}"/>
+      <text class="fhalf" x="{{ c.x0 - 12 }}" y="{{ c.base + 32 }}" text-anchor="end">↓ going out</text>
+      <text class="fsub" x="{{ c.x0 - 12 }}" y="{{ c.base + 48 }}" text-anchor="end">arc = out → back</text>
+      <text class="fsub" x="{{ c.x0 - 12 }}" y="{{ c.base + 62 }}" text-anchor="end">deeper = longer away</text>
+      {% for a in c.arcs %}
+      {% if a.href %}<a href="{{ a.href }}" class="farc-link" aria-label="{{ a.title }}. Open the task" data-pick="{{ a.task_id }}" data-arc="{{ a.n }}"
+         data-colour="{{ a.colour }}" data-lane="{{ a.lane_label }}" data-name="{{ a.name }}" data-when="{{ a.when }}"><title>{{ a.title }}. Click to open the task.</title>
+      <path class="farc-hit" d="{{ a.d }}"/><path class="farc l-{{ a.colour }}{{ ' open' if a.open }}" d="{{ a.d }}" style="--i:{{ loop.index0 }}"/></a>
+      {% else %}<path class="farc l-{{ a.colour }}{{ ' open' if a.open }}" d="{{ a.d }}" style="--i:{{ loop.index0 }}"><title>{{ a.title }}</title></path>{% endif %}
+      <circle class="fdot l-{{ a.colour }}" cx="{{ a.x }}" cy="{{ c.base }}" r="2.6"/>
+      {% if a.end %}<circle class="fopen l-{{ a.colour }}" cx="{{ a.end.x }}" cy="{{ a.end.y }}" r="3.2"/>{% endif %}
+      {% endfor %}
+      <line class="fnowline" x1="{{ c.now_x }}" y1="{{ c.top - 14 }}" x2="{{ c.now_x }}" y2="{{ c.axis_y - 14 }}"/>
+      <text class="fnowlab" x="{{ c.now_x }}" y="{{ c.top - 22 }}" text-anchor="middle">now {{ c.now }}</text>
+      <circle class="fbeat" cx="{{ c.now_x }}" cy="{{ c.spine }}" r="6"/>
+      {# the picked arc, redrawn on top with a soft glow by flowpick.js (no halo, nothing else changes) #}
+      <g class="fpick-hi" data-pick-hi aria-hidden="true"><path class="fpick-glow"/><path class="fpick-line"/><circle class="fpick-ring" r="8"/></g>
+    </svg>
+    <div class="fpick" data-pick-card aria-hidden="true">
+      <div class="fpick-top"><i></i><b data-k="id"></b><span data-k="lane"></span><span class="fpick-when" data-k="when"></span></div>
+      <div class="fpick-name" data-k="name"></div>
+    </div>
+    <ul class="flegend" aria-label="Where work went today">
+      {% for l in c.legend %}<li class="l-{{ l.colour }}"><i></i>{{ l.label }} <b>{{ l.n }}</b>{% if l.split %}<small> ({{ l.split }})</small>{% endif %}{% if l.carried %}<small> · {{ l.carried }} more still out from earlier</small>{% endif %}</li>{% endfor %}
+      <li class="fl-open"><i></i>dashed = still out, hangs at now (colour = where it went)</li>
+      <li class="fl-pick">point near an arc to see its task, click to open it</li>
+    </ul>
+    {# Phone: today's counts per lane (the SVG text is too small to read there). #}
+    <ul class="fbars">
+      {% for b in bars %}<li class="l-{{ b.colour }}"><span>{{ b.label }}</span><i style="--w:{{ b.w }}%"></i><b>{{ b.n }}</b></li>{% endfor %}
+    </ul>
+    {% if handoffs %}
+    <div class="fplist">
+      <h3>Tasks handed out in the last 24 hours <b>{{ handoffs|length }}</b></h3>
+      <ol>{% for a in handoffs[:8] %}{{ handoff_row(a) }}{% endfor %}</ol>
+      {% if handoffs|length > 8 %}<details><summary>Show all {{ handoffs|length }}</summary>
+        <ol>{% for a in handoffs[8:] %}{{ handoff_row(a) }}{% endfor %}</ol></details>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+</div>

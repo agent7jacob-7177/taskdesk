@@ -1,0 +1,45 @@
+/* Wiki screen (task 841). Colours come from tokens.css only. */
+.wiki { width: 100%; max-width: 900px; min-width: 0; padding-bottom: 24px; }
+
+.wcrumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; font-size: var(--fs-md); }
+.wcrumbs ol { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; padding: 0; list-style: none; }
+.wcrumbs li { overflow-wrap: anywhere; }
+.wcrumbs li + li::before { content: "/"; color: var(--mut); padding: 0 7px; }
+.wcrumbs [aria-current] { color: var(--mut); }
+
+.wmeta { display: flex; flex-wrap: wrap; gap: 3px 16px; margin-bottom: 10px; color: var(--mut); font-size: var(--fs-sm); }
+.wmeta span { min-width: 0; overflow-wrap: anywhere; }
+.wmeta b { font-weight: 650; color: var(--tx); }
+
+.wmd { background: var(--surf); padding: 18px 22px; font-size: var(--fs-base); min-width: 0; }
+.wmd > * + * { margin-top: 10px; }
+.wmd h1, .wmd h2, .wmd h3, .wmd h4, .wmd h5, .wmd h6 { margin-top: 20px; scroll-margin-top: 70px; }
+.wmd > :first-child { margin-top: 0; }
+.wmd h1 { font-size: var(--fs-2xl); }
+.wmd h2 { font-size: var(--fs-xl); padding-bottom: 4px; border-bottom: 1px solid var(--bd); }
+.wmd h3 { font-size: var(--fs-lg); }
+.wmd h4, .wmd h5, .wmd h6 { font-size: var(--fs-base); font-weight: 650; text-transform: none; letter-spacing: 0; color: var(--tx); }
+.wmd pre { overflow-wrap: normal; }
+.wmd pre code { white-space: pre; }
+.wmd hr { border: 0; border-top: 1px solid var(--bd); }
+.wmd img { height: auto; border-radius: var(--r-sm); }
+
+/* Markdown tables (.wtable) are styled in components.css: the attachment viewer renders them too (task 1646). */
+
+.wlisthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 8px; }
+.wlist ul, .wresults { list-style: none; padding: 0; background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg); }
+.wlist li + li, .wresults li + li { border-top: 1px solid var(--bd); }
+.wlist li a { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: var(--tx); }
+.wlist li a:hover { background: var(--surf2); text-decoration: none; }
+.wlist li span { min-width: 0; overflow-wrap: anywhere; }
+.wlist small { display: block; color: var(--mut); font-size: var(--fs-sm); }
+
+.wbackend { color: var(--mut); font-size: var(--fs-sm); }
+.wresults li { padding: 11px 14px; overflow-wrap: anywhere; }
+.wresults li > a { display: block; font-weight: 600; }
+.wresults small { display: block; color: var(--mut); font-size: var(--fs-xs); }
+.wresults p { margin-top: 4px; font-size: var(--fs-md); }
+
+@media (max-width: 719.98px) {
+  .wmd { padding: 14px; }
+}

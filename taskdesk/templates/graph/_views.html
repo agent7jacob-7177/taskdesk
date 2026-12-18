@@ -1,0 +1,9 @@
+{# Graph tab views (tasks 976, 1030, 1031, 1033, 1034). Context: view ("tasks" | "now" | "lanes" | "clock" | "inout").
+   data-label reserves each label's bold width, so the switcher keeps its size and place on every view (task 1048). #}
+<nav class="gviews" aria-label="Graph view">
+  {% for key, href, label in [("tasks", "/graph", "Tasks this week"), ("now", "/graph/now", reg.main_name ~ " now"),
+                              ("lanes", "/graph/lanes", reg.main_name ~ " lanes"), ("clock", "/graph/clock", reg.main_name ~ " clock"),
+                              ("inout", "/graph/inout", reg.main_name ~ " week")] %}
+  <a href="{{ href }}" data-label="{{ label }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

@@ -1,0 +1,68 @@
+/* Graph tab, "This week" (tasks 976, 1000). Colours come from tokens.css only. */
+.gcard { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-xl); padding: 16px 18px; min-width: 0; margin-bottom: 18px; }
+.gcard h2 { font-size: var(--fs-md); color: var(--mut); font-weight: 600; margin: 0 0 10px; letter-spacing: 0; }
+.gcard h2 a { color: var(--tx); }
+.gcard h2 a:hover { color: var(--acc); text-decoration: underline; }
+
+/* full width: the SVG scales with the card */
+.sankey { display: block; width: 100%; height: auto; }
+.sankey a { cursor: pointer; outline: none; }
+.sankey .rib { fill: var(--c); fill-opacity: .36; stroke: var(--c); stroke-opacity: .55; stroke-width: .8; transition: fill-opacity var(--t-fast, .15s); animation: gfade var(--t-rise) var(--ease-out) both; animation-delay: calc(var(--i) * var(--stagger)); }
+.sankey a:hover .rib, .sankey a:focus-visible .rib { fill-opacity: .7; }
+.sankey a:focus-visible .rib, .sankey a:focus-visible .node { stroke: var(--tx); stroke-width: 2; }
+.sankey .node { fill: var(--c); }
+.sankey .node.src { fill: var(--mut); }
+.sankey a.nl:hover .node { filter: brightness(1.2); }
+.sankey a.nl:hover .lab { text-decoration: underline; }
+.sankey .lab { font: 600 15px var(--font-sans); fill: var(--tx); }
+.sankey .lab[class*="s-"] { fill: var(--c); }
+.sankey .num { font-weight: 700; }
+@keyframes gfade { from { opacity: 0; } to { opacity: 1; } }
+
+/* state colours: --c per state key, as on the board */
+.s-done { --c: var(--done); } .s-prog { --c: var(--prog); } .s-todo { --c: var(--todo); } .s-needs { --c: var(--needs); }
+.s-hold { --c: var(--hold); } .s-prob { --c: var(--prob); } .s-cancelled { --c: var(--hold); }
+.sankey .rib.s-cancelled { fill-opacity: .2; }
+.sankey .node.s-cancelled { fill-opacity: .6; }
+
+.gbars { display: none; list-style: none; margin: 0; padding: 0; }
+.gbars a { display: grid; grid-template-columns: 90px 1fr 40px; align-items: center; gap: 10px; padding: 8px 0; font-size: var(--fs-md); color: var(--tx); }
+.gbars i { height: 10px; border-radius: var(--r-pill); background: var(--c); width: max(var(--w), 3px); }
+.gbars b { text-align: right; }
+
+/* project dropdown, left of the view switcher (task 1048): the switcher stays put across the Graph views. The bar is
+   top-aligned, so a subtitle that wraps to more lines on one view does not move the switcher down (task 1033). */
+.topbar:has(> .gviews) { align-items: flex-start; }
+.gpmenu { margin-left: auto; }
+.gpmenu > summary.chip { border-radius: var(--r-pill); }
+.gpop { right: 0; left: auto; width: min(340px, 90vw); display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; }
+.gpop-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--mut); padding: 0 4px 6px; border-bottom: 1px solid var(--bd); }
+.gpop-h span { flex: 1; }
+.gpop-t { background: none; border: 1px solid var(--bd); border-radius: var(--r-pill); color: var(--tx); font: inherit; padding: 2px 9px; cursor: pointer; }
+.gpop-t:hover { border-color: var(--acc); color: var(--acc); }
+.gpop ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.gpop label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--r-md); font-size: var(--fs-md); cursor: pointer; }
+.gpop label:hover { background: color-mix(in srgb, var(--tx) 6%, transparent); }
+.gpop input { accent-color: var(--acc); margin: 0; }
+.gpop i { width: 9px; height: 9px; border-radius: 3px; background: var(--pc); flex: none; }
+.gpn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpop b { margin-left: auto; font-family: var(--font-mono); font-weight: 600; color: var(--mut); }
+.gpop-f { display: flex; justify-content: flex-end; padding-top: 6px; border-top: 1px solid var(--bd); }
+
+/* view switcher in the top bar: Tasks this week | <main agent> now | <main agent> week (task 1030); the clock's window switch,
+   24 h | 1 h (task 1312), looks the same and sits left of it, like the projects menu */
+.gviews, .gwin { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--bd); border-radius: var(--r-btn); background: var(--surf); }
+.gviews a, .gwin a { padding: 5px 12px; border-radius: var(--r-md); color: var(--mut); font-size: var(--fs-md); white-space: nowrap; }
+.gviews a:hover, .gwin a:hover { color: var(--tx); text-decoration: none; }
+.gviews a[aria-current="page"], .gwin a[aria-current="page"] { background: var(--surf3); color: var(--tx); font-weight: 600; }
+/* every label reserves its bold width, so the switcher is the same size (and place) whichever view is current */
+.gviews a, .gwin a { display: inline-flex; flex-direction: column; align-items: center; }
+.gviews a::after, .gwin a::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
+.gwin { margin-left: auto; }
+.gwin a { padding: 5px 10px; }
+
+@media (max-width: 719.98px) {
+  .sankey { display: none; } .gbars { display: block; }
+  .gviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(3, 1fr); } .gviews a { padding: 5px 6px; font-size: var(--fs-sm); }
+}
+@media (prefers-reduced-motion: reduce) { .sankey .rib { animation: none; transition: none; } }

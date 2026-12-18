@@ -1,0 +1,12 @@
+[Unit]
+Description=Task Desk weekly attachment prune (files of tasks closed over 180 days ago)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/taskdesk
+# Same database role as the web service: task_attach_prune is granted to taskdesk_app.
+Environment="TASKDESK_DSN=service=agent_db user=taskdesk_app"
+ExecStart=%h/.local/share/taskdesk/.venv/bin/python scripts/attach_prune.py
+NoNewPrivileges=yes
+MemoryMax=250M

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state %}
+{# Graph tab, "This week" (tasks 976, 1000). The projects menu sits left of the view switcher, so the switcher keeps
+   the same place on all three Graph views (task 1048). Context: chart (views.graph.sankey + hrefs), days, projects (menu),
+   filtered, n_selected, selected_names, total_href. Every ribbon/node links to /list with the same filters. #}
+{% block title %}Graph{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><script src="/static/js/graph.js" defer></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>Graph</h1><small>This week · every task worked on in the last {{ days }} days, and where it is now. Click any part to list those tasks.</small></div>
+  {% if projects %}
+  <details class="menu gpmenu" id="graph-projects">
+    <summary class="chip{{ ' on' if filtered else ' ghost' }}">{{ icon("folder", 13) }}{% if filtered %}{{ n_selected }} of {{ projects|length }} projects{% else %}All projects{% endif %}</summary>
+    <form class="menu-pop gpop" method="get" action="/graph" data-graph-projects>
+      <div class="gpop-h">
+        <span>Projects with work this week</span>
+        <button type="button" class="gpop-t" data-select="all">All</button>
+        <button type="button" class="gpop-t" data-select="none">None</button>
+      </div>
+      <ul>
+        {% for p in projects %}
+        <li data-pc="{{ project_colour(p.key) }}"><label>
+          <input type="checkbox" name="project" value="{{ p.key }}"{{ " checked" if p.on }}>
+          <i aria-hidden="true"></i><span class="gpn">{{ p.name }}</span>
+          <b title="{{ p.n }} worked on, {{ p.done }} done">{{ p.n }}</b>
+        </label></li>
+        {% endfor %}
+      </ul>
+      <div class="gpop-f"><button type="submit" class="btn primary sm" data-apply>Show</button></div>
+    </form>
+  </details>
+  {% endif %}
+  {% include "graph/_views.html" %}
+</header>
+
+{% if chart.total %}
+<section class="gcard gflow" aria-labelledby="gflow-h">
+  <h2 id="gflow-h"><a href="{{ total_href }}">{{ chart.total }} task{{ "s" if chart.total != 1 }} worked on</a>{% if filtered %}<span class="gsel"> in {{ selected_names|join(", ") if n_selected <= 3 else n_selected ~ " projects" }}</span>{% endif %}</h2>
+  <svg class="sankey" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
+       aria-label="{% for s in chart.sources %}{{ s.label }} {{ s.n }}{{ ', ' if not loop.last }}{% endfor %}; now {% for o in chart.outcomes %}{{ o.label }} {{ o.n }}{{ ', ' if not loop.last }}{% endfor %}">
+    {% for l in chart.links %}<a href="{{ l.href }}" class="rl"><path class="rib s-{{ l.outcome }}" d="{{ l.d }}" style="--i:{{ loop.index0 }}"><title>{{ l.n }} task{{ "s" if l.n != 1 }}: {{ "new this week" if l.source == "new" else "carried over" }} → {{ l.outcome_label }}. Click to list them.</title></path></a>{% endfor %}
+    {% for s in chart.sources %}
+    <a href="{{ s.href }}" class="nl"><title>{{ s.label }}: {{ s.n }}. Click to list them.</title>
+      <rect class="node src" x="{{ s.x }}" y="{{ s.y }}" width="{{ chart.node_w }}" height="{{ s.h }}" rx="4"/>
+      <text class="lab" x="{{ s.x - 14 }}" y="{{ s.y + s.h / 2 + 5 }}" text-anchor="end">{{ s.label }} <tspan class="num">{{ s.n }}</tspan></text>
+    </a>
+    {% endfor %}
+    {% for o in chart.outcomes %}
+    <a href="{{ o.href }}" class="nl"><title>{{ o.label }}: {{ o.n }}. Click to list them.</title>
+      <rect class="node s-{{ o.key }}" x="{{ o.x }}" y="{{ o.y }}" width="{{ chart.node_w }}" height="{{ o.h }}" rx="4"/>
+      <text class="lab s-{{ o.key }}" x="{{ o.x + chart.node_w + 14 }}" y="{{ o.y + o.h / 2 + 5 }}">{{ o.label }} <tspan class="num">{{ o.n }}</tspan></text>
+    </a>
+    {% endfor %}
+  </svg>
+  {# Phone: the same numbers as bars (the SVG text is too small to read there). #}
+  <ul class="gbars">
+    {% for o in chart.outcomes %}<li class="s-{{ o.key }}"><a href="{{ o.href }}"><span>{{ o.label }}</span><i style="--w:{{ (o.n * 100 / chart.total)|round(1) }}%"></i><b>{{ o.n }}</b></a></li>{% endfor %}
+  </ul>
+</section>
+{% else %}
+{{ empty_state("Nothing moved this week", "No task was created or changed state in the last " ~ days ~ " days" ~ (" in these projects." if filtered else ".")) }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Task Desk weekly attachment prune
+
+[Timer]
+OnCalendar=Mon *-*-* 05:30
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

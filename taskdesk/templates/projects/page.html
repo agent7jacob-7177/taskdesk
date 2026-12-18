@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state %}
+{% block title %}Projects{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/projects.css">{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>Projects</h1><small>progress by phase · click a phase to open it on the board</small></div>
+  <form class="search" role="search" method="get" action="/list">
+    {{ icon("search", 15) }}
+    <input type="search" name="q" placeholder="Search tasks, #id" aria-label="Search tasks" data-search>
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+</header>
+
+<ul class="ptiles" aria-label="Summary">
+  {% for key, n, label in tiles %}
+  <li class="ptile s-{{ key }}" id="tile-{{ key }}"><b>{{ n }}</b><span>{{ label }}</span></li>
+  {% endfor %}
+</ul>
+
+{% if cards %}
+<div class="pgrid">
+  {% for c in cards %}
+  <section class="pcard" id="project-{{ c.key }}" data-pc="{{ project_colour(c.key) }}" style="--i:{{ loop.index0 }}">
+    <div class="pc1">
+      <div class="pname">
+        <h2><i aria-hidden="true"></i><a href="{{ c.href }}">{{ short_name(c.name) or c.key }}</a></h2>
+        <small>{{ c.name }}</small>
+      </div>
+      <div class="ring" style="--p:{{ c.percent }}" role="img" aria-label="{{ c.percent }}% done"><span>{{ c.percent }}%</span></div>
+    </div>
+    {% if c.phases %}
+    <div class="pstats">
+      <span><b>{{ c.done }}</b> done</span>
+      <span><b>{{ c.in_progress }}</b> in progress</span>
+      <span><b>{{ c.open }}</b> open</span>
+    </div>
+    <ul class="phases">
+      {% for p in c.phases %}
+      <li>
+        <{{ "a" if p.href else "div" }} class="phr"{% if p.href %} href="{{ p.href }}"{% endif %}>
+          <span class="phn" title="{{ p.name }}">{{ p.name }}</span>
+          <span class="bar" aria-hidden="true"><i style="width:{{ p.done_width }}%"></i><u style="width:{{ p.progress_width }}%"></u></span>
+          <b>{{ p.done }}/{{ p.total }}</b>
+        </{{ "a" if p.href else "div" }}>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state("No tasks yet", "Tasks added to this project show up here.") }}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+{{ empty_state("No projects yet", icon_name="folder") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,41 @@
+{# Project page. Context: page_context, project (None: unknown key -> 404), key, and for a known project
+   the header context (urls, status_state, status_label), card (views.projects._card),
+   groups [{key, label, rows}], open_count, questions (open agent questions on the project itself). #}
+{% extends "base.html" %}
+{% from "components/macros.html" import empty_state %}
+{% from "components/icons.html" import icon %}
+{% from "notes/_item.html" import question_count %}
+{% block title %}{% if project %}{{ short_name(project.name) or project.key }}{% else %}Project not found{% endif %}{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="/static/css/project.css">
+  <link rel="stylesheet" href="/static/css/notes.css">
+  <script src="/static/js/notes.js" defer></script>
+{% endblock %}
+{% block content %}
+{% if project is none %}
+<div class="ppage">
+  <header class="topbar"><div class="ttl"><h1>Project not found</h1></div></header>
+  {{ empty_state("There is no such project", "It may have been mistyped, or the link is old.", "folder") }}
+  <p class="pback"><a href="/projects">{{ icon("back", 13) }} All projects</a></p>
+</div>
+{% else %}
+<div class="ppage" data-pc="{{ project_colour(project.key) }}">
+  {% include "project/_header.html" %}
+  <div class="pcols">
+    <div class="pmain">
+      {# re-reads this page when a task changes in the panel; kept outside #pwork so nothing inherits hx-select #}
+      <div hidden id="pwork-refresh" hx-get="{{ urls.page }}" hx-trigger="task-changed from:body" hx-select="#pwork" hx-target="#pwork" hx-swap="outerHTML"></div>
+      {% include "project/_work.html" %}
+    </div>
+    <aside class="pside" aria-labelledby="pnotes-h">
+      <section class="psec" id="notes">
+        <h2 id="pnotes-h">Notes {{ question_count(questions) }}</h2>
+        <div id="pnotes" hx-get="{{ urls.notes }}" hx-trigger="load" hx-swap="innerHTML">
+          <div class="skel line"></div><div class="skel line short"></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

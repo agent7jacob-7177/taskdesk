@@ -1,0 +1,80 @@
+{# Finance view layer (task 1593), shared by Spend, Risk and Paths. Import what you need:
+   {% from "finance/_macros.html" import sec, more, kpi, money, pct, pill_project, pill_lane, tag, legend %}
+   sec(title, sub) and more(title, summary) are call blocks. Markup comes from tokens only (finance.css). #}
+
+{% macro money(x) %}{% if x is none %}–{% elif x >= 1000 %}${{ "{:,.0f}".format(x) }}{% else %}${{ "%.2f"|format(x) }}{% endif %}{% endmacro %}
+
+{% macro pct(x, digits=0) %}{% if x is none %}–{% else %}{{ "%.*f"|format(digits, x) }}%{% endif %}{% endmacro %}
+
+{# A dollar figure that links to its rows; a dash when it sums none. c = {usd, href}. #}
+{% macro fig(c) %}{% if c.usd is none %}–{% elif c.href %}<a class="num" href="{{ c.href }}">{{ money(c.usd) }}</a>{% else %}{{ money(c.usd) }}{% endif %}{% endmacro %}
+
+{% macro sec(title, sub="", cls="") %}
+<section class="fsec {{ cls }}"><div class="fh"><h2>{{ title }}</h2>{% if sub %}<p>{{ sub }}</p>{% endif %}</div>{{ caller() }}</section>
+{% endmacro %}
+
+{# A secondary block: closed on phones, open on desktop (static/js/finance.js opens it from 720 px). #}
+{% macro more(title, summary="") %}
+<details class="more"><summary>{{ title }}{% if summary %}<small>{{ summary }}</small>{% endif %}</summary>{{ caller() }}</details>
+{% endmacro %}
+
+{% macro kpi(label, value, sub="", tone="", href=none) %}
+<div class="kpi {{ tone }}"><span class="kl">{{ label }}</span><b class="kv">{% if href %}<a class="num" href="{{ href }}">{{ value }}</a>{% else %}{{ value }}{% endif %}</b><span class="ks">{{ sub }}</span></div>
+{% endmacro %}
+
+{% macro none_v(text) %}<span class="none-v">{{ text }}</span>{% endmacro %}
+
+{% macro pill_project(key, name, pc=none) %}<span class="pp" style="--c: var(--pc-{{ pc if pc is not none else project_colour(key) }})"><i></i><span class="cut" title="{{ name }}">{{ name }}</span></span>{% endmacro %}
+
+{% macro pill_lane(lane, colour) %}<span class="pp" style="--c: {{ colour }}"><i></i><span class="cut" title="{{ lane }}">{{ lane }}</span></span>{% endmacro %}
+
+{# assumed | confirmed | pending (a list price, an invoice, not imported yet) #}
+{% macro tag(status, text=none) %}<span class="tag {{ status }}">{{ text or status }}</span>{% endmacro %}
+
+{# items: dicts with label and colour; line=true adds the quota line's swatch. #}
+{% macro legend(items, line=none) %}
+<div class="leg">{% for it in items %}<span><i style="--c: {{ it.colour }}"></i>{{ it.label }}</span>{% endfor %}{% if line %}<span><svg class="qsw" width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5"/></svg>{{ line }}</span>{% endif %}</div>
+{% endmacro %}
+
+{# A thin stacked bar; parts = dicts with usd, colour and lane (the title). #}
+{% macro stackbar(parts) %}
+{% set total = parts|sum(attribute="usd") or 1 %}
+<span class="sbar">{% for p in parts %}<i style="--w: {{ "%.2f"|format(100 * p.usd / total) }}%; --c: {{ p.colour }}" title="{{ p.lane }} {{ money(p.usd) }}"></i>{% endfor %}</span>
+{% endmacro %}
+
+{# Phone replacement for a wide chart: one horizontal bar per item (label, usd, colour, href). #}
+{% macro pbars(items) %}
+{% set top = items|map(attribute="usd")|max or 1 %}
+<ul class="pbars phone-only">{% for it in items %}
+<li>{% if it.href %}<a href="{{ it.href }}">{% endif %}<span class="pl">{{ it.label }}</span><span class="pb"><i style="--w: {{ "%.1f"|format(100 * it.usd / top) }}%; --c: {{ it.colour }}"></i></span><b>{{ money(it.usd) }}</b>{% if it.href %}</a>{% endif %}</li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{# The shared colgroup of the Projects and Lanes tables (table-layout: fixed, so stacked tables line up). #}
+{% macro colgroup() %}<colgroup><col style="width: 21%"><col style="width: 10%"><col style="width: 10%"><col style="width: 17%"><col style="width: 9%"><col style="width: 19%"><col style="width: 14%"></colgroup>{% endmacro %}
+
+{# A stacked daily bar chart drawn from finance_view.stacked_chart(): bars link to their rows. #}
+{% macro stacked_svg(c, qlabel="quota %") %}
+<svg class="chart desk-only" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ c.label }}">
+{% for g in c.grid %}
+<line class="gl" x1="{{ c.ml }}" x2="{{ c.right }}" y1="{{ "%.1f"|format(g.y) }}" y2="{{ "%.1f"|format(g.y) }}"/>
+<text class="ax" x="{{ c.ml - 8 }}" y="{{ "%.1f"|format(g.y + 4) }}" text-anchor="end">${{ "{:,.0f}".format(g.usd) }}</text>
+<text class="ax qax" x="{{ c.right + 8 }}" y="{{ "%.1f"|format(g.y + 4) }}">{{ g.pct }}%</text>
+{% endfor %}
+<text class="ax" x="{{ c.ml - 8 }}" y="{{ c.mt - 12 }}" text-anchor="end">$ a day</text>
+<text class="ax qax" x="{{ c.right + 8 }}" y="{{ c.mt - 12 }}">{{ qlabel }}</text>
+{% for b in c.bands %}
+<rect class="wk{{ ' alt' if b.alt }}{{ ' cur' if b.cur }}" x="{{ "%.1f"|format(b.x) }}" y="{{ c.mt }}" width="{{ "%.1f"|format(b.w) }}" height="{{ c.ih }}"><title>{{ b.text }}</title></rect>
+{% if b.lx is not none %}<text class="wlab" x="{{ "%.1f"|format(b.lx) }}" y="{{ c.mt - 30 }}"{% if b.anchor == "end" %} text-anchor="end"{% endif %}>{{ b.label }}{% if b.usd is not none %} · <tspan class="wv">{{ money(b.usd) }}</tspan>{% endif %}{% if b.cap %} · capped {{ b.cap }} h{% endif %}</text>{% endif %}
+{% endfor %}
+{% for b in c.bars %}
+{% if b.href %}<a href="{{ b.href }}"><rect class="bar" x="{{ "%.1f"|format(b.x) }}" y="{{ "%.1f"|format(b.y) }}" width="{{ "%.1f"|format(b.w) }}" height="{{ "%.1f"|format(b.h) }}" style="fill: {{ b.colour }}"><title>{{ b.title }}</title></rect></a>
+{% else %}<rect class="bar" x="{{ "%.1f"|format(b.x) }}" y="{{ "%.1f"|format(b.y) }}" width="{{ "%.1f"|format(b.w) }}" height="{{ "%.1f"|format(b.h) }}" style="fill: {{ b.colour }}"><title>{{ b.title }}</title></rect>{% endif %}
+{% endfor %}
+{% for x in c.xlabels %}
+<text class="ax" x="{{ "%.1f"|format(x.x) }}" y="{{ c.height - 28 }}" text-anchor="middle">{{ x.day }}</text>
+{% if x.month %}<text class="ax mo" x="{{ "%.1f"|format(x.x - 8) }}" y="{{ c.height - 8 }}">{{ x.month }}</text>{% endif %}
+{% endfor %}
+{% if c.line %}<polyline class="qhalo" points="{{ c.line }}"/><polyline class="qline" points="{{ c.line }}"/>{% endif %}
+</svg>
+{% endmacro %}

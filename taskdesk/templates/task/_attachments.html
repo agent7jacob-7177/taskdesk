@@ -1,0 +1,70 @@
+{# Attachments of one task (task 992, docs/ATTACHMENTS_PLAN.md section 4). Context: items (see views/task.py
+   present_attachment: group, state ok|missing|removed, href, download, wiki_href, size, at, iso, removed), task_id.
+   No script here: the lightbox is static/js/attachments.js (event delegation on [data-att-full]). #}
+{% from "components/icons.html" import icon %}
+{% set ICONS = {"image": "image", "video": "video", "audio": "audio", "pdf": "file", "text": "file", "wiki": "file", "url": "link"} %}
+
+{# One viewer per group. Images render above the title (thumbnail); every other group renders below it, so rows
+   4 (markdown, text) and 5 (video, audio) add their branch here and the row chrome (title, meta, review marker,
+   Open/Download) stays the same. #}
+{% macro viewer(a) -%}
+  {% if a.group == "image" %}
+    <a class="att-thumb" href="{{ a.href }}" data-att-full data-att-title="{{ a.title }}"><img src="{{ a.href }}" loading="lazy" alt="{{ a.title }}"></a>
+  {% elif a.group == "video" and a.href %}
+    {# No type on .mov: Chrome and Firefox skip a <source type="video/quicktime"> although they play H.264 .mov files. #}
+    <video class="att-video" controls preload="metadata" playsinline><source src="{{ a.href }}"{% if a.media_type != "video/quicktime" %} type="{{ a.media_type }}"{% endif %}></video>
+  {% elif a.group == "audio" and a.href %}
+    <audio class="att-audio" controls preload="metadata"><source src="{{ a.href }}" type="{{ a.media_type }}"></audio>
+  {% elif a.group == "text" %}
+    {% if a.first_md %}
+    <details class="att-view" open>
+      <summary>Show {{ a.name }}</summary>
+      <div id="att-view-{{ a.id }}" hx-get="/attachment/{{ a.id }}/view" hx-trigger="load" hx-swap="innerHTML"></div>
+    </details>
+    {% else %}
+    <details class="att-view" hx-get="/attachment/{{ a.id }}/view" hx-trigger="toggle once" hx-target="#att-view-{{ a.id }}" hx-swap="innerHTML">
+      <summary>Show {{ a.name }}</summary>
+      <div id="att-view-{{ a.id }}"></div>
+    </details>
+    {% endif %}
+  {% endif %}
+{%- endmacro %}
+
+{% macro title(a) -%}
+  {% if a.kind == "wiki" %}
+    {% if a.state == "ok" and a.wiki_href %}<a class="att-title" href="{{ a.wiki_href }}">{{ a.title }}</a>{% else %}<span class="att-title">{{ a.title }}</span>{% endif %}
+  {% elif a.kind == "url" %}
+    {% if a.state == "ok" and safe_url(a.ref) %}<a class="att-title" href="{{ safe_url(a.ref) }}" target="_blank" rel="noopener noreferrer">{{ a.title }}{{ icon("external", 12) }}</a>{% else %}<span class="att-title">{{ a.title }}</span>{% endif %}
+  {% else %}<span class="att-title">{{ a.title }}</span>{% endif %}
+{%- endmacro %}
+
+{% if not items %}
+<em class="none">No attachments.</em>
+{% else %}
+<ul class="att-list" id="att-list-{{ task_id }}">
+{% for a in items %}
+  <li class="att{{ ' is-image' if a.group == 'image' and a.state == 'ok' }}{{ ' is-removed' if a.state == 'removed' }}{{ ' is-missing' if a.state == 'missing' }}" id="att-{{ a.id }}" data-kind="{{ a.kind }}" data-group="{{ a.group }}">
+    {% if a.state == "ok" and a.group == "image" %}{{ viewer(a) }}{% endif %}
+    <div class="att-head">
+      <span class="att-ic">{{ icon(ICONS.get(a.group, "file"), 15) }}</span>
+      {{ title(a) }}
+      {% if a.review and a.state != "removed" %}<span class="att-review">for review</span>{% endif %}
+    </div>
+    {% if a.state == "ok" and a.group != "image" %}{{ viewer(a) }}{% endif %}
+    <div class="att-meta">
+      {% if a.state == "removed" %}<span>{{ "file removed" if a.kind == "file" else "removed" }} <time datetime="{{ a.removed_iso }}">{{ a.removed }}</time></span>
+      <span>added by {{ a.added_by }}</span>
+      {% else %}
+      {% if a.state == "missing" %}<span>file not available</span>
+      {% elif a.kind == "wiki" and not a.wiki_href %}<span>not in the wiki clone</span>{% endif %}
+      {% if a.size %}<span>{{ a.size }}</span>{% endif %}
+      <span>{{ a.added_by }}</span>
+      <time datetime="{{ a.iso }}">{{ a.at }}</time>
+      {% if a.state == "ok" and a.group == "pdf" and a.href %}<a class="att-act" href="{{ a.href }}" target="_blank" rel="noopener">{{ icon("external", 13) }}Open</a>{% endif %}
+      {% if a.state == "ok" and a.download %}<a class="att-act" href="{{ a.download }}" download>{{ icon("download", 13) }}Download</a>{% endif %}
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% endif %}

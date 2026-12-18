@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{# Graph tab, "<main agent> clock" (tasks 1034, 1312). Context: views.flow.clock_context + view. The 24 h | 1 h switch
+   sits left of the view switcher, so the switcher keeps its place on every Graph view (task 1048's rule). #}
+{% block title %}{{ reg.main_name }} clock · Graph{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/flow.css"><script src="/static/js/clock.js" defer></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>Graph</h1><small>{{ reg.main_name }} clock · {% if window == "1h" %}the last hour on a 60-minute dial{% else %}the last 24 hours on a 24-hour dial{% endif %}, the hand at now. Updates every minute.</small></div>
+  <nav class="gwin" aria-label="Clock window">{% for w in windows %}<a href="{{ w.page }}" data-label="{{ w.label }}"{% if w.key == window %} aria-current="page"{% endif %}>{{ w.label }}</a>{% endfor %}</nav>
+  {% include "graph/_views.html" %}
+</header>
+{% include "graph/_clock_live.html" %}
+{% endblock %}

@@ -1,0 +1,103 @@
+/* Notes thread (task 6.4): write box, open notes, question highlight, Ingested tray.
+   Uses only custom properties from tokens.css; works in dark and light. */
+
+.nthread { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.nthread .grow { flex: 1; }
+.nthread .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* write box */
+.nwrite { display: flex; flex-direction: column; gap: 8px; }
+.nwrite .ta { min-height: 72px; }
+.nwbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nhint { flex: 1; min-width: 180px; color: var(--mut); font-size: var(--fs-sm); }
+.nkbd {
+  font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--mut);
+  background: var(--surf3); border-radius: var(--r-xs); padding: 2px 6px;
+}
+
+/* items */
+.nlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.nitem {
+  background: var(--surf2); border: 1px solid var(--bd); border-radius: var(--r-card);
+  padding: 10px 12px; font-size: var(--fs-md); min-width: 0;
+}
+.nhead { display: flex; align-items: center; gap: 8px; min-height: 30px; flex-wrap: wrap; }
+.nwho { font-weight: 600; font-size: var(--fs-md); }
+.nhead time { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--mut); white-space: nowrap; }
+.nhead .btn.sm { height: 26px; padding: 0 8px; gap: 5px; }
+.nhead .ib.ndel { width: 26px; height: 26px; border-radius: var(--r-xs); }
+.nhead .ib.ndel:hover { color: var(--prob); }
+.nbody { margin-top: 6px; color: var(--tx); line-height: 1.5; }
+.nedit { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.nedit[hidden] { display: none; }
+
+/* the main agent's question: highlighted while it waits for an answer, quiet once answered */
+.nitem.asked { border-color: color-mix(in srgb, var(--needs) 55%, var(--bd)); }
+.nq {
+  margin-top: 8px; padding: 8px 10px; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--needs) 14%, var(--surf)); color: var(--tx);
+}
+.nq.answered { background: var(--surf); border: 1px dashed var(--bd); }
+.nql {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 3px;
+  font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .6px; color: var(--needs);
+}
+.nq.answered .nql { color: var(--mut); }
+.nq.answered p { color: var(--mut); }
+
+/* Ingested tray */
+.tray { border-top: 1px solid var(--bd); padding-top: 10px; }
+.tray > summary {
+  cursor: pointer; width: fit-content; color: var(--mut); font-size: var(--fs-sm); font-weight: 600;
+  padding: 2px 4px; border-radius: var(--r-xs);
+}
+.tray > summary:hover { color: var(--tx); }
+.tray[open] > summary { margin-bottom: 8px; color: var(--tx); }
+.nitem.done { background: var(--surf); }
+.nitem.done .nbody { color: var(--mut); }
+.nout { margin-top: 8px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--done) 55%, var(--bd)); }
+.nol {
+  display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 650;
+  text-transform: uppercase; letter-spacing: .6px; color: var(--done);
+}
+.nout p { margin-top: 2px; }
+.nby { color: var(--mut); font-size: var(--fs-sm); }
+.nby b { color: var(--tx); font-weight: 600; }
+.nby time { font-family: var(--font-mono); font-size: var(--fs-xs); }
+
+/* task chips */
+.nchips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.nchips li { min-width: 0; max-width: 100%; }
+.nchip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0;
+  height: var(--chip-h); padding: 0 10px; border-radius: var(--r-pill);
+  background: var(--surf2); border: 1px solid var(--bd); color: var(--tx); font-size: var(--fs-sm);
+}
+.nchip:hover { border-color: color-mix(in srgb, var(--acc) 45%, var(--bd)); text-decoration: none; }
+.nchip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+.nchip .nct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 719.98px) {
+  .nkbd { display: none; }
+  .nhint { min-width: 0; flex-basis: 100%; }
+  .nwrite .btn { margin-left: auto; }
+}
+
+/* agent questions (SQL 014, task 974): answer box under an open question, the answer in the tray,
+   and the open question count next to the project page's Notes heading */
+.nanswer { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.nanswer .ta { min-height: 64px; }
+.nans { margin-top: 8px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--needs) 45%, var(--bd)); }
+.nal {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--fs-xs); font-weight: 650;
+  text-transform: uppercase; letter-spacing: .6px; color: var(--mut);
+}
+.nal b { color: var(--tx); text-transform: none; letter-spacing: 0; }
+.nal time { font-family: var(--font-mono); font-weight: 400; text-transform: none; letter-spacing: 0; }
+.nans p { margin-top: 2px; }
+.nqn {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; vertical-align: middle;
+  padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 650;
+  color: var(--needs); background: color-mix(in srgb, var(--needs) 14%, var(--surf));
+}
+.nqn[hidden] { display: none; }

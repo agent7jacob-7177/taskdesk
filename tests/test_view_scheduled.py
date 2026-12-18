@@ -1,0 +1,231 @@
+"""Scheduled page (task 1517): timeline, recurring table, job page, task page block. Throwaway schema."""
+import json
+import re
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from taskdesk import deps
+from taskdesk.app import create_app
+from taskdesk.config import Settings
+from taskdesk.db import Database
+from taskdesk.views.flow import local_tz
+
+HX = {"HX-Request": "true"}
+
+
+@pytest.fixture
+def data(db, schema, test_dsn):
+    db.execute("TRUNCATE agent_schedules, agent_schedule_hosts")
+    database = Database(Settings(dsn=test_dsn, schema=schema, actor="owner",
+                                 dispatchers=("alpha", "beta", "gamma")))
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def client(data, tmp_path, monkeypatch):
+    monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path))
+    app = create_app()
+    app.state.db = data
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    app.dependency_overrides[deps.csrf_protect] = lambda: None
+    return TestClient(app)
+
+
+def now():
+    return datetime.now(local_tz())
+
+
+def at(days=0, hour=10, minute=0):
+    """Eastern wall-clock time `days` from today, as ISO text."""
+    base = now().replace(hour=hour, minute=minute, second=0, microsecond=0) + timedelta(days=days)
+    return base.isoformat()
+
+
+def sync(db, jobs, host="alpha", source="hermes", error=None):
+    payload = None if jobs is None else json.dumps(jobs)
+    db.execute("SELECT schedule_sync(%s, %s, %s::jsonb, %s)", (host, source, payload, error))
+
+
+def job(key, **kw):
+    base = {"job_key": key, "name": f"job {key}", "schedule": "every 5m", "kind": "script", "enabled": True}
+    base.update(kw)
+    return base
+
+
+def new_task(data, title, **dates):
+    task_id = data.create({"title": title, "assignee": "worker"})
+    if dates:
+        data._all("SELECT task_schedule(%s, 'tester', %s::jsonb) AS r", (task_id, json.dumps(dates)))
+    return task_id
+
+
+def page(client, url="/scheduled"):
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+    return response.text
+
+
+def test_empty_state(client):
+    assert "Nothing is scheduled" in page(client)
+
+
+def test_day_groups_in_order_and_overdue(client, data, db):
+    a = new_task(data, "start soon", start_after=at(1, 10))
+    b = new_task(data, "due later", due_at=at(3, 9))
+    c = new_task(data, "was due", due_at=at(-1, 9))
+    d = new_task(data, "done already", due_at=at(-1, 8))
+    data._all("UPDATE agent_tasks SET status = 'done' WHERE id = %s RETURNING id", (d,))
+    sync(db, [job("os", name="one shot", one_shot=True, next_run_at=at(0, 23, 59), task_ids=[a])])
+    html = page(client)
+    labels = re.findall(r"<h3>(?:<a[^>]*>)?([^<]+)(?:</a>)?</h3>", html.split('id="next-h"')[1].split('id="rec-h"')[0])
+    assert labels[0] == "Overdue" and labels[1] == "Today" and labels[2] == "Tomorrow"
+    assert labels[3] == f"{now() + timedelta(days=3):%a %b} {(now() + timedelta(days=3)).day}"
+    assert f'href="/task/{c}"' in html and "was due" in html and f'href="/task/{d}"' not in html
+    assert "Starts 10:00" in html and f'href="/task/{a}"' in html and f'href="/task/{b}"' in html
+    assert f'href="/task/{a}" title' in html  # chip of the one-shot job's linked task
+    assert re.search(r'Hermes job 23:59.*?one shot', html, re.S)
+
+
+def test_only_jobs_rarer_than_daily_are_in_the_timeline(client, db):
+    """Task 1550: nightly timers stay in the tables; weekly ones show, also when they have not run since boot."""
+    sync(db, [job("fast", name="fast job", next_run_at=at(0, 23, 50), last_run_at=at(0, 23, 45)),
+              job("daily", name="daily job", schedule="0 7 * * *", next_run_at=at(1, 7), last_run_at=at(0, 7)),
+              job("weekly", name="weekly job", schedule="0 7 * * 1", next_run_at=at(3, 7), last_run_at=at(-4, 7))])
+    soon = (now() + timedelta(hours=5)).isoformat()
+    sync(db, [job("nightly.timer", name="nightly timer", schedule="daily 02:30", next_run_at=soon),
+              job("sunday.timer", name="sunday timer", schedule="Sun 05:30", next_run_at=at(3, 5, 30))],
+         source="systemd-user")
+    html = page(client)
+    timeline = html.split('id="next-h"')[1].split('id="rec-h"')[0]
+    table = html.split('id="rec-h"')[1]
+    assert "weekly job" in timeline and "sunday timer" in timeline and "Timer 05:30" in timeline
+    for name in ("fast job", "daily job", "nightly timer"):
+        assert name not in timeline, name
+    for name in ("fast job", "daily job", "weekly job", "nightly timer", "sunday timer"):
+        assert name in table, name
+
+
+def test_agent_gated_label_and_failure_streak(client, db):
+    sync(db, [job("g", name="gated", kind="agent-gated", last_status="error", failure_streak=3),
+              job("p", name="paused one", enabled=False)])
+    html = page(client)
+    assert "agent, wakes on change" in html and "3 failed in a row" in html and "paused</span>" in html
+
+
+def test_failed_host_line(client, db):
+    sync(db, [job("a")])
+    sync(db, None, error="ssh timeout")
+    html = page(client)
+    assert re.search(r"alpha</b> · Hermes: ssh timeout; showing what it had at \d\d:\d\d", html)
+    assert "as of " in html
+
+
+def test_one_warning_per_silent_host(client, db):
+    """Task 1550: a part-time host that is off fails for every source: one line naming them, not one per source."""
+    for source in ("hermes", "systemd", "systemd-user"):
+        sync(db, None, host="gamma", source=source, error="no answer")
+    html = page(client)
+    assert html.count("shostwarn") == 1
+    assert "gamma</b> · Hermes, systemd, systemd (user): no answer; nothing was read yet" in html
+
+
+def test_removed_jobs_hidden_unless_asked(client, db):
+    sync(db, [job("a", name="stays"), job("b", name="goes")])
+    sync(db, [job("a", name="stays")])
+    html = page(client)
+    assert "goes" not in html and 'href="/scheduled?removed=1"' in html
+    shown = page(client, "/scheduled?removed=1")
+    assert "goes" in shown and re.search(r"removed [A-Z][a-z]{2} \d+", shown)
+
+
+def test_job_page_escapes_the_prompt(client, db):
+    t = 77
+    sync(db, [job("a", name="the job", prompt="<script>alert(1)</script>\nline two", skills=["x"], task_ids=[t],
+                  next_run_at=at(1), timezone="America/New_York")])
+    jid = db.execute("SELECT id FROM agent_schedules").fetchone()["id"]
+    html = page(client, f"/scheduled/{jid}")
+    assert "<script>alert" not in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert '<pre class="sprompt">' in html and "the job" in html
+
+
+def test_job_page_links_tasks_and_404(client, data, db):
+    t = new_task(data, "linked task")
+    sync(db, [job("a", task_ids=[t])])
+    jid = db.execute("SELECT id FROM agent_schedules").fetchone()["id"]
+    assert f'href="/task/{t}"' in page(client, f"/scheduled/{jid}")
+    assert client.get("/scheduled/999999").status_code == 404
+    assert client.get("/scheduled/99999999999999999999").status_code == 404
+
+
+def test_task_page_shows_dates_and_jobs(client, data, db):
+    t = new_task(data, "dated", start_after=at(2, 10), due_at=at(3, 9))
+    late = new_task(data, "late", due_at=at(-1, 9))
+    sync(db, [job("a", name="linked job", next_run_at=at(1), task_ids=[t])])
+    jid = db.execute("SELECT id FROM agent_schedules").fetchone()["id"]
+    html = client.get(f"/task/{t}", headers=HX).text
+    assert "Planned start" in html and ", 10:00" in html and "Due" in html and ", 09:00" in html
+    assert "overdue" not in html
+    assert f'href="/scheduled/{jid}"' in html and "linked job" in html
+    assert "overdue" in client.get(f"/task/{late}", headers=HX).text
+    plain = client.get(f"/task/{new_task(data, 'plain')}", headers=HX).text
+    assert "Planned start" not in plain and "Scheduled jobs" not in plain
+
+
+def test_nav_and_no_forms(client, db):
+    sync(db, [job("a", prompt="p")])
+    jid = db.execute("SELECT id FROM agent_schedules").fetchone()["id"]
+    for url in ("/scheduled", f"/scheduled/{jid}"):
+        html = page(client, url)
+        nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
+        assert nav[:8] == ["/board", "/list", "/projects", "/graph/now", "/calendar", "/scheduled", "/finance", "/wiki"]
+        assert 'href="/scheduled" aria-current="page"' in html
+        for form in re.findall(r"<form\b[^>]*>", html):
+            assert 'action="/logout"' in form, form
+
+
+def test_only_removed_jobs_still_offers_the_link(client, db):
+    """Review 1532: with nothing current, the empty state must still link to the removed jobs."""
+    sync(db, [job("gone1", name="goes away")])
+    sync(db, [])
+    html = page(client)
+    assert "Nothing is scheduled" in html and 'href="/scheduled?removed=1"' in html
+    assert "goes away" in page(client, "/scheduled?removed=1")
+
+
+def test_timer_and_launchd_job_pages(client, db):
+    """Task 1550: systemd and launchd pages show unit / user / domain and the command, no Hermes-only fields."""
+    sync(db, [job("backup.timer", name="Nightly backup", schedule="daily 02:30", scope="alpha",
+                  script="/home/user/.local/bin/db-backup", next_run_at=at(1, 2, 30), last_status="success")],
+         source="systemd-user")
+    sync(db, [job("com.delta.yt-stats", name="com.delta.yt-stats", schedule="Mon 08:00", scope="gui",
+                  script="/usr/bin/python3 snapshot.py", last_status="exit 0")], host="delta", source="launchd")
+    ids = {r["source"]: r["id"] for r in db.execute("SELECT id, source FROM agent_schedules").fetchall()}
+    timer = page(client, f"/scheduled/{ids['systemd-user']}")
+    assert "<span>Unit</span>" in timer and "backup.timer" in timer and "<span>User</span>" in timer
+    assert "<span>Command</span>" in timer and "/home/user/.local/bin/db-backup" in timer
+    assert "not since boot" in timer
+    for hermes_only in ("Profile", "Timezone", "Failure streak", "Skills", "Deliver", "Script"):
+        assert f"<span>{hermes_only}</span>" not in timer, hermes_only
+    assert ">Prompt</h2>" not in timer
+    mac = page(client, f"/scheduled/{ids['launchd']}")
+    assert "<span>Domain</span>" in mac and "<span>Unit</span>" not in mac and "/usr/bin/python3 snapshot.py" in mac
+    assert mac.count("not recorded") == 2  # next and last run
+    assert "not recorded · exit 0" in page(client)
+
+
+def test_next_run_a_few_minutes_old_is_now(client, db):
+    """Task 1550: rows are read every 5 minutes, so an every-minute timer's next run is often just past: "now"."""
+    just = (now() - timedelta(minutes=4)).isoformat()
+    long_ago = (now() - timedelta(hours=3)).isoformat()
+    sync(db, [job("m.timer", name="minutely timer", next_run_at=just, last_run_at=just),
+              job("s.timer", name="stuck timer", next_run_at=long_ago, last_run_at=long_ago)], source="systemd")
+    table = page(client).split('id="rec-h"')[1]
+    minutely = re.search(r"minutely timer.*?</tr>", table, re.S).group(0)
+    stuck = re.search(r"stuck timer.*?</tr>", table, re.S).group(0)
+    assert '<span class="lbl">Next </span>now</td>' in minutely
+    assert re.search(r'<span class="lbl">Next </span>3h \d\dm ago</td>', stuck), "a long-missed run still shows"
+    jid = db.execute("SELECT id FROM agent_schedules WHERE job_key = 'm.timer'").fetchone()["id"]
+    assert "(now)" in page(client, f"/scheduled/{jid}")

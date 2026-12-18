@@ -1,0 +1,100 @@
+{# Task panel, read-only (task 973): comments are its only input. Loaded into #panel (overlay) or #task-page (full page).
+   Context: task (or None: not found), in_page, host, events, created, updated. #}
+{% from "components/macros.html" import clip_badge, state_pill, project_pill, size_badge, avatar, prop, empty_state, ext_link %}
+{% from "components/icons.html" import icon %}
+{% from "task/_bits.html" import dep_chip %}
+{% if not in_page %}
+<link rel="stylesheet" href="/static/css/task.css">
+<script src="/static/js/task.js"></script>
+<div class="scrim soft" data-close></div>
+{% endif %}
+{% if task is none %}
+<section class="panel tpanel{{ ' in-page' if in_page }}" aria-labelledby="ptitle-none">
+  <div class="ph1"><span class="grow"></span>
+    {% if in_page %}<a class="ib" href="/board" aria-label="Back to the board">{{ icon("back", 16) }}</a>
+    {% else %}<button type="button" class="ib" data-close aria-label="Close">{{ icon("x", 16) }}</button>{% endif %}
+  </div>
+  <h2 class="ptitle sr-only" id="ptitle-none" tabindex="-1" autofocus>Task not found</h2>
+  <div class="pbody">{{ empty_state("There is no such task", "It may have been mistyped, or the link is old.", "inbox") }}</div>
+</section>
+{% else %}
+{% set sc = state_class(task.state) %}
+<section class="panel tpanel{{ ' in-page' if in_page }}" id="tpanel-{{ task.id }}" data-task-id="{{ task.id }}" data-host="{{ host }}" aria-labelledby="ptitle-{{ task.id }}">
+  <div class="ph1">
+    {% if in_page %}<a class="ib back" href="/board" aria-label="Back to the board">{{ icon("back", 16) }}</a>{% endif %}
+    <span class="id big">#{{ task.id }}</span>
+    {% if is_scheduled(task) %}{{ state_pill(task.state, "Starts " ~ starts_text(task.start_after)) }}{% else %}{{ state_pill(task.state) }}{% endif %}
+    {% if task.project %}<a class="plink" href="/project/{{ task.project|urlencode }}" title="Open the project page">{{ project_pill(task.project, task.project_name) }}</a>{% endif %}
+    {{ clip_badge(task) }}
+    <span class="grow"></span>
+    {% if not in_page %}<button type="button" class="ib" data-close aria-label="Close panel" title="Close">{{ icon("x", 16) }}</button>{% endif %}
+  </div>
+  <h2 class="ptitle" id="ptitle-{{ task.id }}" tabindex="-1" autofocus>{{ task.title }}</h2>
+  {% if task.locked %}
+  <div class="note run lockmsg" role="note"><b aria-hidden="true"></b>An agent is running this task{% if task.worker or task.claimed_by %} ({{ task.worker or task.claimed_by }}){% endif %}<span class="lk">{{ icon("lock", 12) }}</span></div>
+  {% endif %}
+  <div class="pbody">
+    <div class="fields" id="fields-{{ task.id }}">
+      {% call prop("Assignee") %}{{ avatar(task.assignee) }} {{ task.assignee }}{% endcall %}
+      {% call prop("Kind") %}{{ task.kind }}{% endcall %}
+      {% call prop("Priority") %}{{ task.priority }}{% endcall %}
+      {% call prop("Size") %}{% if task.size %}{{ size_badge(task.size) }}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
+      {% call prop("Phase") %}{% if task.phase %}{{ task.phase }}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
+      {% call prop("Labels") %}{% for l in task.labels or [] %}<span class="lab">{{ l }}</span>{% else %}<em class="none">none</em>{% endfor %}{% endcall %}
+      {% call prop("Repo") %}{% if task.github_ref %}<span class="mono wrap">{{ task.github_ref }}</span>{% else %}<em class="none">none</em>{% endif %}{% endcall %}
+      {% if planned_text %}{% call prop("Planned start") %}<time>{{ planned_text }}</time>{% endcall %}{% endif %}
+      {% if due_text %}{% call prop("Due") %}<time>{{ due_text }}</time>{% if overdue %} <em class="tg s-prob">overdue</em>{% endif %}{% endcall %}{% endif %}
+      {% call prop("Created") %}<time>{{ created }}</time>{% endcall %}
+      {% call prop("Updated") %}<time>{{ updated }}</time>{% endcall %}
+      {% if task.worker and task.worker != task.assignee %}{% call prop("Worker") %}{{ task.worker }}{% endcall %}{% endif %}
+      {% if task.cost_usd is not none %}{% call prop("Cost") %}<span class="cost">${{ "%.2f"|format(task.cost_usd|float) }}</span>{% endcall %}{% endif %}
+      {% if task.workdir %}{% call prop("Workdir") %}<span class="mono wrap">{{ task.workdir }}</span>{% endcall %}{% endif %}
+    </div>
+    {% if task.status == "done" and (task.result or task.result_url) %}
+    <section class="sec result" id="result-{{ task.id }}"><h4>Result</h4>
+      <div class="resbox">{% if task.result %}<p class="pre">{{ task.result }}</p>{% endif %}
+      {% if task.result_url %}<p class="reslink">{{ icon("link", 13) }} {{ ext_link(task.result_url) }}</p>{% endif %}</div>
+    </section>
+    {% endif %}
+    {% if task.status in ("failed", "blocked") and task.error %}
+    <section class="sec error" id="error-{{ task.id }}"><h4>Error</h4><div class="errbox pre">{{ task.error }}</div></section>
+    {% endif %}
+    {% if task.attachment_rows %}
+    <section class="sec" id="attachments-{{ task.id }}"><h4>Attachments <span class="count">{{ task.attachment_rows }}</span></h4><div hx-get="/task/{{ task.id }}/attachments" hx-trigger="load" hx-swap="innerHTML"></div></section>
+    {% endif %}
+    <section class="sec"><h4>Brief</h4>
+      {% if task.brief %}<div class="md" id="brief-{{ task.id }}">{{ task.brief|markdown }}</div>{% else %}<em class="none">No brief.</em>{% endif %}
+    </section>
+    {% include "task/_deps.html" %}
+    {% if task.parent %}
+    <section class="sec" id="parent-{{ task.id }}"><h4>Parent epic</h4><div class="dv"><a class="dchip" href="/task/{{ task.parent.id }}" hx-get="/task/{{ task.parent.id }}" hx-target="{{ host }}" hx-swap="innerHTML" data-task-link><span class="id">#{{ task.parent.id }}</span><span class="dt">{{ task.parent.title }}</span></a></div></section>
+    {% endif %}
+    {% if task.children %}
+    <section class="sec" id="children-{{ task.id }}"><h4>Children <span class="count">{{ task.children|length }}</span></h4><div class="dv col">{% for row in task.children %}{{ dep_chip(row, host) }}{% endfor %}</div></section>
+    {% endif %}
+    {% if sched_jobs %}
+    <section class="sec" id="sched-{{ task.id }}"><h4>Scheduled jobs <span class="count">{{ sched_jobs|length }}</span></h4>
+      <ul class="dv col">{% for j in sched_jobs %}<li><a href="/scheduled/{{ j.id }}">{{ j.name }}</a> · {{ j.host }} · next {{ j.next }}{% if j.rel %} ({{ j.rel }}){% endif %}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+    <section class="sec" id="comments-{{ task.id }}"><h4>Comments</h4><div hx-get="/notes/task/{{ task.id }}" hx-trigger="load" hx-swap="innerHTML"></div></section>
+    <section class="sec" aria-labelledby="hist-h-{{ task.id }}"><h4 id="hist-h-{{ task.id }}">History</h4>
+      {% if events %}
+      <ol class="tl" id="history-{{ task.id }}">
+        {% for ev in events %}
+        <li class="ev{{ ' mine' if ev.mine }}" data-kind="{{ ev.kind }}">
+          <i aria-hidden="true"{% if ev.mine %} class="e-j"{% endif %}></i>
+          <div class="evb">
+            <div class="evl"><span class="evs"><b>{{ ev.actor }}</b> {{ ev.text }}</span><time datetime="{{ ev.iso }}">{{ ev.at }}</time></div>
+            {% if ev.changes %}<ul class="chgs">{% for f, old, new in ev.changes %}<li>{% if new or old %}<b>{{ f }}</b> {{ old }} → {{ new }}{% else %}{{ f }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+            {% if ev.old_brief is not none %}<details class="oldbrief"><summary>{{ "brief changed: " if ev.changes }}show the previous brief</summary><div class="pre">{{ ev.old_brief }}</div></details>{% endif %}
+            {% if ev.note %}<div class="evnote pre">{{ ev.note }}</div>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<em class="none">No events.</em>{% endif %}
+    </section>
+  </div>
+</section>
+{% endif %}

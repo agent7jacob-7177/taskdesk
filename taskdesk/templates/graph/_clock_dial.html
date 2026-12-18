@@ -1,0 +1,46 @@
+{# The clock dial (tasks 1034, 1099), shared by /graph/clock and the wall view /graph/clock/wall (task 1114).
+   Task 1304 (the owner: cleaner): no track names and no "last 24 h · now" line on the dial; a track's name is its
+   hover title, and /graph/clock keeps the key beside the dial. Task 1312: the same dial over the last hour
+   (c.window "1h"): minutes 00-55, a tick each minute, scheduled runs as diamonds, no hatched hours.
+   Task 1357 (no jump at the minute poll): the hand, its tip and the open arcs' ring markers point up inside a
+   group rotated by a_now; static/js/clock.js turns that group on between polls, lengthens the open arcs
+   (data-a0/-span/-r), moves the seam label and widens the wipe (clip path) over what the hand has passed.
+   Context: chart (flow.clock), refresh_s. #}
+{% set c = chart %}
+<svg class="fclock" viewBox="0 0 {{ c.width }} {{ c.width }}" role="img" data-clock data-window="{{ c.window }}"
+     data-refresh-s="{{ refresh_s }}" data-utc-offset="{{ c.utc_offset_min }}" data-span-s="{{ c.span_s }}"
+     data-a-now="{{ c.a_now }}" data-now-ms="{{ c.now_ms }}"
+     aria-label="{{ '1-hour' if c.window == '1h' else '24-hour' }} dial: {{ c.n_in }} in, {{ c.n_out }} handed out{% if c.window != '1h' %}, {{ c.stats.quiet }} hours with no input from you{% endif %}">
+  <defs><pattern id="fclock-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="fhatchline" x1="0" y1="0" x2="0" y2="6"/></pattern>
+    <clipPath id="fclock-wipe"><path data-clock-wipe clip-rule="evenodd" d="M0,0H{{ c.width }}V{{ c.width }}H0Z"/></clipPath></defs>
+  {% for q in c.quiet %}<path class="fquiet" d="{{ q.d }}"><title>{{ q.title }}</title></path>{% endfor %}
+  {% for r in c.rings %}<circle class="fring" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ r.r }}"/>{% endfor %}
+  {% for p in c.spokes %}<line class="fgrid" x1="{{ p.x1 }}" y1="{{ p.y1 }}" x2="{{ p.x2 }}" y2="{{ p.y2 }}"/>{% endfor %}
+  {% for m in c.minutes %}<line class="fmin{{ ' five' if m.five }}" x1="{{ m.x1 }}" y1="{{ m.y1 }}" x2="{{ m.x2 }}" y2="{{ m.y2 }}"/>{% endfor %}
+  {% for l in c.labels %}<text class="faxis{{ ' fmajor' if l.major }}" x="{{ l.x }}" y="{{ l.y }}" text-anchor="middle">{{ l.label }}</text>{% endfor %}
+  <g clip-path="url(#fclock-wipe)">
+  {% for t in c.ticks %}{% if t.d %}<path class="fsched" d="{{ t.d }}" style="opacity:{{ t.op }}"><title>{{ t.title }}</title></path>{% else %}<line class="ftick tall" x1="{{ t.x1 }}" y1="{{ t.y1 }}" x2="{{ t.x2 }}" y2="{{ t.y2 }}" style="opacity:{{ (t.op * 0.8)|round(2) }}"><title>{{ t.title }}</title></line>{% endif %}{% endfor %}
+  {% for d in c.dots %}<circle class="fdotin l-{{ d.colour }}" cx="{{ d.x }}" cy="{{ d.y }}" r="3.6" style="opacity:{{ d.op }}"><title>{{ d.title }}</title></circle>{% endfor %}
+  </g>
+  {% for t in c.tracks %}
+  <g class="l-{{ t.colour }}">
+    <circle class="ftrack" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ t.r }}" stroke-width="{{ c.track_w }}"><title>{{ t.label }}</title></circle>
+    <g clip-path="url(#fclock-wipe)">{% for b in t.bands %}{% if b.href %}<a href="{{ b.href }}" class="fbar-link">{% endif %}<path class="fband" d="{{ b.d }}" stroke-width="{{ c.track_w }}" style="opacity:{{ b.op }}"><title>{{ b.title }}</title></path>{% if b.href %}</a>{% endif %}{% endfor %}</g>
+    {% if t.carried %}<circle class="fcarried" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ t.r_carried }}"><title>{{ t.carried_title }}</title></circle>{% endif %}
+    {% for b in t.opens %}{% if b.href %}<a href="{{ b.href }}" class="fbar-link">{% endif %}<path class="fopenhalo" d="{{ b.d }}" data-a0="{{ b.a0|round(3) }}" data-span="{{ b.span|round(3) }}" data-r="{{ b.r }}"/><path class="fopenarc" d="{{ b.d }}" data-a0="{{ b.a0|round(3) }}" data-span="{{ b.span|round(3) }}" data-r="{{ b.r }}"><title>{{ b.title }}</title></path>{% if b.href %}</a>{% endif %}{% endfor %}
+  </g>
+  {% endfor %}
+  <g class="fnow" data-clock-hand transform="rotate({{ c.a_now }} {{ c.cx }} {{ c.cy }})">
+    {% for t in c.tracks %}{% if t.ring %}<circle class="fopen l-{{ t.colour }}" cx="{{ c.cx }}" cy="{{ c.cy - t.r }}" r="3.6"/>{% endif %}{% endfor %}
+    <line class="fhand" x1="{{ c.cx }}" y1="{{ c.cy - c.disc - 4 }}" x2="{{ c.cx }}" y2="{{ c.cy - c.r_tip }}"/>
+    <circle class="fhandtip" cx="{{ c.cx }}" cy="{{ c.cy - c.r_tip }}" r="4.5"/>
+    <circle class="fping" cx="{{ c.cx }}" cy="{{ c.cy - c.r_tip }}" r="4.5"/>
+  </g>
+  <text class="fseam" data-clock-seam data-r="{{ c.r_seam }}" x="{{ c.seam.x }}" y="{{ c.seam.y }}" text-anchor="{{ c.seam.anchor }}">{{ c.seam.text }}</text>
+  <circle class="fcore" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.disc }}"/>
+  <circle class="fsring-bg" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.ring_r }}"><title>Follows the seconds; new data at each full {{ refresh_s }} s (on the minute); stays full while an update is overdue</title></circle>
+  <circle class="fsring" data-clock-ring cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.ring_r }}" pathLength="60" transform="rotate(-90 {{ c.cx }} {{ c.cy }})"/>
+  <text class="fcore-l fclock-l" x="{{ c.cx }}" y="{{ c.cy - 14 }}" text-anchor="middle">{{ reg.main_name }}</text>
+  <text class="fcore-n fclock-n" x="{{ c.cx }}" y="{{ c.cy + 8 }}" text-anchor="middle">{{ c.n_in }} in · {{ c.n_out }} out</text>
+  <text class="fsub" x="{{ c.cx }}" y="{{ c.cy + 26 }}" text-anchor="middle">{{ "{:,}".format(c.n_schedule) }} scheduled run{{ "s" if c.n_schedule != 1 }}</text>
+</svg>

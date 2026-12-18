@@ -1,0 +1,34 @@
+{# Finance header (task 1592): title, one subtitle sentence, projects dropdown, then the Spend | Risk | Paths switcher.
+   Same place on every view: the dropdown is left of the switcher and the bar is top-aligned (task 1048 pattern).
+   Context: view, path, subtitle, projects (menu), filtered, n_selected. The form is a GET filter; it changes nothing. #}
+{% from "components/icons.html" import icon %}
+<header class="topbar">
+  <div class="ttl"><h1>Finance</h1><small>{{ subtitle }}</small></div>
+  {% if projects %}
+  <details class="menu gpmenu" id="finance-projects">
+    <summary class="chip{{ ' on' if filtered else ' ghost' }}">{{ icon("folder", 13) }}{% if filtered %}{{ n_selected }} of {{ projects|length }} projects{% else %}All projects{% endif %}</summary>
+    <form class="menu-pop gpop" method="get" action="{{ path }}" data-graph-projects>
+      <div class="gpop-h">
+        <span>Projects with tasks</span>
+        <button type="button" class="gpop-t" data-select="all">All</button>
+        <button type="button" class="gpop-t" data-select="none">None</button>
+      </div>
+      <ul>
+        {% for p in projects %}
+        <li data-pc="{{ project_colour(p.key) }}"><label>
+          <input type="checkbox" name="project" value="{{ p.key }}"{{ " checked" if p.on }}>
+          <i aria-hidden="true"></i><span class="gpn">{{ p.name }}</span>
+          <b title="{{ p.n }} tasks, {{ p.done }} done">{{ p.n }}</b>
+        </label></li>
+        {% endfor %}
+      </ul>
+      <div class="gpop-f"><button type="submit" class="btn primary sm" data-apply>Show</button></div>
+    </form>
+  </details>
+  {% endif %}
+  <nav class="gviews fviews" aria-label="Finance view">
+    {% for key, href, label in [("spend", "/finance", "Spend"), ("risk", "/finance/risk", "Risk"), ("paths", "/finance/paths", "Paths")] %}
+    <a href="{{ href }}{{ '?project=' ~ sel|join(',')|urlencode if sel }}" data-label="{{ label }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>

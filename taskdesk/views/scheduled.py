@@ -1,0 +1,216 @@
+"""Scheduled page (task 1517, epic 1510, docs/SCHEDULED.md section 3): everything with a date, read only.
+
+GET /scheduled     the next 14 days (planned starts, due dates, one-shot jobs, jobs that run less often than daily),
+                   then a table of the recurring jobs per host. All times in Eastern time.
+GET /scheduled/{id} one job: its fields, linked tasks and its full prompt (systemd/launchd: unit or domain and the
+                   command instead of the Hermes-only fields, task 1550).
+No forms and no state buttons: changes go through notes and comments.
+"""
+import datetime as dt
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse
+
+from taskdesk import deps
+from taskdesk.db import Database
+from taskdesk.flow import short_duration
+from taskdesk.scheduled_db import ScheduledStore
+from taskdesk.ui import page_context, templates
+from taskdesk.views.flow import local_tz
+
+router = APIRouter(dependencies=[Depends(deps.require_login)])
+Db = Annotated[Database, Depends(deps.get_db)]
+
+DAYS = 14
+# Recurring jobs whose runs are at least this far apart (less often than daily) are listed in the next 14 days;
+# daily and more frequent ones (the nightly backup timers) only in the tables, or they would fill "Today" every day.
+SPARSE = dt.timedelta(hours=36)
+_MAX_ID = 2**63 - 1
+SOURCES = {"hermes": "Hermes", "systemd": "systemd", "systemd-user": "systemd (user)", "launchd": "launchd"}
+KINDS = {"script": "script", "agent": "agent", "agent-gated": "agent, wakes on change"}
+# A job with no last run: Hermes records every run; a systemd timer's last run is empty until it fires after a boot
+# (unless Persistent=); launchd keeps no run times at all.
+NO_RUN = {"hermes": "never", "systemd": "not since boot", "systemd-user": "not since boot", "launchd": "not recorded"}
+# Label of a job in the next 14 days; "systemd (user) job 05:30" did not fit the label column.
+JOB_LABEL = {"hermes": "Hermes job", "systemd": "Timer", "systemd-user": "Timer", "launchd": "launchd job"}
+# Jobs of other hosts and all timers are read every 5 minutes, so a frequent job's next run is often a few minutes
+# in the past when the page renders: that is "now", not "4m ago".
+STALE_NEXT = dt.timedelta(minutes=10)
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(local_tz())
+
+
+def hm(t: dt.datetime | None) -> str:
+    return t.astimezone(local_tz()).strftime("%H:%M") if t else ""
+
+
+def day_text(t: dt.datetime | None) -> str:
+    """'Tue Dec 23'."""
+    if t is None:
+        return ""
+    t = t.astimezone(local_tz())
+    return f"{t:%a %b} {t.day}"
+
+
+def stamp(t: dt.datetime | None) -> str:
+    """'Tue Dec 23, 10:00'."""
+    return f"{day_text(t)}, {hm(t)}" if t else ""
+
+
+def short_day(t: dt.datetime) -> str:
+    """'Dec 15'."""
+    t = t.astimezone(local_tz())
+    return f"{t:%b} {t.day}"
+
+
+def relative(t: dt.datetime | None, now: dt.datetime) -> str:
+    if t is None:
+        return "–"
+    seconds = (t - now).total_seconds()
+    if abs(seconds) < 60:
+        return "now"
+    text = short_duration(abs(seconds))
+    return f"in {text}" if seconds > 0 else f"{text} ago"
+
+
+def next_text(t: dt.datetime | None, now: dt.datetime) -> str:
+    """Relative next run; one that passed within STALE_NEXT is "now" (the row is up to 5 minutes old)."""
+    if t is not None and now - STALE_NEXT <= t < now:
+        return "now"
+    return relative(t, now)
+
+
+def when(t: dt.datetime, now: dt.datetime) -> str:
+    """'14:05' today, otherwise 'Dec 15, 14:05'."""
+    return hm(t) if t.astimezone(local_tz()).date() == now.date() else f"{short_day(t)}, {hm(t)}"
+
+
+def _sparse(last: dt.datetime | None, nxt: dt.datetime, now: dt.datetime) -> bool:
+    """Runs less often than daily. With no last run (a timer that has not fired since boot), a next run at least
+    SPARSE away still proves it: the time to the next run is never longer than the period."""
+    return (nxt - last if last is not None else nxt - now) >= SPARSE
+
+
+def _group_label(day: dt.date, today: dt.date) -> str:
+    if day == today:
+        return "Today"
+    if day == today + dt.timedelta(days=1):
+        return "Tomorrow"
+    return f"{day:%a %b} {day.day}"
+
+
+def timeline(store: ScheduledStore, jobs: list[dict], now: dt.datetime) -> list[dict]:
+    """Groups [{label, items}]: Overdue first, then one group per day that has something."""
+    today = now.date()
+    end = dt.datetime.combine(today + dt.timedelta(days=DAYS), dt.time.min, tzinfo=now.tzinfo)
+    items: list[dict] = []
+    for t in store.planned_starts(end):
+        items.append({"at": t["start_after"], "kind": "start", "task": t, "text": f"Starts {hm(t['start_after'])}"})
+    overdue = []
+    for t in store.due(end):
+        if t["due_at"] < now:
+            overdue.append({"at": t["due_at"], "kind": "overdue", "task": t,
+                            "text": f"was due {short_day(t['due_at'])}"})
+        else:
+            items.append({"at": t["due_at"], "kind": "due", "task": t, "text": f"Due {hm(t['due_at'])}"})
+    for j in jobs:
+        nxt = j["next_run_at"]
+        if j["removed_at"] is not None or nxt is None or nxt >= end or j["enabled"] is False:
+            continue
+        label = JOB_LABEL.get(j["source"], j["source"])
+        if j["one_shot"]:
+            items.append({"at": nxt, "kind": "oneshot", "job": j, "text": f"{label} {hm(nxt)}"})
+        elif _sparse(j["last_run_at"], nxt, now):
+            items.append({"at": nxt, "kind": "recurring", "job": j, "text": f"{label} {hm(nxt)}"})
+    titles = {}
+    ids = sorted({i for it in items if "job" in it for i in it["job"]["task_ids"]})
+    for t in store.tasks(ids):
+        titles[t["id"]] = t
+    for it in items:
+        if "job" in it:
+            it["chips"] = [titles[i] for i in it["job"]["task_ids"] if i in titles]
+    groups = []
+    if overdue:
+        groups.append({"label": "Overdue", "items": overdue})
+    by_day: dict[dt.date, list[dict]] = {}
+    for it in sorted(items, key=lambda x: x["at"]):
+        by_day.setdefault(max(it["at"].astimezone(now.tzinfo).date(), today), []).append(it)
+    for day in sorted(by_day):
+        groups.append({"label": _group_label(day, today), "items": by_day[day]})
+    return groups
+
+
+def host_notes(hosts: list[dict], now: dt.datetime) -> tuple[list[dict], dict]:
+    """One line per host and error for reads that failed (a part-time host that is off fails for every source, which
+    used to give one warning per source), and {(host, source): ok_at} for the table headings."""
+    stale: dict = {}
+    failed: dict[tuple[str, str], list[dict]] = {}
+    for h in hosts:
+        if h["ok"]:
+            continue
+        stale[(h["host"], h["source"])] = h["ok_at"]
+        failed.setdefault((h["host"], h["error"] or "no answer"), []).append(h)
+    notes = []
+    for (host, error), rows in failed.items():
+        oks = [h["ok_at"] for h in rows if h["ok_at"]]
+        had = f"showing what it had at {when(max(oks), now)}" if oks else "nothing was read yet"
+        sources = ", ".join(SOURCES.get(h["source"], h["source"]) for h in rows)
+        notes.append({"host": host, "text": f"{sources}: {error}; {had}"})
+    return notes, stale
+
+
+def tables(jobs: list[dict], stale: dict, now: dt.datetime) -> list[dict]:
+    by_host: dict[str, list[dict]] = {}
+    for j in jobs:
+        if j["one_shot"]:
+            continue
+        j = dict(j)
+        j["source_label"] = SOURCES.get(j["source"], j["source"])
+        j["kind_label"] = KINDS.get(j["kind"], j["kind"] or "")
+        j["last"] = relative(j["last_run_at"], now) if j["last_run_at"] else NO_RUN.get(j["source"], "never")
+        j["next"] = next_text(j["next_run_at"], now)
+        j["paused"] = j["enabled"] is False
+        j["removed"] = f"removed {short_day(j['removed_at'])}" if j["removed_at"] else ""
+        by_host.setdefault(j["host"], []).append(j)
+    out = []
+    for host, rows in by_host.items():
+        asof = [stale[(host, s)] for s in {r["source"] for r in rows} if (host, s) in stale and stale[(host, s)]]
+        out.append({"host": host, "jobs": rows, "as_of": hm(min(asof)) if asof else ""})
+    return out
+
+
+@router.get("/scheduled", response_class=HTMLResponse)
+def scheduled_page(request: Request, db: Db):
+    store = ScheduledStore(db)
+    now = _now()
+    show_removed = request.query_params.get("removed") == "1"
+    all_jobs = store.jobs(removed=True)
+    live = [j for j in all_jobs if j["removed_at"] is None]
+    notes, stale = host_notes(store.hosts(), now)
+    groups = timeline(store, live, now)
+    host_tables = tables(all_jobs if show_removed else live, stale, now)
+    removed_count = len(all_jobs) - len(live)
+    ctx = {**page_context(request, "scheduled"), "notes": notes, "groups": groups, "host_tables": host_tables,
+           "show_removed": show_removed, "removed_count": removed_count,
+           "empty": not groups and not host_tables and not notes, "now_text": f"{hm(now)} Eastern"}
+    return templates.TemplateResponse(request, "scheduled/page.html", ctx)
+
+
+@router.get("/scheduled/{id}", response_class=HTMLResponse)
+def scheduled_job(id: int, request: Request, db: Db):
+    store = ScheduledStore(db)
+    now = _now()
+    job = store.job(id) if 0 < id <= _MAX_ID else None
+    if job is None:
+        ctx = {**page_context(request, "scheduled"), "job": None}
+        return templates.TemplateResponse(request, "scheduled/job.html", ctx, status_code=404)
+    monitor = (job["detail"] or {}).get("monitor_last_changed_at")
+    ctx = {**page_context(request, "scheduled"), "job": job, "now": now, "tasks": store.tasks(job["task_ids"]),
+           "source_label": SOURCES.get(job["source"], job["source"]),
+           "kind_label": KINDS.get(job["kind"], job["kind"] or ""), "no_run": NO_RUN.get(job["source"], "never"),
+           "next_rel": next_text(job["next_run_at"], now),
+           "stamp": stamp, "relative": lambda t: relative(t, now), "monitor_changed": monitor}
+    return templates.TemplateResponse(request, "scheduled/job.html", ctx)

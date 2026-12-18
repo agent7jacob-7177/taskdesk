@@ -1,0 +1,70 @@
+/* Attachments section of the task panel (task 992). Colours come from tokens.css, so both themes work. */
+.att-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.att {
+  grid-column: 1 / -1; background: var(--surf2); border: 1px solid var(--bd); border-radius: var(--r-card);
+  padding: 8px 12px; min-width: 0; font-size: var(--fs-md);
+}
+.att.is-image { grid-column: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.att-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.att-ic { color: var(--mut); display: inline-flex; }
+.att-title { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.att-title .ic { margin-left: 5px; color: var(--mut); }
+.att-review {
+  font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .5px; color: var(--needs);
+  border: 1px solid color-mix(in srgb, var(--needs) 45%, var(--bd)); border-radius: var(--r-pill); padding: 0 7px;
+}
+.att-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 3px; color: var(--mut); font-size: var(--fs-sm); }
+.att-act { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
+.att-meta .att-act { margin: 0; padding: 3px 2px; }
+.att-meta .att-act:first-of-type { margin-left: auto; }
+.att.is-image .att-meta { margin-top: auto; }
+.att-thumb {
+  display: flex; align-items: center; justify-content: center; background: var(--surf3); border-radius: var(--r-sm);
+  overflow: hidden; height: 160px;
+}
+.att-thumb img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.att-thumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.att.is-removed, .att.is-missing { opacity: .7; }
+.att.is-removed .att-title { color: var(--mut); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* Text / markdown viewers (task 993) */
+.att-view { margin: 6px 0 0; }
+.att-view summary { cursor: pointer; color: var(--acc); font-size: var(--fs-sm); padding: 2px 0; }
+.att-view pre {
+  max-height: 480px; overflow-y: auto; overflow-x: auto;
+  background: var(--surf2); border: 1px solid var(--bd); border-radius: var(--r-sm);
+  padding: 8px 12px; margin: 6px 0; font-size: var(--fs-sm); white-space: pre;
+}
+.att-cut { display: block; margin-top: 4px; font-size: var(--fs-xs); color: var(--mut); }
+.att-view .md { font-size: var(--fs-sm); margin-top: 6px; }
+.att-view .md img { max-width: 100%; height: auto; border-radius: var(--r-sm); }
+/* the global reset zeroes margins: give rendered markdown its block spacing back (task 1646) */
+.att-view .md > * + * { margin-top: 8px; }
+.att-view .md > :is(h1, h2, h3, h4) { margin-top: 14px; }
+.att-view .md > :first-child { margin-top: 0; }
+.att-view .md hr { border: 0; border-top: 1px solid var(--bd); }
+
+/* Lightbox (built by attachments.js) */
+.att-lb {
+  position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 10, 16, .88); padding: 48px 56px;
+}
+.att-lb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-sm); background: var(--surf3); }
+.att-lb button {
+  position: absolute; width: 40px; height: 40px; border-radius: var(--r-pill); border: 1px solid var(--bd);
+  background: var(--surf); color: var(--tx); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.att-lb button:hover { border-color: var(--acc); }
+.att-lb button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.att-lb .lb-close { top: 10px; right: 10px; }
+.att-lb .lb-prev { left: 8px; top: 50%; transform: translateY(-50%); }
+.att-lb .lb-next { right: 8px; top: 50%; transform: translateY(-50%); }
+.att-lb .lb-cap {
+  position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #e8eaf2; font-size: var(--fs-md);
+  padding: 0 56px; overflow-wrap: anywhere;
+}
+@media (max-width: 719.98px) { .att-lb { padding: 56px 8px; } .att-lb .lb-prev { left: 4px; } .att-lb .lb-next { right: 4px; } }
+
+/* Video and audio players (task 994) */
+.att-video { display: block; width: 100%; max-height: 360px; background: #000; border-radius: var(--r-sm); }
+.att-audio { display: block; width: 100%; }

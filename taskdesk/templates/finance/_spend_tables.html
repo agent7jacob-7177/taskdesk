@@ -1,0 +1,53 @@
+{% from "finance/_macros.html" import sec, more, money, pct, fig, pill_project, pill_lane, none_v, colgroup %}
+
+{% macro per_row(c) %}{% if c.unmeasured %}{% if c.n %}{{ none_v("not measured") }} <small>· {{ pct(c.have) }} have a cost</small>{% else %}–{% endif %}{% else %}{{ money(c.usd) }} <small>{{ c.nc }}/{{ c.n }}</small>{% endif %}{% endmacro %}
+{% macro committed(c) %}{% if c is none %}–{% else %}{% if c.href %}<a class="num" href="{{ c.href }}">{{ money(c.usd) }}</a>{% else %}{{ money(c.usd) }}{% endif %} <small>{% if c.p90 is not none %}P90 {{ money(c.p90) }} · {% endif %}{{ c.rows }} row{{ "" if c.rows == 1 else "s" }}</small>{% endif %}{% endmacro %}
+{% macro cash(x) %}{% if x %}{{ money(x) }} <small>/mo</small>{% else %}–{% endif %}{% endmacro %}
+
+{% macro head(first) %}<thead><tr><th>{{ first }}</th><th class="r">{{ month.name }}</th><th class="r">To date</th><th class="r">Per row with a cost</th><th class="r">Share of to date</th><th class="r">Committed, average</th><th class="r">Cash charged</th></tr></thead>{% endmacro %}
+{% macro cells(r, bold=false) %}
+<td class="r" data-th="{{ month.name }}">{{ fig(r.month) }}{{ "*" if r.unmeasured and r.month.usd }}</td>
+<td class="r" data-th="To date">{{ fig(r.todate) }}{{ "*" if r.unmeasured and r.todate.usd }}</td>
+<td class="r" data-th="Per row with a cost">{{ per_row(r.per_row) }}</td>
+<td class="r" data-th="Share of to date">{{ pct(r.share) }}</td>
+<td class="r" data-th="Committed, average">{{ committed(r.committed) }}</td>
+<td class="r" data-th="Cash charged">{{ cash(r.cash) }}</td>
+{% endmacro %}
+
+{% call sec("Projects", ("Metered dollars (API-equivalent) for the selected projects, " if subset else "Metered dollars (API-equivalent), ") ~ month.name ~ " and to date, and cash charged to each project. Committed = expected cost of its open routable rows.") %}
+{% call more("Projects table", proj_rows|length ~ (" project" if proj_rows|length == 1 else " projects")) %}
+<div class="tablewrap fin"><table class="tbl fx fxt">{{ colgroup() }}{{ head("Project") }}
+<tbody>
+{% for r in proj_rows %}<tr><td data-th="Project">{{ pill_project(r.key, r.name, r.pc) }}</td>{{ cells(r) }}</tr>
+{% endfor %}
+{% if none_row %}<tr class="none-row"><td data-th="Project">{{ pill_project(none, "No project", 7) }}</td>{{ cells(none_row) }}</tr>{% endif %}
+</tbody>
+<tfoot>
+<tr><td data-th="Project"><b>Shared</b> <small>{{ "not split by project" if subset else "subscription, power" }}</small></td><td></td><td></td><td></td><td></td><td></td><td class="r" data-th="Cash charged"><b>{{ cash(shared_cash) }}</b></td></tr>
+<tr><td data-th="Project"><b>{{ proj_total.name }}</b> <small>sum of the averages</small></td>
+<td class="r" data-th="{{ month.name }}"><b>{{ fig(proj_total.month) }}</b></td><td class="r" data-th="To date"><b>{{ fig(proj_total.todate) }}</b></td>
+<td class="r" data-th="Per row with a cost">{{ per_row(proj_total.per_row) }}</td><td class="r" data-th="Share of to date">{{ pct(proj_total.share) }}</td>
+<td class="r" data-th="Committed, average"><b>{{ committed(proj_total.committed) }}</b></td><td class="r" data-th="Cash charged"><b>{{ cash(proj_total.cash) }}</b></td></tr>
+<tr><td data-th="Project"><b>{{ proj_total.name }}, simulated together</b> †</td><td></td><td></td><td></td><td></td><td class="r" data-th="Committed, simulated">{% if proj_sim.p50 is none %}–{% else %}P50 {{ money(proj_sim.p50) }} · P90 {{ money(proj_sim.p90) }}{% endif %}</td><td></td></tr>
+</tfoot></table></div>
+<p class="foot">† Percentiles of a total are not sums of percentiles: the total is resampled from all open rows at once, so its P90 is below the sum of the project P90s. The plain sum of the project averages adds up. “Per row with a cost” = to-date dollars ÷ to-date rows with a cost (<small>rows with a cost / done rows</small>). Rows with no project cannot be listed by project, so their figures carry no link.{% if subset %} Cash is not split by project: the subscription and power show as Shared.{% endif %}</p>
+{% endcall %}
+{% endcall %}
+
+{% call sec("Ways of working", "The same columns per lane. Cash: subscription by metered share on the Claude lanes, power on Local Qwen." ~ (" Cash is the whole ledger, not the selection." if subset else "")) %}
+{% call more("Lanes table", lane_rows|length ~ " lanes") %}
+<div class="tablewrap fin"><table class="tbl fx fxt">{{ colgroup() }}{{ head("Lane") }}
+<tbody>
+{% for r in lane_rows %}<tr><td data-th="Lane">{{ pill_lane(r.lane, r.colour) }}</td>{{ cells(r) }}</tr>
+{% endfor %}
+</tbody>
+<tfoot>
+<tr><td data-th="Lane"><b>No lane</b> <small>domains, developer accounts</small></td><td></td><td></td><td></td><td></td><td></td><td class="r" data-th="Cash charged"><b>{{ cash(no_lane_cash) }}</b></td></tr>
+<tr><td data-th="Lane"><b>All lanes</b></td>
+<td class="r" data-th="{{ month.name }}"><b>{{ fig(lane_total.month) }}</b></td><td class="r" data-th="To date"><b>{{ fig(lane_total.todate) }}</b></td>
+<td class="r" data-th="Per row with a cost">{{ per_row(lane_total.per_row) }}</td><td class="r" data-th="Share of to date">{{ pct(lane_total.share) }}</td>
+<td class="r" data-th="Committed, average"><b>{{ committed(lane_total.committed) }}</b></td><td class="r" data-th="Cash charged"><b>{{ cash(lane_total.cash) }}</b></td></tr>
+</tfoot></table></div>
+<p class="foot">* Recorded costs only: {% for ln in how.unmeasured %}<code>{{ ln }}</code>{{ " and " if not loop.last }}{% endfor %} record a cost on a minority of rows, so their dollars are a floor and no per-row cost is shown.</p>
+{% endcall %}
+{% endcall %}

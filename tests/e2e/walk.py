@@ -1,0 +1,778 @@
+"""End-to-end browser walk of the read-only Task Desk (task 973) on the scratch schema taskdesk_review (never public).
+Every step is checked against the database. Setup in README.md here. Usage: walk.py OUT_DIR"""
+import datetime as dt
+import os
+import re
+import sys
+from zoneinfo import ZoneInfo
+
+from playwright.sync_api import sync_playwright
+from walklib import BASE, NEEDS, check, finish, main_key, no_overflow, owner_key, sql, sql_rows, watch_errors
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+from taskdesk.db import FLOW_EVENT_KINDS  # noqa: E402
+from taskdesk.views.graph import DAYS, OUTCOMES, STATE_KEY  # noqa: E402
+
+OUT = sys.argv[1]
+os.makedirs(OUT, exist_ok=True)
+OWNER, MAIN = owner_key(), main_key()  # from the registry
+WRITE_PATHS = re.compile(r"/task/\d+/(action|edit|deps|preview)|/new\b|/project/[^/]+/edit")
+
+
+def needs_count():
+    return int(sql(f"select (select count(*) from agent_task_dash where {NEEDS})"
+                   " + (select count(*) from agent_notes where kind = 'ask' and state = 'question')"))
+
+
+def badge(page, where=".sidebar"):
+    b = page.locator(f"{where} .nbadge")
+    return int(b.inner_text()) if b.count() else 0
+
+
+def card_column(page, task_id):
+    return page.evaluate(f"(document.querySelector('#columns .card[data-id=\"{task_id}\"]')"
+                         "?.closest('.cards') || {}).dataset?.key ?? null")
+
+
+def week_flow(project=None):
+    """The Graph tab's query (Database.week_flow) as plain SQL: total, per outcome key, new, done, per
+    (origin, outcome) link, and the projects with work this week."""
+    kinds = ",".join(f"'{k}'" for k in FLOW_EVENT_KINDS)
+    where = f" and d.project = '{project}'" if project else ""
+    since = f"now() - make_interval(days => {DAYS})"
+    rows = sql_rows(
+        f"select d.state, (t.created_at >= {since})::int, d.project"
+        " from agent_task_dash d join agent_tasks t on t.id = d.id"
+        f" where (t.created_at >= {since} or exists (select 1 from agent_task_events e"
+        f"  where e.task_id = d.id and e.at >= {since} and e.kind in ({kinds}))){where}")
+    out, links = {}, {}
+    for state, new, _proj in rows:
+        k = STATE_KEY.get(state, "todo")
+        out[k] = out.get(k, 0) + 1
+        o = "new" if int(new) else "carried"
+        links[(o, k)] = links.get((o, k), 0) + 1
+    return {"total": len(rows), "outcomes": out, "new": sum(int(r[1]) for r in rows),
+            "done": sum(1 for r in rows if r[0] == "done"), "links": links,
+            "projects": sorted({r[2] for r in rows})}
+
+
+def list_total(page):
+    """Rows the list page reports: the pager's 'of N', else the rows on the page."""
+    pager = page.locator(".pager .mut")
+    if pager.count():
+        m = re.search(r"of (\d+)|(\d+) tasks", pager.first.inner_text())
+        if m:
+            return int(m.group(1) or m.group(2))
+    return page.locator("tr[id^='row-']").count()
+
+
+# Tasks used by the walk: a To do task with a brief and history (the panel, a comment, a question, the drag)
+# and a second To do task that is set running (the locked display).
+T, PROJ = sql_rows("select d.id, d.project from agent_task_dash d join agent_tasks t on t.id = d.id"
+                   " where d.state = 'todo' and d.project is not null and t.brief <> ''"
+                   " and exists (select 1 from agent_task_events e where e.task_id = d.id)"
+                   " order by exists (select 1 from agent_task_deps x where x.task_id = d.id or x.depends_on = d.id) desc,"
+                   " d.id desc limit 1")[0]
+TITLE = sql(f"select title from agent_tasks where id = {T}")
+LOCKED = sql(f"select id from agent_task_dash where state = 'todo' and id <> {T} order by id desc limit 1")
+print(f"walk task #{T} ({PROJ}), locked row #{LOCKED}", flush=True)
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark", device_scale_factor=1.5)
+    errs = []
+    watch_errors(pg, errs)
+    pg.on("dialog", lambda d: d.accept())
+
+    # 1. board loads; badge = Needs you; no New task button on any screen
+    pg.goto(BASE + "/board"); pg.wait_for_timeout(1500)
+    check("board loads with its columns", pg.locator("#columns .col").count() >= 6, pg.locator("#columns .col").count())
+    n0 = needs_count()
+    check("Board badge = tasks waiting on the owner + open questions", badge(pg) == n0, (badge(pg), n0))
+    check("Needs you column count = badge", pg.inner_text("#colh-needs .n").strip() == str(n0), pg.inner_text("#colh-needs .n"))
+    pg.screenshot(path=OUT + "/walk_1_board.png")
+    for path in ("/board", "/list", "/projects", f"/project/{PROJ}", "/graph"):
+        if path != "/board":
+            pg.goto(BASE + path); pg.wait_for_timeout(1000)
+        n = pg.locator('a:has-text("New task"), button:has-text("New task"), a[href="/new"], [hx-get="/new"]').count()
+        check(f"no New task button on {path}", n == 0, n)
+
+    # 2. open a task from the board: read-only panel with title, brief, deps, history, comments
+    pg.goto(BASE + f"/board?project={PROJ}"); pg.wait_for_timeout(1500)
+    pg.click(f'#columns .card[data-id="{T}"]'); pg.wait_for_timeout(1500)
+    panel = pg.locator("#panel")
+    check("panel opens from a board card", panel.locator(f"#ptitle-{T}").inner_text().strip() == TITLE,
+          panel.inner_text()[:120])
+    check(f"url pushed to /task/{T}", pg.url.endswith(f"/task/{T}"), pg.url)
+    check("panel shows the brief", panel.locator(f"#brief-{T}").count() == 1)
+    check("panel shows Waits on / Blocks", panel.locator(f"#waits-{T}").count() == 1 and panel.locator(f"#blocks-{T}").count() == 1)
+    n_ev = int(sql(f"select count(*) from agent_task_events where task_id = {T}"))
+    check("panel history lists every event", panel.locator(f"#history-{T} li.ev").count() == n_ev,
+          (panel.locator(f"#history-{T} li.ev").count(), n_ev))
+    posts = pg.evaluate("[...document.querySelectorAll('#panel form, #panel [hx-post], #panel [hx-put], #panel [hx-delete]')]"
+                        ".map(e => e.getAttribute('hx-post') || e.getAttribute('action') || e.getAttribute('hx-put')"
+                        " || e.getAttribute('hx-delete') || '')")
+    check("panel: no form posts to action/edit/deps", not any(WRITE_PATHS.search(u) for u in posts), posts)
+    check("panel: every write goes to the notes routes", all(u.startswith(("/notes/task/", "/note/")) for u in posts if u), posts)
+    btns = pg.evaluate("[...document.querySelectorAll('#panel button')].filter(e => !e.closest('.sec[id^=comments-]'))"
+                       ".map(e => e.textContent.trim()).filter(Boolean)")
+    check("panel: no state buttons outside Comments", not set(btns) & {"Edit", "Hold", "Release", "Done", "Reopen", "Start", "Stop", "Cancel", "Retry"}, btns)
+    pg.screenshot(path=OUT + "/walk_2_panel.png")
+
+    # 3. comment in the task panel (Ctrl+Enter)
+    box = panel.locator(f"#comments-{T} .nwrite textarea[name=body]")
+    box.fill("walk comment: read-only panel check"); box.press("Control+Enter"); pg.wait_for_timeout(1500)
+    row = sql_rows("select id, state, coalesce(task_id::text, ''), created_by, kind from agent_notes"
+                   " where body = 'walk comment: read-only panel check' order by id desc limit 1")
+    check("comment stored (open, task_id set, by the owner)", row and row[0][1:] == ["open", T, OWNER, "note"], row)
+    check("comment shown in the thread", row and panel.locator(f"#note-{row[0][0]}").count() == 1)
+    pg.screenshot(path=OUT + "/walk_3_comment.png")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+
+    # 4. dragging a card does not move it (no Sortable)
+    pg.goto(BASE + f"/board?project={PROJ}"); pg.wait_for_timeout(1500)
+    before = sql(f"select status || '/' || coalesce(hold_reason, '') from agent_tasks where id = {T}")
+    check("card starts in To do", card_column(pg, T) == "todo", card_column(pg, T))
+    pg.locator(f'#columns .card[data-id="{T}"]').drag_to(pg.locator("#col-hold .cards"), target_position={"x": 60, "y": 40})
+    pg.wait_for_timeout(1500)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    check("dragged card stays in To do", card_column(pg, T) == "todo", card_column(pg, T))
+    check("drag saved nothing", sql(f"select status || '/' || coalesce(hold_reason, '') from agent_tasks where id = {T}") == before)
+    check("no Sortable on the page", pg.evaluate("typeof window.Sortable === 'undefined'"))
+
+    # 5. agent question on the task: Needs you card and badge, answered from the panel
+    qid = sql(f"select note_ask_new(p_actor => '{MAIN}', p_question => 'Walk question?', p_task_id => {T})")
+    pg.goto(BASE + "/board"); pg.wait_for_timeout(1500)
+    qcard = pg.locator(f'#col-needs .qcard[data-question="{qid}"]')
+    check("question card in Needs you", qcard.count() == 1 and "Walk question?" in qcard.inner_text())
+    check("Board badge up by one", badge(pg) == n0 + 1, (badge(pg), n0))
+    check("Needs you count up by one", pg.inner_text("#colh-needs .n").strip() == str(n0 + 1))
+    pg.screenshot(path=OUT + "/walk_4_question_card.png")
+    qcard.locator("a.t").click(); pg.wait_for_timeout(1800)
+    ask = pg.locator(f"#note-{qid}")
+    check("question card opens the task with the Answer box", ask.locator(f"#note-{qid}-answer").count() == 1)
+    pg.fill(f"#note-{qid}-answer", "Walk answer.")
+    pg.screenshot(path=OUT + "/walk_5_answer.png")
+    ask.locator('button:has-text("Answer")').click(); pg.wait_for_timeout(1500)
+    q = sql_rows(f"select state, coalesce(outcome, '') from agent_notes where id = {qid}")[0]
+    ans = sql_rows(f"select id, state, coalesce(task_id::text, ''), created_by from agent_notes where reply_to = {qid}")
+    check("question ingested, outcome 'Answered in N<id>'", ans and q == ["ingested", f"Answered in N{ans[0][0]}"], (q, ans))
+    check("answer is a new open note on the task", ans and ans[0][1:] == ["open", T, OWNER], ans)
+    check("answer shown in the thread", ans and pg.locator(f"#note-{ans[0][0]}").count() == 1)
+    pg.goto(BASE + "/board"); pg.wait_for_timeout(1500)
+    check("question card gone from Needs you", pg.locator(f'.qcard[data-question="{qid}"]').count() == 0)
+    check("Board badge back down", badge(pg) == n0, (badge(pg), n0))
+
+    # 6. Graph tab: Sankey, outcome numbers = the week_flow query, project filter
+    pg.goto(BASE + "/graph"); pg.wait_for_timeout(1500)
+    flow = week_flow()
+    svg = pg.locator("svg.sankey")
+    check("Graph renders the Sankey", svg.count() == 1 and svg.locator("path.rib").count() > 0, svg.count())
+    shown, bad = {}, []
+    for key, label in OUTCOMES:
+        lab = svg.locator(f"text.lab.s-{key}")
+        if lab.count():
+            shown[key] = int(lab.locator("tspan.num").text_content())
+            if label not in lab.text_content():
+                bad.append((key, lab.text_content()))
+    check("every outcome node has its label", shown and not bad, bad)
+    check("outcome numbers = DB week_flow", shown == flow["outcomes"], (shown, flow["outcomes"]))
+    h2 = pg.inner_text("#gflow-h")
+    check("total = DB week_flow", h2.startswith(f"{flow['total']} task"), (h2, flow["total"]))
+    new_lab = svg.locator("text.lab:has-text('New this week') tspan.num")
+    check("New this week = DB", (int(new_lab.text_content()) if new_lab.count() else 0) == flow["new"], flow["new"])
+    card_w = pg.evaluate("document.querySelector('.gflow').getBoundingClientRect().width")
+    svg_w = pg.evaluate("document.querySelector('svg.sankey').getBoundingClientRect().width")
+    main_w = pg.evaluate("document.querySelector('.gflow').parentElement.getBoundingClientRect().width")
+    check("graph takes the full width", card_w >= main_w - 60 and svg_w >= card_w - 60, (svg_w, card_w, main_w))
+    check("no side project list any more", pg.locator(".gside, .gproj").count() == 0)
+    pg.screenshot(path=OUT + "/walk_6_graph.png")
+
+    # project dropdown: every project with work this week, all ticked by default
+    summary = pg.locator("#graph-projects > summary")
+    check("dropdown says All projects", summary.inner_text().strip() == "All projects", summary.inner_text())
+    summary.click(); pg.wait_for_timeout(300)
+    boxes = pg.locator('#graph-projects input[name="project"]')
+    keys = [boxes.nth(i).get_attribute("value") for i in range(boxes.count())]
+    check("dropdown lists the projects with work this week", sorted(keys) == flow["projects"], (keys, flow["projects"]))
+    check("all projects ticked by default", all(boxes.nth(i).is_checked() for i in range(boxes.count())))
+    pg.click('#graph-projects [data-select="none"]')
+    check("None unticks all and disables Show", pg.locator("#graph-projects [data-apply]").is_disabled())
+    key = keys[0]
+    pg.check(f'#graph-projects input[value="{key}"]')
+    pg.screenshot(path=OUT + "/walk_7_graph_dropdown.png")
+    pg.click("#graph-projects [data-apply]"); pg.wait_for_timeout(1500)
+    check("one project picked filters the page", pg.url.endswith(f"/graph?project={key}"), pg.url)
+    check("dropdown says 1 of N projects", pg.locator("#graph-projects > summary").inner_text().strip()
+          == f"1 of {len(keys)} projects", pg.locator("#graph-projects > summary").inner_text())
+    pf = week_flow(key)
+    h2 = pg.inner_text("#gflow-h")
+    check("filtered total = DB week_flow(project)", h2.startswith(f"{pf['total']} task"), (h2, pf["total"]))
+
+    # click-through: a ribbon lands on the list with the same filters and the same number of tasks
+    rib = pg.locator("svg.sankey a.rl").first
+    href = rib.get_attribute("href")
+    q = dict(x.split("=", 1) for x in href.split("?", 1)[1].split("&"))
+    rib.click(); pg.wait_for_timeout(1500)
+    check("ribbon click lands on /list", "/list?" in pg.url and f"project={key}" in pg.url and "week=7" in pg.url, pg.url)
+    want = pf["links"].get((q["origin"], q["state"]), 0)
+    check("list shows the ribbon's tasks", list_total(pg) == want, (list_total(pg), want, q))
+    check("list shows the week chip", pg.locator(".list-filters :text('Worked on in the last 7 days')").count() == 1)
+    pg.screenshot(path=OUT + "/walk_8_graph_to_list.png")
+
+    # back to all projects: the Done node from the unfiltered graph
+    pg.goto(BASE + "/graph"); pg.wait_for_timeout(1200)
+    done = pg.locator("svg.sankey a.nl:has(text.s-done)")
+    if done.count():
+        done.click(); pg.wait_for_timeout(1500)
+        check("Done node lands on the list's Done tab", "state=done" in pg.url and "project=" not in pg.url, pg.url)
+        check("Done count = DB", list_total(pg) == flow["outcomes"].get("done", 0),
+              (list_total(pg), flow["outcomes"].get("done")))
+
+    # 6b. the main agent's flow views (tasks 1030-1032): switcher, live block, strip = DB, task lanes click through to
+    # exactly the number shown (the list's handoff filter = the chart's SQL)
+    # task 1048: the Graph nav item lands on <main agent> now, and the switcher sits in the same place on every view
+    pg.goto(BASE + "/board"); pg.wait_for_timeout(800)
+    pg.locator('.navlink[href^="/graph"]').first.click(); pg.wait_for_load_state()
+    check("nav Graph lands on <main agent> now", pg.url.endswith("/graph/now")
+          and pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN} now", pg.url)
+    spots = set()
+    for path in ("/graph", "/graph/inout", "/graph/now"):
+        pg.goto(BASE + path); pg.wait_for_timeout(700)
+        bb = pg.locator(".gviews").bounding_box()
+        spots.add((round(bb["x"]), round(bb["y"]), round(bb["width"])))
+    check("view switcher keeps its place across the Graph views", len(spots) == 1, spots)
+    # task 1592: Finance is in the nav between Scheduled and Wiki, and its switcher keeps its box on all three views
+    hrefs = pg.eval_on_selector_all(".nav .navlink", "els => els.map(e => e.getAttribute('href'))")
+    check("nav: Finance sits between Scheduled and Wiki",
+          "/finance" in hrefs and hrefs.index("/scheduled") + 1 == hrefs.index("/finance") == hrefs.index("/wiki") - 1, hrefs)
+    boxes = {}
+    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths")):
+        pg.goto(BASE + path); pg.wait_for_timeout(700)
+        bb = pg.locator(".fviews").bounding_box()
+        boxes[path] = tuple(round(bb[k]) for k in ("x", "y", "width", "height"))
+        check(f"finance {path}: switcher marks {name}", pg.locator('.fviews a[aria-current="page"]').inner_text() == name)
+        check(f"finance {path}: projects menu is left of the switcher",
+              pg.locator("#finance-projects").count() == 0 or
+              pg.locator("#finance-projects").bounding_box()["x"] < bb["x"])
+    check("finance switcher keeps its box across Spend, Risk and Paths", len(set(boxes.values())) == 1, boxes)
+    pg.goto(BASE + "/graph/now"); pg.wait_for_timeout(1800)
+    check("main agent now: switcher marks the view", pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN} now")
+    check("main agent now: rail renders", pg.locator("svg.frail").count() == 1 and pg.locator("svg.frail .fecg").count() == 2)
+    check("main agent now: refreshes itself every 60 s",
+          pg.get_attribute("#flow-now", "hx-trigger") == "every 60s" and pg.get_attribute("#flow-now", "hx-get") == "/graph/now/live")
+    strip = {k: int(pg.locator(f'.fstrip a[href="/list?state={k}"] b').inner_text()) for k in ("prog", "prob", "needs")}
+    db_strip = {k: int(sql("select count(*) from agent_task_dash where " + (f"state = '{s}'" if s else NEEDS)))
+                for k, s in (("prog", "in progress"), ("prob", "problem"), ("needs", None))}
+    check("main agent now: strip counts = DB", strip == db_strip, (strip, db_strip))
+    links = pg.locator("svg.frail a.farc-link")
+    if links.count():
+        href = links.first.get_attribute("href")
+        check("main agent now: task arcs open a task", re.fullmatch(r"/task/\d+", href or "") is not None, href)
+    pg.screenshot(path=OUT + "/walk_6b_flow_now.png")
+    # task 1251: the task arc nearest the pointer lights up with a card, a click opens that task, and arcs without a
+    # task never catch the pointer
+    free = pg.evaluate("() => [...document.querySelectorAll('svg.frail path.farc')].filter(p => !p.closest('a'))"
+                       ".map(p => getComputedStyle(p).pointerEvents)")
+    check("main agent now: arcs without a task never catch the pointer", all(v == "none" for v in free), set(free))
+    if links.count():
+        spot = pg.evaluate("""() => { const svg = document.querySelector('svg.frail');
+          const path = svg.querySelector('a.farc-link path.farc'), len = path.getTotalLength(); let low = null;
+          for (let s = 0; s <= len; s += 2) { const q = path.getPointAtLength(s); if (!low || q.y > low.y) low = q; }
+          const p = new DOMPoint(low.x, low.y).matrixTransform(svg.getScreenCTM()); return {x: p.x, y: p.y}; }""")
+        pg.mouse.move(spot["x"], spot["y"] + 10); pg.wait_for_timeout(400)
+        card = pg.evaluate("() => { const c = document.querySelector('[data-pick-card]');"
+                           " return c.classList.contains('on') ? c.querySelector('[data-k=id]').textContent : null; }")
+        check("main agent now: 10 px off an arc shows its task in the tooltip", re.fullmatch(r"#\d+", card or "") is not None,
+              card)
+        # task 1255 (the owner's pick): the tooltip rides above the main agent's line, the other arcs only step back
+        tip = pg.evaluate("""() => { const svg = document.querySelector('svg.frail');
+          const spine = new DOMPoint(0, +svg.getAttribute('data-pick-spine')).matrixTransform(svg.getScreenCTM()).y;
+          const ops = [...svg.querySelectorAll('path.farc')].map(x => +getComputedStyle(x).opacity);
+          return {above: document.querySelector('[data-pick-card]').getBoundingClientRect().bottom <= spine - 10,
+                  minop: Math.min(...ops)}; }""")
+        check("main agent now: tooltip above the main agent's line, other arcs stay visible", tip["above"] and tip["minop"] >= 0.25,
+              tip)
+        pg.screenshot(path=OUT + "/walk_6b_flow_now_pick.png")
+        pg.mouse.click(spot["x"], spot["y"] + 10); pg.wait_for_load_state(); pg.wait_for_timeout(800)
+        check("main agent now: a click opens the picked task", bool(card) and pg.url.endswith("/task/" + card[1:]), pg.url)
+    # task 1255: the task list under the chart, one row per task handed out in the window (= SQL), tied to its arc
+    pg.goto(BASE + "/graph/now"); pg.wait_for_timeout(1200)
+    rows = pg.evaluate("""() => { const arcs = Object.fromEntries([...document.querySelectorAll('a.farc-link')]
+        .map(a => [a.getAttribute('data-arc'), a.getAttribute('data-pick')]));
+      return [...document.querySelectorAll('.fprow')].map(r => [r.getAttribute('href'), arcs[r.getAttribute('data-arc')]]); }""")
+    in_db = int(sql("select count(distinct task_id) from agent_flow_items where task_id is not null"
+                    " and out_at >= now() - interval '24 hours'"))
+    check("main agent now: task list = distinct tasks handed out in 24 h (DB)", len(rows) == in_db, (len(rows), in_db))
+    check("main agent now: every row is tied to its task's arc", all(h == f"/task/{t}" for h, t in rows), rows[:3])
+    if rows:
+        first = pg.locator(".fprow").first
+        first.scroll_into_view_if_needed(); first.hover(); pg.wait_for_timeout(300)
+        lit = pg.evaluate("() => document.querySelector('[data-pick-hi]').classList.contains('on')")
+        check("main agent now: hovering a row lights its arc", lit)
+        first.click(); pg.wait_for_load_state(); pg.wait_for_timeout(600)
+        check("main agent now: a row opens its task", pg.url.endswith(rows[0][0]), pg.url)
+    pg.goto(BASE + "/graph/inout"); pg.wait_for_timeout(1800)
+    check("main agent week: bow-tie renders", pg.locator("svg.fbow").count() == 1)
+    lanes = pg.evaluate("[...document.querySelectorAll('svg.fbow a.fbow-link')].map(a => [a.getAttribute('href'),"
+                        " a.querySelector('.fnum').textContent])")
+    check("main agent week: task lanes link to the list", len(lanes) > 0 and all(h.startswith("/list?handoff=") for h, _ in lanes), lanes)
+    for href, text in lanes[:3]:
+        shown = int(text.split("/")[1].split()[0])
+        lane = re.search(r"handoff=([\w-]+)", href).group(1)
+        in_db = int(sql("select count(distinct task_id) from agent_flow_events where dir = 'out' and task_id is not null"
+                        f" and lane = '{lane}' and at >= now() - make_interval(days => 7)"))
+        pg.goto(BASE + href); pg.wait_for_timeout(1300)
+        check(f"main agent week: {lane} lane = list = DB", shown == list_total(pg) == in_db, (shown, list_total(pg), in_db))
+        pg.goto(BASE + "/graph/inout"); pg.wait_for_timeout(800)
+    pg.screenshot(path=OUT + "/walk_6c_flow_week.png")
+    # tasks 1033, 1034: <main agent> lanes and clock
+    pg.goto(BASE + "/graph/lanes"); pg.wait_for_timeout(1500)
+    check("main agent lanes: renders and refreshes every 60 s", pg.locator("svg.flanes").count() == 1
+          and pg.get_attribute("#flow-lanes", "hx-trigger") == "every 60s")
+    lane_links = pg.locator("svg.flanes a.fbar-link")
+    if lane_links.count():
+        href = lane_links.first.get_attribute("href")
+        check("main agent lanes: task bars open a task", re.fullmatch(r"/task/\d+", href or "") is not None, href)
+    overlaps = pg.evaluate("""(() => { let n = 0;
+      for (const g of document.querySelectorAll('svg.flanes > g')) {
+        const rows = {};
+        for (const r of g.querySelectorAll('.fb rect')) {
+          const y = r.getAttribute('y'); (rows[y] = rows[y] || []).push([+r.getAttribute('x'), +r.getAttribute('width')]);
+        }
+        for (const bars of Object.values(rows)) {
+          bars.sort((a, b) => a[0] - b[0]);
+          for (let i = 1; i < bars.length; i++) if (bars[i - 1][0] + bars[i - 1][1] > bars[i][0]) n++;
+        }
+      }
+      return n; })()""")
+    check("main agent lanes: no two bars overlap", overlaps == 0, overlaps)
+    pg.screenshot(path=OUT + "/walk_6d_flow_lanes.png")
+    pg.goto(BASE + "/graph/clock"); pg.wait_for_timeout(1500)
+    check("main agent clock: renders and refreshes on the minute (clock.js fires clocktick)",
+          pg.locator("svg.fclock").count() == 1 and pg.get_attribute("#flow-clock", "hx-trigger") == "clocktick")
+    quiet = pg.locator(".fstats dd").nth(2).inner_text()
+    check("main agent clock: hatched hours = the number in Rhythm",
+          quiet.startswith(f"{pg.locator('path.fquiet').count()} (hatched)"), quiet)
+    check("main agent clock: one track per lane in the legend",
+          pg.locator("circle.ftrack").count() == pg.locator(".fkey .kband").count() > 0)
+    # task 1304: no "last 24 h · now" line and no track names on the dial (a track's name is its hover title)
+    dial = pg.evaluate("""(() => { const s = document.querySelector('svg.fclock');
+      const names = new Set([...s.querySelectorAll('circle.ftrack > title')].map(t => t.textContent.trim()));
+      const texts = [...s.querySelectorAll('text')].map(t => t.textContent.trim());
+      return {names: names.size, named: texts.filter(t => names.has(t)), timeline: texts.filter(t => t.includes('now'))}; })()""")
+    check("main agent clock: the dial shows no track names and no 'last 24 h · now' line",
+          dial["names"] > 0 and not dial["named"] and not dial["timeline"], dial)
+    # task 1099: the hand breathes (clock.js): ring filling, ping running
+    ring_fill = "parseFloat(getComputedStyle(document.querySelector('[data-clock-ring]')).strokeDasharray)"
+    f0 = pg.evaluate(ring_fill)
+    pg.wait_for_timeout(1300)
+    f1 = pg.evaluate(ring_fill)
+    check("main agent clock: the centre ring fills toward the next update", 0 <= f0 < f1 <= 60, (f0, f1))
+    # task 1286: the ring follows the clock's seconds, not the page load (dash 0..60 = seconds into the minute)
+    sec = pg.evaluate("new Date().getSeconds() + new Date().getMilliseconds() / 1000")
+    check("main agent clock: the centre ring shows the seconds of the minute", abs(f1 - sec) < 1.5 or abs(f1 - sec) > 58.5,
+          (f1, sec))
+    check("main agent clock: the hand tip pings",
+          pg.evaluate("document.getAnimations().some(a => a.animationName === 'fping')"))
+    pg.evaluate("htmx.ajax('GET', '/graph/clock/live', {target: '#flow-clock', swap: 'outerHTML'})")
+    pg.wait_for_timeout(1200)
+    f2 = pg.evaluate(ring_fill)
+    sec = pg.evaluate("new Date().getSeconds() + new Date().getMilliseconds() / 1000")
+    check("main agent clock: a refresh keeps the ring on the seconds and flashes it once",
+          (abs(f2 - sec) < 1.5 or abs(f2 - sec) > 58.5) and pg.locator("[data-clock-ring].flash").count() == 1, (f2, sec))
+    pg.screenshot(path=OUT + "/walk_6e_flow_clock.png")
+    header = re.search(r"Last 24 hours: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out",
+                       pg.locator("#fclock-h").inner_text()).groups()
+    check("main agent clock: links to the wall view", pg.locator('a.fwall[href="/graph/clock/wall"]').count() == 1)
+    # task 1312: the seam label stays clear of the hand (every angle is in test_flow_layout; this is the real font)
+    # task 1357: the hand points up inside a group rotated to the time (clock.js turns it), so take its ends through
+    # the group's transform
+    seam_fn = """() => { const s = document.querySelector('svg.fclock'), b = s.querySelector('text.fseam').getBBox();
+      const h = s.querySelector('line.fhand'), m = s.querySelector('[data-clock-hand]').transform.baseVal.consolidate().matrix;
+      const p = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+      const [x1, y1] = p(+h.getAttribute('x1'), +h.getAttribute('y1')), [x2, y2] = p(+h.getAttribute('x2'), +h.getAttribute('y2'));
+      for (let k = 0; k <= 200; k++) { const x = x1 + (x2 - x1) * k / 200, y = y1 + (y2 - y1) * k / 200;
+        if (x > b.x - 2 && x < b.x + b.width + 2 && y > b.y - 2 && y < b.y + b.height + 2) return false; }
+      return true; }"""
+    seam_clear = f"({seam_fn})()"
+    hand_angle = """(() => { const g = document.querySelector('svg.fclock [data-clock-hand]');
+      return parseFloat(/rotate\\(([-\\d.]+)/.exec(g.getAttribute('transform'))[1]); })()"""
+    check("main agent clock: the seam label is clear of the hand", pg.evaluate(seam_clear))
+    # task 1312: the 24 h | 1 h switch sits left of the view switcher, which keeps its place
+    views_24 = pg.locator(".gviews").bounding_box()
+    pg.locator('.gwin a[href="/graph/clock?window=1h"]').click()
+    pg.wait_for_url("**/graph/clock?window=1h"); pg.wait_for_timeout(1500)
+    face = """(() => { const s = document.querySelector('svg.fclock'), n = sel => s.querySelectorAll(sel).length;
+      const sw = document.querySelector('.gwin').getBoundingClientRect(), v = document.querySelector('.gviews').getBoundingClientRect();
+      return {window: s.dataset.window, labels: n('text.faxis'), minutes: n('line.fmin'), quiet: n('path.fquiet'),
+              ticks: n('line.ftick'), seam: s.querySelector('text.fseam').textContent,
+              poll: document.querySelector('#flow-clock').getAttribute('hx-get'),
+              current: document.querySelector('.gwin [aria-current]').textContent, left: sw.right <= v.left}; })()"""
+    hour = pg.evaluate(face)
+    check("main agent clock 1 h: a 60-minute face (12 labels, a tick each minute, no hatched hours), polled in its window",
+          hour == {"window": "1h", "labels": 12, "minutes": 60, "quiet": 0, "ticks": 0, "seam": "← 1 h ago",
+                   "poll": "/graph/clock/live?window=1h", "current": "1 h", "left": True}, hour)
+    check("main agent clock 1 h: the view switcher keeps its place", pg.locator(".gviews").bounding_box() == views_24,
+          (views_24, pg.locator(".gviews").bounding_box()))
+    check("main agent clock 1 h: the seam label is clear of the hand", pg.evaluate(seam_clear))
+    check("main agent clock 1 h: links to the 1-hour wall",
+          pg.locator('a.fwall[href="/graph/clock/wall?window=1h"]').count() == 1)
+    pg.evaluate("htmx.trigger(document.querySelector('#flow-clock'), 'clocktick')"); pg.wait_for_timeout(1500)
+    check("main agent clock 1 h: the poll brings back the 1-hour face",
+          pg.evaluate("document.querySelector('svg.fclock').dataset.window") == "1h"
+          and pg.locator("[data-clock-ring].flash").count() == 1)
+    pg.screenshot(path=OUT + "/walk_6e_flow_clock_1h.png")
+    # task 1357 (the owner: "the jump is jerky"): the hand moves on between polls (6° a minute on the 1-hour face), the
+    # open arcs end at it, and a poll swaps in the same picture
+    a0 = pg.evaluate(hand_angle); pg.wait_for_timeout(2000); a1 = pg.evaluate(hand_angle)
+    check("main agent clock 1 h: the hand moves on between polls (0.1° a second)", 0.12 <= (a1 - a0) % 360 <= 0.32, (a0, a1))
+    ends = pg.evaluate("""(() => { const s = document.querySelector('svg.fclock');
+      return [...s.querySelectorAll('path.fopenarc')].map(p => { const e = p.getPointAtLength(p.getTotalLength());
+        return (Math.atan2(e.x - 380, 380 - e.y) * 180 / Math.PI + 360) % 360; }); })()""")
+    hand = pg.evaluate(hand_angle)
+    check("main agent clock 1 h: the open arcs end at the hand",
+          bool(ends) and all(abs((e - hand + 180) % 360 - 180) < 0.3 for e in ends), (hand, ends))
+    swap = pg.evaluate("""new Promise(done => {
+      const angle = () => parseFloat(/rotate\\(([-\\d.]+)/.exec(document.querySelector('svg.fclock [data-clock-hand]')
+        .getAttribute('transform'))[1]);
+      const old = document.querySelector('svg.fclock'), a0 = angle(), t0 = Date.now();
+      htmx.trigger(document.querySelector('#flow-clock'), 'clocktick');
+      const wait = () => { const s = document.querySelector('svg.fclock');
+        if (s !== old && s.tdBorn) { done({a0, a1: angle(), dt: Date.now() - t0}); } else { requestAnimationFrame(wait); } };
+      requestAnimationFrame(wait); })""")
+    drift = abs((swap["a1"] - swap["a0"] - swap["dt"] / 10000 + 180) % 360 - 180)
+    check("main agent clock 1 h: a poll swaps in the hand where it was (no jump)", drift < 0.06, swap)
+    seam_bad = pg.evaluate(f"""(async () => {{ const s = document.querySelector('svg.fclock'), keep = s.getAttribute('data-a-now');
+      const clear = {seam_fn}, frame = () => new Promise(r => requestAnimationFrame(r)), bad = [];
+      for (let a = 0; a < 360; a++) {{ s.setAttribute('data-a-now', a); await frame(); await frame(); if (!clear()) bad.push(a); }}
+      s.setAttribute('data-a-now', keep); await frame(); return bad; }})()""")
+    check("main agent clock 1 h: the moving seam label stays clear of the hand at every angle (clock.js, real font)",
+          not seam_bad, seam_bad)
+    pg.locator('.gwin a[href="/graph/clock"]').click(); pg.wait_for_url("**/graph/clock"); pg.wait_for_timeout(800)
+    check("main agent clock: the switch leads back to 24 h, a plain URL",
+          pg.evaluate("document.querySelector('svg.fclock').dataset.window") == "24h" and pg.url.endswith("/graph/clock"))
+    # task 1114: wall view (layout B) on a 1080p and a 768p landscape screen; task 1357: a MacBook's full screen
+    # (16:10, where the controls stacked and corner lines wrapped in Safari) and a portrait window (corners above
+    # and below the dial)
+    no_wrap = """(() => { const lines = [...document.querySelectorAll('.wc .wline, .wc .wsub:not(.wfresh), .wname, .wtime')];
+      const wrapped = lines.filter(e => { const fs = Math.max(...[e, ...e.querySelectorAll('*')].map(
+        x => parseFloat(getComputedStyle(x).fontSize))); return e.getBoundingClientRect().height > fs * 1.75; });
+      const a = document.querySelector('[data-wall-full]').getBoundingClientRect(),
+            b = document.querySelector('.wwin').getBoundingClientRect();
+      return {wrapped: wrapped.map(e => e.textContent.trim()), row: Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1
+              && b.right <= a.left}; })()"""
+    for w, h in ((1920, 1080), (1366, 768), (1512, 982), (700, 900)):
+        wl = b.new_page(viewport={"width": w, "height": h}, color_scheme="light")
+        wl.goto(BASE + "/graph/clock/wall"); wl.wait_for_timeout(1500)
+        check(f"wall {w}x{h}: dark by default, no app chrome",
+              wl.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+              and wl.locator(".sidebar, .gviews").count() == 0 and wl.locator("svg.fclock").count() == 1)
+        wall_layout = """(() => {
+          const box = e => e.getBoundingClientRect();
+          const dial = box(document.querySelector('svg.fclock'));
+          const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          const corners = [...document.querySelectorAll('.wc')].map(box);
+          const off = r => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
+          const out = [...document.querySelectorAll('.wstage *')].filter(e => { const r = box(e); return r.width && off(r); })
+            .length + [...document.querySelectorAll('.wc, .wc *')].filter(e => e.scrollWidth > e.clientWidth + 1).length;
+          return {corners: corners.length, touching: corners.filter(c => hit(c, dial)).length, out,
+                  square: Math.abs(dial.width - dial.height) < 1, fill: dial.height / innerHeight}; })()"""
+        fill = 0.9 if w / h > 1.12 else 0.5  # a portrait window keeps room above and below the dial
+        layout = wl.evaluate(wall_layout)
+        check(f"wall {w}x{h}: four corners clear of the dial, nothing off screen, dial fills the height",
+              layout["corners"] == 4 and layout["touching"] == 0 and layout["out"] == 0 and layout["square"]
+              and layout["fill"] > fill, layout)
+        wl.mouse.move(310, 310); wl.wait_for_timeout(300)
+        lines = wl.evaluate(no_wrap)
+        check(f"wall {w}x{h}: no corner line wraps; the switch and the full-screen button share one row",
+              not lines["wrapped"] and lines["row"], lines)
+        if w == 1920:
+            nums = tuple(wl.locator(".wc.bl .wline b").all_inner_texts())
+            check("wall: corner numbers = the clock page's header", nums == header, (nums, header))
+            t0 = wl.locator("[data-wall-time]").inner_text(); wl.wait_for_timeout(1200)
+            t1 = wl.locator("[data-wall-time]").inner_text()
+            now = dt.datetime.now(ZoneInfo(os.environ.get("TASKDESK_TZ", "America/New_York")))
+            shown = dt.datetime.combine(now.date(), dt.time.fromisoformat(t1), now.tzinfo) if re.fullmatch(
+                r"\d\d:\d\d:\d\d", t1) else None
+            check("wall: the big time ticks seconds in the server's zone; the date is today's",
+                  t0 != t1 and shown is not None and abs((now - shown).total_seconds()) % 86400 < 5
+                  and wl.locator("[data-wall-date]").inner_text() == f"{now:%A} {now.day} {now:%B}", (t0, t1, now))
+            check("wall: the dial shows no track names and no 'last 24 h · now' line (task 1304)",
+                  wl.locator("svg.fclock .ftrackname, svg.fclock [data-clock-now]").count() == 0
+                  and not wl.evaluate("[...document.querySelectorAll('svg.fclock text')]"
+                                      ".some(t => t.textContent.includes('last 24 h'))"))
+            wl.mouse.move(300, 300); wl.wait_for_timeout(300)
+            shown = wl.locator("[data-wall-full]").is_visible() and not wl.evaluate("document.body.classList.contains('idle')")
+            wl.wait_for_timeout(3500)
+            check("wall: the pointer and the full-screen button hide after 3 s still",
+                  shown and wl.evaluate("document.body.classList.contains('idle')"))
+            wl.evaluate("htmx.ajax('GET', '/graph/clock/wall/live', {target: '#flow-wall', swap: 'outerHTML'})")
+            wl.wait_for_timeout(1200)
+            check("wall: a refresh keeps one dial and the corners",
+                  wl.locator("svg.fclock").count() == 1 and wl.locator(".wc").count() == 4
+                  and wl.locator("[data-clock-ring].flash").count() == 1)
+            wl.screenshot(path=OUT + "/walk_6f_flow_wall.png")
+        # task 1312: the 1-hour wall, through the 24 h | 1 h switch beside the full-screen button
+        wl.mouse.move(320, 320); wl.wait_for_timeout(300)
+        covered = wl.evaluate("""[...document.querySelectorAll('[data-wall-full], .wwin a')].filter(e => {
+          const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !e.contains(hit); }).map(e => e.textContent)""")
+        check(f"wall {w}x{h}: the full-screen button and the window switch take clicks (nothing covers them)",
+              not covered, covered)
+        wl.locator('.wwin a[href="/graph/clock/wall?window=1h"]').click()
+        wl.wait_for_url("**/graph/clock/wall?window=1h"); wl.wait_for_timeout(1500)
+        layout = wl.evaluate(wall_layout)
+        check(f"wall {w}x{h} 1 h: four corners clear of the dial, nothing off screen, dial fills the height",
+              layout["corners"] == 4 and layout["touching"] == 0 and layout["out"] == 0 and layout["square"]
+              and layout["fill"] > fill, layout)
+        wl.mouse.move(330, 330); wl.wait_for_timeout(300)
+        lines = wl.evaluate(no_wrap)
+        check(f"wall {w}x{h} 1 h: no corner line wraps; the controls share one row", not lines["wrapped"] and lines["row"],
+              lines)
+        if w == 1920:
+            hour = wl.evaluate("""(() => ({window: document.querySelector('svg.fclock').dataset.window,
+              span: document.querySelector('.wc.tl .wsub').textContent,
+              current: document.querySelector('.wwin [aria-current]').textContent,
+              poll: document.querySelector('#flow-wall').getAttribute('hx-get')}))()""")
+            check("wall 1 h: the 1-hour dial, 'last hour' under the name, the switch on 1 h, polled in its window",
+                  hour == {"window": "1h", "span": "last hour", "current": "1 h",
+                           "poll": "/graph/clock/wall/live?window=1h"}, hour)
+            live = wl.evaluate("fetch('/graph/clock/live?window=1h').then(r => r.text())")
+            head = re.search(r"Last hour: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", live).groups()
+            nums = tuple(wl.locator(".wc.bl .wline b").all_inner_texts())
+            check("wall 1 h: corner numbers = the 1-hour clock's header", nums == head, (nums, head))
+            check("wall 1 h: the seam label is clear of the hand", wl.evaluate(seam_clear))
+            wl.wait_for_timeout(3900)
+            check("wall 1 h: the window switch hides with the full-screen button after 3 s still",
+                  wl.evaluate("getComputedStyle(document.querySelector('.wwin')).opacity") == "0"
+                  and wl.evaluate("getComputedStyle(document.querySelector('[data-wall-full]')).opacity") == "0")
+            wl.screenshot(path=OUT + "/walk_6f_flow_wall_1h.png")
+        wl.close()
+
+    # 7. theme switch: Auto by default, Light sticks across a reload, Auto can be chosen again
+    pg.goto(BASE + "/list"); pg.wait_for_timeout(1000)
+    check("theme defaults to auto", pg.evaluate("document.documentElement.getAttribute('data-theme')") is None)
+    pg.locator('[data-theme-set="light"]:visible').first.click(); pg.wait_for_timeout(300)
+    pg.reload(); pg.wait_for_timeout(1000)
+    check("light theme kept after reload", pg.evaluate("document.documentElement.getAttribute('data-theme')") == "light")
+    pg.locator('[data-theme-set="auto"]:visible').first.click(); pg.wait_for_timeout(300)
+    check("back to auto", pg.evaluate("document.documentElement.getAttribute('data-theme')") is None)
+
+    # 8. a locked (running) row: notice, no write controls besides comments
+    sql(f"update agent_tasks set status = 'running', claimed_by = 'walk:1' where id = {LOCKED}")
+    pg.goto(BASE + f"/task/{LOCKED}"); pg.wait_for_timeout(1500)
+    check("locked row: running notice shown", "agent is running" in pg.inner_text(".lockmsg").lower())
+    posts = pg.evaluate("[...document.querySelectorAll('main form, main [hx-post]')].map(e => e.getAttribute('hx-post') || e.getAttribute('action'))")
+    check("locked row: only the comment form", all((u or "").startswith(("/notes/task/", "/note/")) for u in posts), posts)
+    check("locked row shown In progress", "In progress" in pg.inner_text(f"#tpanel-{LOCKED} .ph1"), pg.inner_text(f"#tpanel-{LOCKED} .ph1"))
+    pg.screenshot(path=OUT + "/walk_8_locked.png")
+
+    # 9. a list row opens the panel
+    pg.goto(BASE + f"/list?project={PROJ}&state=open"); pg.wait_for_timeout(1200)
+    pg.click("#list-body tbody tr >> nth=0"); pg.wait_for_timeout(1500)
+    check("list row opens the panel", pg.locator("#panel .tpanel").count() == 1 and "/task/" in pg.url, pg.url)
+    pg.screenshot(path=OUT + "/walk_9_list_panel.png")
+    check("no JS errors (desktop)", not errs, errs[:4])
+
+    # 10. phone: pages fit, board tabs, panel, bottom nav with Graph and the badge
+    for name, path in (("board", "/board"), ("list", "/list"), ("projects", "/projects"), ("graph", "/graph"),
+                       ("graph-now", "/graph/now"), ("graph-week", "/graph/inout"),
+                       ("graph-lanes", "/graph/lanes"), ("graph-clock", "/graph/clock"),
+                       ("graph-clock-1h", "/graph/clock?window=1h"),
+                       ("project", f"/project/{PROJ}"), ("task", f"/task/{T}")):
+        ph = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="dark", device_scale_factor=2)
+        ph.goto(BASE + path); ph.wait_for_timeout(1500); ph.screenshot(path=OUT + f"/walk_phone_{name}.png")
+        check(f"phone {name}: no horizontal overflow", no_overflow(ph))
+        ph.close()
+    ph = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="light", device_scale_factor=2)
+    perrs = []
+    watch_errors(ph, perrs)
+    ph.goto(BASE + f"/board?project={PROJ}"); ph.wait_for_timeout(1500)
+    check("phone: bottom nav shows Board, List, Projects, Graph",
+          all(ph.locator(f'.bnav a[href="{h}"]').is_visible() for h in ("/board", "/list", "/projects", "/graph/now")))
+    check("phone: bottom nav badge = needs count", ph.locator(".bnav .nbadge").is_visible() and badge(ph, ".bnav") == n0,
+          (badge(ph, ".bnav"), n0))
+    check("phone: sidebar hidden", not ph.locator(".sidebar").is_visible())
+    ph.click('.ptabs [data-show="todo"]'); ph.wait_for_timeout(500)
+    check("phone tab To do shows that column only", ph.locator("#col-todo").is_visible() and not ph.locator("#col-hold").is_visible())
+    ph.screenshot(path=OUT + "/walk_phone_board_todo.png")
+    ph.click(f'#col-todo .card[data-id="{T}"]'); ph.wait_for_timeout(1500)
+    check("phone: card opens the panel", ph.locator(f"#panel #tpanel-{T}").is_visible())
+    check("phone panel: no horizontal overflow", no_overflow(ph))
+    ph.screenshot(path=OUT + "/walk_phone_panel.png")
+    ph.goto(BASE + "/graph"); ph.wait_for_timeout(1200)
+    check("phone graph: outcome bars shown", ph.locator(".gbars li").first.is_visible())
+    check("phone graph: bars link to the list", (ph.locator(".gbars a").first.get_attribute("href") or "").startswith("/list?"))
+    ph.goto(BASE + "/graph/now"); ph.wait_for_timeout(1200)
+    check("phone main agent now: lane bars instead of the rail", ph.locator(".fbars li").first.is_visible()
+          and not ph.locator("svg.frail").is_visible())
+    for path in ("/graph/lanes", "/graph/clock", "/graph/clock?window=1h"):
+        ph.goto(BASE + path); ph.wait_for_timeout(1000)
+        check(f"phone {path}: bars instead of the chart", ph.locator(".fbars li").first.is_visible()
+              and not ph.locator("svg.flanes, svg.fclock").first.is_visible())
+    ph.goto(BASE + "/graph/inout"); ph.wait_for_timeout(1000)
+    check("phone main agent week: bars, task lanes link to the list",
+          ph.locator(".fbars li").first.is_visible() and ph.locator('.fbars a[href^="/list?handoff="]').count() > 0)
+    check("no JS errors (phone)", not perrs, perrs[:4])
+
+    # 11. Calendar (tasks 1564-1567): month, week and day on desktop and phone
+    cal_today = dt.datetime.now(ZoneInfo("America/New_York")).date()  # the walk runs any day, never a fixed date
+    CAL = (("month", "/calendar"), ("week", f"/calendar/week/{cal_today}"), ("day", f"/calendar/day/{cal_today}"))
+    for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
+        cp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
+        cerrs = []
+        watch_errors(cp, cerrs)
+        boxes = {}
+        for name, path in CAL:
+            resp = cp.goto(BASE + path); cp.wait_for_timeout(800)
+            check(f"calendar {dev} {name}: loads", resp.status == 200, resp.status)
+            check(f"calendar {dev} {name}: current view marked", cp.locator(".cviews a[aria-current=page]").inner_text().strip().lower() == name)
+            boxes[name] = cp.locator(".cviews").bounding_box()
+            cp.screenshot(path=OUT + f"/walk_calendar_{dev}_{name}.png", full_page=True)
+            if dev == "desktop" and name in ("month", "week"):  # weeks run Sunday to Saturday (task 1622)
+                sel = ".mh:not(.wkh)" if name == "month" else ".tl-ax .tl-tk"
+                days = cp.evaluate(f"[...document.querySelectorAll('{sel}')].map(e => e.textContent.trim().slice(0, 3))")
+                check(f"calendar desktop {name}: weeks run Sunday to Saturday",
+                      days == ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], days)
+            if dev == "phone":
+                check(f"calendar phone {name}: no horizontal overflow at 390", no_overflow(cp))
+        same = all(boxes[n] == boxes["month"] for n in boxes)
+        check(f"calendar {dev}: view switcher x/y/width identical on month, week, day", same, boxes)
+        check(f"calendar {dev}: no JS errors", not cerrs, cerrs[:4])
+        cp.close()
+
+    # phone, 360 and 390: the page never scrolls sideways; week and day scroll inside their own box
+    for w in (360, 390):
+        cp = b.new_page(viewport={"width": w, "height": 800}, color_scheme="dark")
+        for name, path in CAL + (("month every", "/calendar?show=done,running,plan,due,notable,every,quota"),):
+            cp.goto(BASE + path); cp.wait_for_timeout(600)
+            check(f"calendar phone {name} at {w}: scrollWidth <= innerWidth",
+                  cp.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        cp.close()
+    cp = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="dark")
+    for name, path in CAL[1:]:
+        cp.goto(BASE + path); cp.wait_for_timeout(600)
+        sc = cp.evaluate("(() => { const e = document.querySelector('.tl-scroll'); return [e.scrollWidth, e.clientWidth]; })()")
+        check(f"calendar phone {name}: timeline wider than its box, scrolls inside it", sc[0] > sc[1], sc)
+        lefts = []
+        for x in (150, 300):
+            cp.evaluate(f"document.querySelector('.tl-scroll').scrollLeft = {x}")
+            lefts.append(cp.evaluate("document.querySelector('.tl-ln').getBoundingClientRect().left"))
+        edge = cp.evaluate("document.querySelector('.tl-scroll').getBoundingClientRect().left")
+        check(f"calendar phone {name}: lane names stay at the box's left edge while the timeline scrolls",
+              abs(lefts[0] - lefts[1]) < 1 and lefts[0] - edge < 2, (lefts, edge))
+    cp.goto(BASE + f"/calendar/day/{cal_today}"); cp.wait_for_timeout(600)
+    ag = cp.evaluate("[document.querySelector('.tlcard').getBoundingClientRect().bottom, document.querySelector('.agenda').getBoundingClientRect().top]")
+    check("calendar phone day: agenda below the timeline", ag[1] >= ag[0] - 1, ag)
+
+    # phone month: week groups, each headed by its total; every day kept; today highlighted
+    cp.goto(BASE + "/calendar"); cp.wait_for_timeout(600)
+    grp = cp.evaluate("""[...document.querySelectorAll('.mweek')].map(w => ({
+        days: w.querySelectorAll('.mc').length, total: w.querySelector('.wk').innerText.trim(),
+        headFirst: w.firstElementChild === w.querySelector('.wk') || w.querySelector('.wk').getBoundingClientRect().top <= w.querySelector('.mc').getBoundingClientRect().top,
+        shown: getComputedStyle(w.querySelector('.wk')).display !== 'none'}))""")
+    check("calendar phone month: week groups of 7 days", len(grp) in (4, 5, 6) and all(g["days"] == 7 for g in grp), grp)
+    check("calendar phone month: each week headed by its total, no orphan total lines",
+          all(g["headFirst"] and g["shown"] and re.match(r"^\d+ (done|dated)", g["total"]) for g in grp), grp)
+    check("calendar phone month: every day visible",
+          cp.evaluate("[...document.querySelectorAll('.mc')].every(e => e.getBoundingClientRect().height > 0)"))
+    check("calendar phone month: today highlighted",
+          cp.evaluate("(() => { const t = document.querySelector('.mc.today'); return !!t && getComputedStyle(t).outlineWidth === '2px'; })()"))
+    clamp = cp.evaluate("[...document.querySelectorAll('.cchip .ct')].every(e => getComputedStyle(e).webkitLineClamp === '2')")
+    check("calendar phone month: chip text clamped to 2 lines", clamp)
+    cp.close()
+
+    # desktop month with every run counted: the job line is in the flow below the chips, not on top of them
+    cp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    cp.goto(BASE + "/calendar?show=done,running,plan,due,notable,every,quota"); cp.wait_for_timeout(600)
+    # the live data may have no job line (no timer runs known), so a line is added to a cell with chips and measured
+    ov = cp.evaluate("""(() => {
+        const c = [...document.querySelectorAll('.mc.future')].find(x => x.querySelector('.cchip'));
+        if (!c) return null;
+        const e = document.createElement('div'); e.className = 'bg'; e.textContent = '↻ 3 daily · ~1.2k timer runs'; c.appendChild(e);
+        const kids = [...c.children].filter(x => x !== e && !x.classList.contains('heat') && x.getBoundingClientRect().height);
+        const prev = kids.reduce((m, x) => Math.max(m, x.getBoundingClientRect().bottom), 0);
+        return [getComputedStyle(e).position, e.getBoundingClientRect().top - prev]; })()""")
+    check("calendar desktop month: job-count line in the flow, clear of the chips",
+          ov is not None and ov[0] != "absolute" and ov[1] >= -0.5, ov)
+
+    # a past day's count = the number of rows on the /list page it links to
+    # last month: every day in it is past, so a count link always exists
+    prev = cal_today.replace(day=1) - dt.timedelta(days=1)
+    cp.goto(BASE + f"/calendar/month/{prev:%Y-%m}"); cp.wait_for_timeout(600)
+    # Not nth(3) blindly: tracking began on Nov 28, so last month can have fewer than four counted days.
+    links = cp.locator(".mc.past:not(.out) .n a")
+    assert links.count(), "no counted past day in last month's calendar"
+    a = links.nth(min(3, links.count() - 1))
+    n_cal, href = int(a.inner_text()), a.get_attribute("href")
+    cp.goto(BASE + href); cp.wait_for_timeout(1200)
+    check("calendar past day: count = /list total it links to", list_total(cp) == n_cal, (n_cal, list_total(cp), href))
+    cp.close()
+
+    # 12. Finance (tasks 1592-1595): Spend, Risk, Paths — dark desktop & phone, light desktop, switcher position,
+    #     phone overflow, drill-down /list counts, comments panel
+    VIEWS = (("spend", "/finance"), ("risk", "/finance/risk"), ("paths", "/finance/paths"))
+    for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
+        fp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
+        ferrs = []
+        watch_errors(fp, ferrs)
+        boxes = {}
+        for name, path in VIEWS:
+            resp = fp.goto(BASE + path); fp.wait_for_timeout(800)
+            check(f"finance {dev} {name}: loads", resp is not None and resp.status == 200, resp.status if resp else None)
+            bb = fp.locator(".fviews").bounding_box()  # None when the switcher is not shown
+            boxes[name] = {k: round(bb[k]) for k in ("x", "y", "width")} if bb else None
+            if dev == "phone":
+                check(f"finance phone {name}: no horizontal overflow", no_overflow(fp))
+            # A fixed bottom nav is frozen mid-page in a full-page shot: draw it after the content for the image only.
+            fp.screenshot(path=OUT + f"/walk_finance_{dev}_{name}.png", full_page=True,
+                          style=".bnav { position: static !important; }")
+        same = all(boxes.values()) and all(box == boxes["spend"] for box in boxes.values())
+        check(f"finance {dev}: switcher x/y/width identical on Spend, Risk, Paths", same, boxes)
+        check(f"finance {dev}: no JS errors", not ferrs, ferrs[:4])
+        fp.close()
+
+    # light theme desktop: no JS errors on all three views
+    lp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="light")
+    lerrs = []
+    watch_errors(lp, lerrs)
+    for _name, path in VIEWS:
+        lp.goto(BASE + path); lp.wait_for_timeout(600)
+    check("finance light desktop: no JS errors", not lerrs, lerrs[:4])
+    lp.close()
+
+    # drill-down counts on desktop (dark): up to 6 links that state a count, spread over the page (first, last and
+    # evenly between), each equal to the /list total it opens. The count rules of the skill's list_linkcheck.py: a bare
+    # number as the visible text (SVG <title> left out), else "N row(s)" in the title attribute or an SVG <title>.
+    dp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    for name, path in VIEWS:
+        dp.goto(BASE + path); dp.wait_for_timeout(1200)
+        found = dp.evaluate("""() => [...document.querySelectorAll('a[href^="/list?"]')].map(a => {
+          const c = a.cloneNode(true); c.querySelectorAll('title').forEach(t => t.remove());
+          return {href: a.getAttribute('href'), text: c.textContent.trim(), title: a.getAttribute('title') || '',
+                  svg: [...a.querySelectorAll('title')].map(t => t.textContent.trim()).join(' ')};
+        })""")
+        stated = []
+        for lnk in found:
+            bare = re.fullmatch(r"\d[\d,]*", lnk["text"])
+            rows = re.search(r"\b(\d[\d,]*) rows?\b", lnk["title"] + " " + lnk["svg"])
+            num = bare.group(0) if bare else rows.group(1) if rows else None
+            if num:
+                stated.append((int(num.replace(",", "")), lnk["href"]))
+        check(f"finance {name}: at least 3 drill-down links state a count", len(stated) >= 3, len(stated))
+        picks = sorted({round(i * (len(stated) - 1) / 5) for i in range(6)}) if len(stated) > 6 else range(len(stated))
+        for i in picks:
+            n, href = stated[i]
+            dp.goto(BASE + href); dp.wait_for_timeout(1000)
+            check(f"finance {name}: count = /list total", list_total(dp) == n, (n, list_total(dp), href))
+
+    # comments panel on Paths: a textarea inside /notes/task/1584 is visible
+    dp.goto(BASE + "/finance/paths"); dp.wait_for_timeout(2000)
+    check("finance paths: comments panel loads (#1584's thread; the walk never types in it)",
+          dp.locator(".comments textarea[name=body]").count() >= 1 and
+          dp.locator(".comments textarea[name=body]").first.is_visible())
+    dp.close()
+    b.close()
+
+finish()

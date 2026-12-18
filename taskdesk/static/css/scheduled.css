@@ -1,0 +1,53 @@
+/* Scheduled page and job page (task 1517). Colours come from tokens.css only. */
+.sh { font-size: var(--fs-lg); margin: 18px 0 8px; }
+.shostwarn { display: flex; gap: 8px; align-items: center; margin: 6px 0; padding: 8px 12px; color: var(--needs);
+  background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-sm); }
+.sday { margin: 10px 0; }
+.sday h3 { font-size: var(--fs-md); color: var(--mut); margin-bottom: 4px; }
+.sday.overdue h3 { color: var(--prob); }
+.slist { list-style: none; padding: 0; }
+.sitem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 12px; margin-bottom: 4px;
+  background: var(--surf); border: 1px solid var(--bd); border-left: 3px solid var(--hold); border-radius: var(--r-sm); }
+.sitem.k-start { border-left-color: var(--prog); }
+.sitem.k-due { border-left-color: var(--needs); }
+.sitem.k-overdue { border-left-color: var(--prob); }
+.sitem.k-oneshot, .sitem.k-recurring { border-left-color: var(--done); }
+.sitem .st { font: 600 var(--fs-sm) var(--font-mono); color: var(--mut); flex: 0 0 17ch; }
+.sitem .sm { color: var(--mut); font-size: var(--fs-sm); }
+.schip { padding: 1px 8px; border: 1px solid var(--bd); border-radius: var(--r-pill); font: var(--fs-sm) var(--font-mono); }
+.shost { margin: 12px 0; }
+.shost h3 { font-size: var(--fs-base); margin-bottom: 4px; }
+.shost h3 small { color: var(--mut); font-weight: 400; }
+.twrap { overflow-x: auto; border: 1px solid var(--bd); border-radius: var(--r-lg); background: var(--surf); }
+.stable { width: 100%; border-collapse: collapse; font-size: var(--fs-md); table-layout: fixed; }
+/* Fixed widths so the tables of all hosts line up; the name takes the rest. */
+.stable .c-src { width: 9rem; } .stable .c-sc { width: 10rem; } .stable .c-kd { width: 13rem; }
+.stable .c-ls { width: 13rem; } .stable .c-nx { width: 8rem; }
+.stable td { overflow-wrap: anywhere; }
+.stable .lbl { display: none; }
+.stable th, .stable td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--bd); vertical-align: top; }
+.stable th { color: var(--mut); font-weight: 600; font-size: var(--fs-sm); }
+.stable tr:last-child td { border-bottom: 0; }
+.stable tr.gone { opacity: .55; }
+.sbadge { padding: 1px 7px; border-radius: var(--r-pill); background: var(--surf3); color: var(--mut); font-size: var(--fs-2xs); }
+.sfail { color: var(--prob); font-size: var(--fs-sm); }
+.sprompt { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surf); border: 1px solid var(--bd);
+  border-radius: var(--r-md); font: var(--fs-md) var(--font-mono); }
+.sjob { max-width: 760px; }
+@media (max-width: 719.98px) {
+  .sitem .st { flex: 0 0 auto; }
+  /* Phone: each job is a small card (name and next run, then source, schedule and kind, then last run). */
+  .twrap { overflow: visible; }
+  .stable, .stable tbody { display: block; }
+  .stable thead, .stable colgroup { display: none; }
+  .stable tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "nm nm nx" "src sc kd" "ls ls ls"; gap: 3px 10px; padding: 10px 12px;
+    border-bottom: 1px solid var(--bd); }
+  .stable tbody tr:last-child { border-bottom: 0; }
+  .stable tbody td { display: block; padding: 0; border: 0; min-width: 0; }
+  .stable td.nm { grid-area: nm; } .stable td.nx { grid-area: nx; justify-self: end; white-space: nowrap; }
+  .stable td.src { grid-area: src; } .stable td.sc { grid-area: sc; } .stable td.kd { grid-area: kd; justify-self: end; }
+  .stable td.src, .stable td.sc, .stable td.kd, .stable td.ls { font-size: var(--fs-sm); color: var(--mut); }
+  .stable td.ls { grid-area: ls; }
+  .stable .lbl { display: inline; }
+}

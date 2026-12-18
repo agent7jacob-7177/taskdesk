@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{# Graph tab, "<main agent> lanes" (task 1033). Context: views.flow.lanes_context + view. #}
+{% block title %}{{ reg.main_name }} lanes · Graph{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/flow.css">{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div class="ttl"><h1>Graph</h1><small>{{ reg.main_name }} lanes · the last {{ hours }} hours, one lane per place {{ reg.main_name }} hands work to. Updates every minute.</small></div>
+  {% include "graph/_views.html" %}
+</header>
+{% include "graph/_lanes_live.html" %}
+{% endblock %}

@@ -1,0 +1,118 @@
+{# One note in the thread. Bodies, questions and outcomes are plain text (escaped; line breaks kept by CSS),
+   never markdown. Every element with hx-* sets its target and swap explicitly. #}
+{% from "components/macros.html" import avatar %}
+{% from "components/icons.html" import icon %}
+
+{% macro _post(url) -%}
+hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
+{%- endmacro %}
+
+{% macro _head(n) -%}
+<div class="nhead">
+  {{ avatar(n.created_by) }}<b class="nwho">{{ n.created_by }}</b><time datetime="{{ n.iso }}">{{ n.at }}</time>
+  {%- if caller is defined %}<span class="grow"></span>{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro open_item(n, csrf_token) -%}
+{% set asked = n.state == "question" %}
+<li class="nitem{{ ' asked' if asked }}" id="note-{{ n.id }}" data-note-id="{{ n.id }}" data-state="{{ n.state }}">
+  {% if n.mine %}
+  {% call _head(n) %}
+    <button type="button" class="btn ghost sm" data-note-edit aria-expanded="false" aria-controls="note-{{ n.id }}-form">{{ icon("pencil", 13) }}{{ "Edit to answer" if asked else "Edit" }}</button>
+    {% if not n.reply_to %}<button type="button" class="ib ndel" {{ _post("/note/%d/delete"|format(n.id)) }} hx-confirm="Delete this note? {{ reg.main_name }} has not read it yet." aria-label="Delete note" title="Delete">{{ icon("x", 14) }}</button>{% endif %}
+  {% endcall %}
+  {% else %}
+  {{ _head(n) }}
+  {% endif %}
+  {% if n.question %}
+  {% set who = n.asker or reg.main_name %}
+  <div class="nq{{ ' open' if asked else ' answered' }}" role="note">
+    <span class="nql">{{ icon("warn" if asked else "check", 13) }}{{ who ~ " asks" if asked else ("Answer to " ~ who if n.reply_to else who ~ " asked") }}</span>
+    <p class="pre">{{ n.question }}</p>
+  </div>
+  {% endif %}
+  <p class="nbody pre" data-note-body>{{ n.body }}</p>
+  {% if n.mine %}
+  <form class="nedit" id="note-{{ n.id }}-form" hidden {{ _post("/note/%d/edit"|format(n.id)) }} data-note-form="edit">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="sr-only" for="note-{{ n.id }}-text">{{ "Answer to " ~ reg.main_name if asked else "Edit note" }}</label>
+    <textarea class="ta" id="note-{{ n.id }}-text" name="body" rows="4" required>{{ n.body }}</textarea>
+    <div class="nwbar">
+      {% if asked %}<span class="nhint">Your edit is the answer; the note goes back to {{ reg.main_name }}.</span>{% endif %}
+      <span class="grow"></span>
+      <button type="button" class="btn ghost sm" data-note-cancel>Cancel</button>
+      <button type="submit" class="btn primary sm">Save</button>
+    </div>
+  </form>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+{# An agent question (SQL 014, kind 'ask') waiting for the owner: the question and an answer box. The answer becomes
+   the owner's own open note (reply_to = this question) and the question moves to the tray. #}
+{% macro ask_item(n, csrf_token) -%}
+<li class="nitem asked ask" id="note-{{ n.id }}" data-note-id="{{ n.id }}" data-state="{{ n.state }}" data-kind="ask">
+  {{ _head(n) }}
+  <div class="nq open" role="note">
+    <span class="nql">{{ icon("warn", 13) }}{{ n.created_by }} asks</span>
+    <p class="pre">{{ n.question or n.body }}</p>
+  </div>
+  <form class="nanswer" {{ _post("/note/%d/answer"|format(n.id)) }} data-note-form="answer">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="sr-only" for="note-{{ n.id }}-answer">Answer to {{ n.created_by }}</label>
+    <textarea class="ta" id="note-{{ n.id }}-answer" name="body" rows="3" required placeholder="Your answer…"></textarea>
+    <div class="nwbar">
+      <span class="nhint">Your answer goes back to {{ n.created_by }} as your note.</span>
+      <button type="submit" class="btn primary sm">Answer</button>
+    </div>
+  </form>
+</li>
+{%- endmacro %}
+
+{% macro tray_item(n, csrf_token) -%}
+<li class="nitem done{{ ' ask' if n.ask }}" id="note-{{ n.id }}" data-note-id="{{ n.id }}" data-state="{{ n.state }}"{% if n.ask %} data-kind="ask"{% endif %}>
+  {% if n.ask %}
+  {{ _head(n) }}
+  <div class="nq answered" role="note">
+    <span class="nql">{{ icon("check", 13) }}{{ n.created_by }} asked</span>
+    <p class="pre">{{ n.question or n.body }}</p>
+  </div>
+  <div class="nans">
+    <span class="nal">Your answer{% if n.answer_by and n.answer_by != n.created_by %} · <b>{{ n.answer_by }}</b>{% endif %}{% if n.answer_when %} · <time datetime="{{ n.answer_iso }}">{{ n.answer_when }}</time>{% endif %}</span>
+    {% if n.answer_body %}<p class="pre">{{ n.answer_body }}</p>{% else %}<p class="none">The answer note is gone.</p>{% endif %}
+  </div>
+  {% else %}
+  {% call _head(n) %}
+    <button type="button" class="btn ghost sm" {{ _post("/note/%d/restore"|format(n.id)) }}>{{ icon("back", 13) }}Read again</button>
+  {% endcall %}
+  {% if n.reply_to and n.question %}
+  <div class="nq answered" role="note">
+    <span class="nql">{{ icon("check", 13) }}Answer to {{ n.asker or reg.main_name }}</span>
+    <p class="pre">{{ n.question }}</p>
+  </div>
+  {% endif %}
+  <p class="nbody pre">{{ n.body }}</p>
+  {% endif %}
+  <div class="nout">
+    <span class="nol">{{ icon("check", 13) }}Outcome</span>
+    {% if n.outcome %}<p class="pre">{{ n.outcome }}</p>{% else %}<p class="none">No outcome recorded.</p>{% endif %}
+    <p class="nby">Ingested by <b>{{ n.ingested_by or reg.main_name }}</b>{% if n.ingested %} · <time datetime="{{ n.ingested_iso }}">{{ n.ingested }}</time>{% endif %}</p>
+  </div>
+  {% if n.tasks %}
+  <ul class="nchips" aria-label="Tasks from this note">
+    {% for t in n.tasks %}
+    <li><a class="nchip s-{{ state_class(t.state) }}" href="/task/{{ t.id }}" hx-get="/task/{{ t.id }}" hx-target="#panel" hx-swap="innerHTML" hx-push-url="true" title="{{ state_label(t.state) }}: {{ t.title }}"><i aria-hidden="true"></i><span class="id">#{{ t.id }}</span><span class="nct">{{ t.title }}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+{# The project page's open question count next to the Notes heading (task 975). The thread sends it again
+   out of band (oob=True), so answering a question updates the heading. Empty (hidden) at 0. #}
+{% macro question_count(n, oob=False) -%}
+<span id="pnotes-qn" class="nqn"{% if oob %} hx-swap-oob="true"{% endif %}{% if not n %} hidden{% endif %}>
+  {%- if n %}{{ icon("warn", 12) }}{{ n }} question{{ "s" if n != 1 }} for you{% endif -%}
+</span>
+{%- endmacro %}

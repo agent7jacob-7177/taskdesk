@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Task Desk{% endblock %}
+{% block content %}
+<header class="topbar"><div class="ttl"><h1>Task Desk</h1><small>{{ about }}</small></div></header>
+<div class="empty">
+  <b>Skeleton build</b>
+  <span>Screens installed: {{ routers | length }}.</span>
+</div>
+{% endblock %}

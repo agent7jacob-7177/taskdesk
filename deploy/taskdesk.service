@@ -1,0 +1,20 @@
+[Unit]
+Description=Task Desk (web interface for the agent_tasks queue)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/.local/share/taskdesk
+# Connects as the restricted role taskdesk_app; hosts come from the agent_db service, the password from ~/.pgpass.
+Environment="TASKDESK_DSN=service=agent_db user=taskdesk_app"
+# Task 947: no password from the home network (private/loopback addresses). Set 0 to require it again.
+Environment="TASKDESK_OPEN_LAN=1"
+# Site settings that are not secrets (Grafana and Prometheus URLs, ...): one VAR=value per line, optional. Overrides the above.
+EnvironmentFile=-%h/.config/taskdesk/env
+ExecStart=%h/.local/share/taskdesk/.venv/bin/uvicorn taskdesk.app:app --host 0.0.0.0 --port 8787
+Restart=on-failure
+RestartSec=5
+MemoryMax=250M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

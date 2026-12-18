@@ -1,0 +1,32 @@
+{# Calendar, Week and Day views (tasks 1565, 1566; docs/CALENDAR.md). Context from views/calendar.week_context / day_context. #}
+{% extends "base.html" %}
+{% block title %}Calendar{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css">{% endblock %}
+{% block content %}
+<div class="cal cal-{{ view }}">
+{% include "calendar/_head.html" %}
+
+{% if cards %}
+<div class="cstats" aria-label="This week in numbers">
+  {% for c in cards %}<div><b>{{ c.big }}</b><small>{{ c.text }}</small></div>{% endfor %}
+</div>
+{% endif %}
+
+{% if agenda is not none %}
+<div class="dwrap">
+  <section class="card tlcard" aria-label="{{ range }}">{% include "calendar/_timeline.html" %}</section>
+  <aside class="card agenda" aria-label="Coming up">
+    <h3>Coming up · 8 days</h3>
+    {% for d in agenda %}
+    <h4>{{ d.name }}</h4>
+    {% for i in d.rows %}{% if i.href %}<a class="ai {{ i.css }}" href="{{ i.href }}">{% else %}<div class="ai {{ i.css }}">{% endif %}<span class="mono">{{ i.time }}</span><span>{{ i.text }}</span>{% if i.href %}</a>{% else %}</div>{% endif %}{% endfor %}
+    {% else %}<p class="none">Nothing dated in the next 8 days.</p>
+    {% endfor %}
+    <div class="hint">Comment on a task “do this Fri 9am” to put it here</div>
+  </aside>
+</div>
+{% else %}
+<section class="card tlcard" aria-label="{{ range }}">{% include "calendar/_timeline.html" %}</section>
+{% endif %}
+</div>
+{% endblock %}

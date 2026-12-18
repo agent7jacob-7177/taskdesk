@@ -1,0 +1,176 @@
+{# Shared macros (design system). Import what you need:
+     {% from "components/macros.html" import task_card, state_pill, project_pill, button %}
+   Every macro takes plain values or dicts shaped like the rows of taskdesk.db (docs/ARCHITECTURE.md, "Data layer").
+   Everything is escaped by autoescape; `attrs` dicts go through xmlattr (escaped as well). #}
+{% from "components/icons.html" import icon %}
+
+{# state: display state ("needs owner", "in progress", ...) or a short key (needs, todo, prog, hold, prob, done) #}
+{% macro state_pill(state, label=None) -%}
+<span class="state s-{{ state_class(state) }}"><i aria-hidden="true"></i>{{ label or state_label(state) }}</span>
+{%- endmacro %}
+
+{% macro project_pill(key, name=None) -%}
+{% if key %}<span class="proj" data-pc="{{ project_colour(key) }}" title="{{ name or key }}"><i aria-hidden="true"></i>{{ short_name(name) or key }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro size_badge(size) -%}
+{% if size %}<span class="sz" title="Size {{ size }}">{{ size }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro avatar(assignee, large=False) -%}
+<span class="av{{ ' lg' if large }}" data-pc="{{ project_colour(assignee) }}" title="{{ assignee or 'unassigned' }}" aria-label="{{ assignee or 'unassigned' }}">{{ initials(assignee) }}</span>
+{%- endmacro %}
+
+{# waiting_on may be a list of ids, one id, or text from agent_task_dash #}
+{% macro _waits(value) -%}
+{% if value is string %}{{ value }}{% elif value is iterable %}{% for x in value %}#{{ x }}{{ ", " if not loop.last }}{% endfor %}{% else %}#{{ value }}{% endif %}
+{%- endmacro %}
+
+{# task: dict with id, title, project (key), project_name?, phase?, assignee, size?, state, status?, worker?,
+   waiting_on?, hold_reason?, attempt?, max_attempts?, cost_usd?
+   href: link target (default /task/<id>); attrs: extra attributes for the <article> (e.g. hx-get) #}
+{# Paperclip badge (task 996): live attachment count, amber while any is for review. Nothing at 0. #}
+{% macro clip_badge(task) -%}
+{% set n = task.attachments or 0 %}{% set r = task.attachments_review or 0 %}
+{%- if n > 0 %}{% set label = "%d attachment%s"|format(n, "" if n == 1 else "s") ~ (", %d for review"|format(r) if r > 0 else "") -%}
+<span class="clip{{ ' review' if r > 0 }}" title="{{ label }}" aria-label="{{ label }}">{{ icon("paperclip", 12) }}<b>{{ n }}</b></span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro task_card(task, i=0, href=None, selected=False, attrs={}) -%}
+{% set sc = state_class(task.state) %}
+{% set locked = task.status in ("claimed", "running") %}
+<article class="card s-{{ sc }}{{ ' running' if locked }}{{ ' problem' if sc == 'prob' }}{{ ' is-done' if sc == 'done' }}{{ ' selected' if selected }}"
+         data-id="{{ task.id }}" data-state="{{ sc }}"{% if locked %} data-locked="1"{% endif %} style="--i:{{ i|int }}"{{ attrs|xmlattr }}>
+  <div class="r1"><span class="id">#{{ task.id }}</span>{{ project_pill(task.project, task.project_name) }}</div>
+  <a class="t" href="{{ href or '/task/%d'|format(task.id|int) }}">{{ task.title }}</a>
+  {% if locked %}
+  <div class="note run"><b aria-hidden="true"></b>{{ task.status }}{% if task.worker or task.claimed_by %} on {{ task.worker or task.claimed_by }}{% endif %}<span class="lk" title="Locked: a dispatcher owns this task">{{ icon("lock", 12) }}</span></div>
+  {% endif %}
+  {% if sc == "hold" and task.hold_reason == "manual" %}
+  <div class="note manual">held by hand</div>
+  {% elif task.waiting_on %}
+  <div class="note">{{ icon("clock", 13) }} waits on {{ _waits(task.waiting_on) }}</div>
+  {% elif is_scheduled(task) %}
+  <div class="note sched">{{ icon("clock", 13) }} starts {{ starts_text(task.start_after) }}</div>
+  {% endif %}
+  {% if sc == "prob" %}
+  <div class="note err">{{ task.status or "problem" }}{% if task.attempt %} · attempt {{ task.attempt }}{% if task.max_attempts %} of {{ task.max_attempts }}{% endif %}{% endif %}</div>
+  {% endif %}
+  <div class="r3">
+    {% if task.phase %}<span class="cph" title="{{ task.phase }}">{{ task.phase }}</span>{% endif %}
+    {{ size_badge(task.size) }}
+    {% if task.idle_hours is defined and task.idle_hours is not none %}<span class="quiet" title="No activity for {{ task.idle_hours }} h">quiet {{ task.idle_hours }}h</span>{% endif %}
+    {% set due = due_info(task) %}
+    {% if due %}<span class="due{{ ' late' if due.overdue }}" title="{{ due.title }}">{{ due.text }}</span>{% endif %}
+    {{ clip_badge(task) }}
+    <span class="sp"></span>
+    {% if sc == "done" and task.cost_usd is not none %}<span class="cost">${{ "%.2f"|format(task.cost_usd|float) }}</span>{% endif %}
+    {{ avatar(task.assignee) }}
+  </div>
+</article>
+{%- endmacro %}
+
+{# An open agent question in Needs you (task 975). q: views.board._question(row): id, project, project_name,
+   task_id, task {id, title} or None, created_by, excerpt, href. A task question opens the task panel;
+   a project question links to the project page's notes. #}
+{% macro question_card(q, i=0) -%}
+{% set attrs = {"hx-get": "/task/%d"|format(q.task_id|int), "hx-target": "#panel", "hx-swap": "innerHTML", "hx-push-url": "true"} if q.task else {} %}
+<article class="card qcard s-needs" data-question="{{ q.id }}" style="--i:{{ i|int }}"{{ attrs|xmlattr }}>
+  <div class="r1"><span class="qwho">{{ icon("warn", 13) }}<b>{{ q.created_by }}</b> asks</span>{{ project_pill(q.project, q.project_name) }}</div>
+  <a class="t" href="{{ q.href }}">{{ q.excerpt }}</a>
+  <div class="r3">{% if q.task %}<span class="qon"><span class="id">#{{ q.task.id }}</span> {{ q.task.title }}</span>{% else %}<span class="qon">{{ icon("folder", 12) }} {{ short_name(q.project_name) or q.project }}</span>{% endif %}</div>
+</article>
+{%- endmacro %}
+
+{# variant: None | "primary" | "good" | "danger" | "ghost"; size: None | "sm" | "full" #}
+{% macro button(label, variant=None, icon_name=None, type="button", size=None, attrs={}) -%}
+<button type="{{ type }}" class="btn{{ ' ' ~ variant if variant }}{{ ' ' ~ size if size }}"{{ attrs|xmlattr }}>{% if icon_name %}{{ icon(icon_name, 15) }}{% endif %}{{ label }}</button>
+{%- endmacro %}
+
+{% macro chip(label, on=False, ghost=False, href=None, icon_name=None, attrs={}) -%}
+{% if href %}<a class="chip{{ ' on' if on }}{{ ' ghost' if ghost }}" href="{{ href }}"{% if on %} aria-current="true"{% endif %}{{ attrs|xmlattr }}>
+{%- else %}<button type="button" class="chip{{ ' ghost' if ghost }}" aria-pressed="{{ 'true' if on else 'false' }}"{{ attrs|xmlattr }}>{% endif -%}
+{% if icon_name %}{{ icon(icon_name, 13) }}{% endif %}{{ label }}
+{%- if href %}</a>{% else %}</button>{% endif %}
+{%- endmacro %}
+
+{# Dialog shell, loaded into #dialog. Body comes from the call block; put buttons in <div class="actions">.
+   {% call dialog("Mark done", heading=task.title, state="done", icon_name="check") %} ... {% endcall %} #}
+{% macro dialog(label, heading=None, state="todo", icon_name=None, wide=False, id="dlg") -%}
+<div class="scrim" data-close></div>
+<div class="dialog{{ ' wide' if wide }}" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-title">
+  <div class="dialog-in">
+    <div class="dh">
+      <span class="state s-{{ state_class(state) }}">{% if icon_name %}{{ icon(icon_name, 13) }}{% else %}<i aria-hidden="true"></i>{% endif %}{{ label }}</span>
+      <span class="grow"></span>
+      <button type="button" class="ib" data-close aria-label="Close">{{ icon("x", 16) }}</button>
+    </div>
+    {% if heading %}<h3 id="{{ id }}-title">{{ heading }}</h3>{% else %}<h3 id="{{ id }}-title" class="sr-only">{{ label }}</h3>{% endif %}
+    {{ caller() }}
+  </div>
+</div>
+{%- endmacro %}
+
+{# Form field: label + input / textarea / select.
+   kind: "text" | "number" | "url" | "password" | "textarea" | "select"; options: list of (value, label) or values #}
+{% macro field(label, name, value="", kind="text", hint=None, error=None, options=None, required=False,
+               placeholder=None, mono=False, cls="", attrs={}) -%}
+{% set fid = "f-" ~ name %}
+<div class="fld {{ cls }}">
+  <label for="{{ fid }}">{{ label }}{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+  {% if kind == "textarea" %}
+  <textarea class="ta{{ ' mono' if mono }}" id="{{ fid }}" name="{{ name }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="{{ fid }}-err"{% endif %}{{ attrs|xmlattr }}>{{ value if value is not none }}</textarea>
+  {% elif kind == "select" %}
+  <select class="sel" id="{{ fid }}" name="{{ name }}"{% if required %} required{% endif %}{% if error %} aria-invalid="true" aria-describedby="{{ fid }}-err"{% endif %}{{ attrs|xmlattr }}>
+    {% for opt in options or [] %}
+    {% set ov = opt[0] if opt is not string and opt is iterable else opt %}
+    {% set ol = opt[1] if opt is not string and opt is iterable else opt %}
+    <option value="{{ ov }}"{% if ov|string == value|string %} selected{% endif %}>{{ ol }}</option>
+    {% endfor %}
+  </select>
+  {% else %}
+  <input class="in{{ ' mono' if mono }}" id="{{ fid }}" name="{{ name }}" type="{{ kind }}" value="{{ value if value is not none }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="{{ fid }}-err"{% endif %}{{ attrs|xmlattr }}>
+  {% endif %}
+  {% if error %}<div class="err-msg" id="{{ fid }}-err">{{ error }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Segmented control (radio group): options list of (value, label) or values #}
+{% macro segmented(name, options, value=None, label=None) -%}
+<div class="seg" role="radiogroup"{% if label %} aria-label="{{ label }}"{% endif %}>
+  {% for opt in options %}
+  {% set ov = opt[0] if opt is not string and opt is iterable else opt %}
+  {% set ol = opt[1] if opt is not string and opt is iterable else opt %}
+  <label><input type="radio" name="{{ name }}" value="{{ ov }}"{% if ov|string == value|string %} checked{% endif %}>{{ ol }}</label>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro toggle(label, name, checked=False, value="1") -%}
+<label class="tog"><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}><span class="track" aria-hidden="true"></span><span>{{ label }}</span></label>
+{%- endmacro %}
+
+{# Read-only field in the panel grid: {% call prop("Assignee") %}...{% endcall %} #}
+{% macro prop(label) -%}
+<div class="f"><span>{{ label }}</span><div>{{ caller() }}</div></div>
+{%- endmacro %}
+
+{% macro empty_state(title, text=None, icon_name="inbox") -%}
+<div class="empty">{{ icon(icon_name, 24) }}<b>{{ title }}</b>{% if text %}<span>{{ text }}</span>{% endif %}</div>
+{%- endmacro %}
+
+{# Link that is rendered only when the URL is http(s) (ui.safe_url); otherwise the text alone #}
+{% macro ext_link(url, text=None) -%}
+{% set u = safe_url(url) %}
+{% if u %}<a href="{{ u }}" rel="noopener noreferrer" target="_blank">{{ text or u }}</a>{% elif url %}<span>{{ text or url }}</span>{% endif %}
+{%- endmacro %}
+
+{# The three-way Auto / Dark / Light switch (app.js sets aria-pressed from localStorage) #}
+{% macro theme_switch(compact=False) -%}
+<div class="seg theme-switch" role="group" aria-label="Theme">
+  <button type="button" data-theme-set="auto" aria-pressed="true" title="Auto: follow the system">{{ icon("auto", 15) }}{% if not compact %}<span>Auto</span>{% else %}<span class="sr-only">Auto</span>{% endif %}</button>
+  <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">{{ icon("moon", 15) }}{% if not compact %}<span>Dark</span>{% else %}<span class="sr-only">Dark</span>{% endif %}</button>
+  <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{{ icon("sun", 15) }}{% if not compact %}<span>Light</span>{% else %}<span class="sr-only">Light</span>{% endif %}</button>
+</div>
+{%- endmacro %}

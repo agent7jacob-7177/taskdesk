@@ -1,0 +1,63 @@
+#!/bin/bash
+# Read-only smoke check of a running Task Desk (task 890). Usage: deploy/smoke.sh [BASE_URL]
+# (default http://127.0.0.1:8787). Only GET requests, so it never writes to the database.
+#   /healthz             200 (the app answers and reaches the database)
+#   /login               the login page: 200 with a password field, or 303 home (open LAN mode signs
+#                        loopback in, task 947)
+#   /board /list /projects /wiki /graph /graph/now /graph/inout /graph/lanes /graph/clock /graph/clock/wall /scheduled
+#                        (/scheduled and the /graph/* views may 404 on an older build)
+#                        200 for a signed-in session and the page's own title (the Graph views are titled
+#                        "<main agent> now" and so on, after the registry's main agent: any name matches; page bodies are not
+#                        searched for error words: task texts may contain them; install.sh checks the
+#                        service journal for tracebacks instead). Run it on the Task Desk host: open LAN mode signs
+#                        loopback requests in; with TASKDESK_OPEN_LAN=0 these redirect to /login and fail.
+# Exit 0 when every check passed, 1 otherwise; prints one line per check.
+set -uo pipefail
+BASE=${1:-http://127.0.0.1:8787}
+BODY=$(mktemp)
+trap 'rm -f "$BODY"' EXIT
+fail=0
+
+get() {  # $1 path -> sets code, loc; body in $BODY
+  local out
+  out=$(curl -s -m 15 -o "$BODY" -w '%{http_code} %{redirect_url}' "$BASE$1") || out="000 "
+  code=${out%% *}
+  loc=${out#* }
+}
+
+check() {  # $1 name, $2 0|1 ok, $3 detail
+  if [ "$2" = 1 ]; then echo "smoke ok   $1 ($3)"; else echo "smoke FAIL $1 ($3)"; fail=1; fi
+}
+
+get /healthz
+check /healthz "$([ "$code" = 200 ] && echo 1 || echo 0)" "HTTP $code"
+
+get /login
+if [ "$code" = 200 ] && grep -q 'name="password"' "$BODY"; then
+  check /login 1 "login form"
+elif [ "$code" = 303 ] && [ "${loc%/}" = "${BASE%/}" ]; then
+  check /login 1 "303 home: open LAN session"
+else
+  check /login 0 "HTTP $code ${loc}"
+fi
+
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/scheduled:Scheduled" \
+            "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
+            "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
+  path=${page%%:*}
+  title=${page#*:}
+  get "$path"
+  if [ "$code" = 404 ] && [ "$path" = /scheduled ]; then
+    check "$path" 1 "404: not in this build, skipped"
+  elif [ "$code" = 404 ] && [ "${path#/graph/}" != "$path" ]; then
+    # The flow views (tasks 1030, 1031) are newer than some commits this script judges on a rollback.
+    check "$path" 1 "404: not in this build, skipped"
+  elif [ "$code" != 200 ]; then
+    check "$path" 0 "HTTP $code ${loc}"
+  elif ! grep -qE "<title>${title}[^<]*Task Desk</title>" "$BODY"; then
+    check "$path" 0 "title '$title · Task Desk' missing"
+  else
+    check "$path" 1 "HTTP 200, $(wc -c < "$BODY") bytes"
+  fi
+done
+exit $fail

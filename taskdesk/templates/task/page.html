@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{% if task %}Task #{{ task.id }}{% else %}Task not found{% endif %}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/task.css"><script src="/static/js/task.js" defer></script>{% endblock %}
+{% block content %}
+<div id="task-page" class="tpage">
+{% include "task/_panel.html" %}
+</div>
+{% endblock %}

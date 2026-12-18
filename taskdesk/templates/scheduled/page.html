@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state %}
+{% block title %}Scheduled{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/scheduled.css">{% endblock %}
+{% block content %}
+<header class="topbar"><div class="ttl"><h1>Scheduled</h1><small>planned starts, due dates and scheduled jobs · times in Eastern ({{ now_text }})</small></div></header>
+{% for n in notes %}
+<p class="shostwarn" role="status">{{ icon("clock", 14) }}<span><b>{{ n.host }}</b> · {{ n.text }}</span></p>
+{% endfor %}
+{% if empty %}
+{{ empty_state("Nothing is scheduled", "Planned starts, due dates and scheduled jobs show up here.", "clock") }}
+{% if removed_count %}<p><a href="/scheduled?removed=1">Show removed jobs</a></p>{% endif %}
+{% else %}
+<section class="sec" aria-labelledby="next-h"><h2 id="next-h" class="sh">Next 14 days</h2>
+  {% for g in groups %}
+  <div class="sday{{ ' overdue' if g.label == 'Overdue' }}"><h3>{% if g.label == 'Overdue' %}<a href="/list?due=overdue">Overdue</a>{% else %}{{ g.label }}{% endif %}</h3>
+    <ul class="slist">
+      {% for it in g["items"] %}
+      <li class="sitem k-{{ it.kind }}">
+        {% if it.task %}
+        <span class="st">{{ it.text }}</span>
+        <a href="/task/{{ it.task.id }}"><span class="id">#{{ it.task.id }}</span> {{ it.task.title }}</a>
+        <span class="sm">{{ it.task.assignee }}</span>
+        {% else %}
+        <span class="st">{{ it.text }}</span>
+        <a href="/scheduled/{{ it.job.id }}">{{ it.job.name }}</a>
+        <span class="sm">{{ it.job.host }}</span>
+        {% for c in it.chips %}<a class="schip" href="/task/{{ c.id }}" title="{{ c.title }}">#{{ c.id }}</a>{% endfor %}
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p class="none">Nothing in the next 14 days.</p>
+  {% endfor %}
+</section>
+<section class="sec" aria-labelledby="rec-h"><h2 id="rec-h" class="sh">Recurring</h2>
+  {% for t in host_tables %}
+  <div class="shost"><h3>{{ t.host }}{% if t.as_of %} <small>as of {{ t.as_of }}</small>{% endif %}</h3>
+    <div class="twrap"><table class="stable">
+      <colgroup><col class="c-nm"><col class="c-src"><col class="c-sc"><col class="c-kd"><col class="c-ls"><col class="c-nx"></colgroup>
+      <thead><tr><th>Name</th><th>Source</th><th>Schedule</th><th>Kind</th><th>Last run</th><th>Next run</th></tr></thead>
+      <tbody>
+      {% for j in t.jobs %}
+      <tr{% if j.removed %} class="gone"{% endif %}>
+        <td class="nm"><a href="/scheduled/{{ j.id }}">{{ j.name }}</a>{% if j.paused %} <span class="sbadge">paused</span>{% endif %}{% if j.removed %} <span class="sbadge">{{ j.removed }}</span>{% endif %}</td>
+        <td class="src">{{ j.source_label }}</td>
+        <td class="sc mono">{{ j.schedule or "–" }}</td>
+        <td class="kd">{{ j.kind_label }}</td>
+        <td class="ls"><span class="lbl">Last run </span>{{ j.last }}{% if j.last_status %} · {{ j.last_status }}{% endif %}{% if j.failure_streak %} <span class="sfail">{{ j.failure_streak }} failed in a row</span>{% endif %}</td>
+        <td class="nx"><span class="lbl">Next </span>{{ j.next }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% else %}
+  <p class="none">No recurring jobs.</p>
+  {% endfor %}
+  {% if show_removed %}<p><a href="/scheduled">Hide removed jobs</a></p>
+  {% elif removed_count %}<p><a href="/scheduled?removed=1">Show removed jobs</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

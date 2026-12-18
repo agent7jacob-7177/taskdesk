@@ -1,0 +1,9 @@
+{% from "finance/_macros.html" import kpi, money %}
+{% set s = summary %}
+<div class="kpis k4">
+{{ kpi("Open rows routed", s.routed, s.n_main ~ " more open sized rows are main-agent work and " ~ s.n_unsized ~ " have no size: not routed, not committed", href=s.routed_href) }}
+{{ kpi("Rows with a suggestion", s.suggested, s.high ~ " high, " ~ s.medium ~ " medium confidence; the rest keep their likely lane") }}
+{{ kpi("Expected saving", money(s.saving), "on those rows, against their likely lane; committed " ~ money(s.committed) ~ " on average") }}
+{% if s.revenue %}{{ kpi("Revenue", money(s.revenue), "recorded this month") }}{% else %}{{ kpi("Revenue", "None", "No revenue recorded: savings are cost, not profit", "quiet") }}{% endif %}
+</div>
+{% if subset %}<p class="foot">The first three figures cover the selected projects’ open routable rows. Everything below on rates, the quota and the subscription is fleet-wide.</p>{% endif %}

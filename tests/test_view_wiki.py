@@ -1,0 +1,422 @@
+"""The Wiki section (task 841), against a made-up wiki in tmp_path and a fake QMD server. No database."""
+import json
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from taskdesk import auth, deps, qmd
+from taskdesk.app import create_app
+from taskdesk.views import wiki as view
+
+CSS = Path(__file__).parent.parent / "taskdesk" / "static" / "css" / "wiki.css"
+OUTSIDE = "text-from-outside-the-wiki"
+
+GUIDE = """# 📊 METADATA BLOCK
+Goal: explain things
+Status: Active
+Priority: High
+Keywords: alpha, <b>beta</b>
+Updated: 2026-11-27
+
+---
+
+# The Guide
+
+Needle in the haystack. <script>alert(1)</script>
+
+## Set up & run
+
+[other](./other.md#part-two) [up](../index.md) [archive](../_Archive/old.md) [dir](../notes)
+[pic](img/pic.png) [paper](../_Archive/paper%20one.pdf) [script](run.sh) [out](../../secret.md)
+[web](https://example.com/x.md) [here](#set-up--run) bare https://example.org/page and README.md
+![diagram](img/pic.png) ![remote](https://example.com/t.png)
+
+| a | b |
+|---|---|
+| ~~1~~ | 2 |
+
+```sh
+echo <hi>
+```
+
+## Set up & run
+
+## Main
+"""
+
+
+@pytest.fixture
+def root(tmp_path):
+    base = tmp_path / "wiki"
+    files = {
+        "index.md": "# Wiki Index\n\n- [guide](guides/guide.md)\n",
+        "guides/README.md": "# Guides readme\n\nAbout the guides.\n",
+        "guides/guide.md": GUIDE,
+        "guides/other.md": "```\n# not a title\n```\n# Other page\n\nneedle again\n",
+        "guides/untitled.md": "no heading here\n",
+        "guides/run.sh": "echo needle\n",
+        "notes/a.md": "# A\n",
+        "_Archive/old.md": "# Old page\n\nneedle in the archive\n",
+        "00_Raw_Sources/raw.md": "# Raw\n\nneedle raw\n",
+        "scripts/tool.md": "# Tool\n\nneedle tool\n",
+        ".secret/x.md": "# Dot\n\nneedle dot\n",
+        ".git/config.md": "# git\n",
+        ".env.md": "# env\n",
+    }
+    for name, text in files.items():
+        (base / name).parent.mkdir(parents=True, exist_ok=True)
+        (base / name).write_text(text, encoding="utf-8")
+    (base / "guides/img").mkdir()
+    (base / "guides/img/pic.png").write_bytes(b"\x89PNG fake")
+    (base / "guides/img/v.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>")
+    (base / "_Archive/paper one.pdf").write_bytes(b"%PDF fake")
+    (tmp_path / "secret.md").write_text(f"# {OUTSIDE}\n\nneedle {OUTSIDE}\n")
+    (tmp_path / "secret.png").write_text(OUTSIDE)
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside/o.md").write_text(f"# {OUTSIDE}\n")
+    (base / "guides/escape.md").symlink_to(tmp_path / "secret.md")
+    (base / "guides/escape.png").symlink_to(tmp_path / "secret.png")
+    (base / "outdir").symlink_to(tmp_path / "outside")
+    (base / "guides/gitlink.md").symlink_to(base / ".git/config.md")
+    (base / "guides/fake.png").symlink_to(base / "guides/run.sh")
+    return base
+
+
+@pytest.fixture
+def app(root, tmp_path, monkeypatch):
+    monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("TASKDESK_WIKI_DIR", str(root))
+    monkeypatch.setenv("TASKDESK_QMD_URL", "http://127.0.0.1:9/mcp")  # nothing listens: the scan answers
+    return create_app()
+
+
+@pytest.fixture
+def client(app):
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    return TestClient(app)
+
+
+def get(client, url):
+    response = client.get(url)
+    assert response.status_code == 200, f"{url}: {response.status_code}"
+    return response.text
+
+
+def article(page):
+    return re.search(r'<article class="md wmd">(.*?)</article>', page, re.S).group(1)
+
+
+# -- login -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("url", ["/wiki", "/wiki/", "/wiki/guides/guide.md", "/wiki/search?q=needle",
+                                 "/wiki-file/guides/img/pic.png"])
+def test_every_route_needs_a_login(app, url):
+    anonymous = TestClient(app)
+    response = anonymous.get(url, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"].startswith("/login?next=")
+    assert anonymous.get(url, headers={"HX-Request": "true"}).status_code == 401
+
+
+def test_signed_in_session_gets_the_page(app, tmp_path):
+    auth.set_password(tmp_path / "config", "pw")
+    browser = TestClient(app)
+    browser.post("/login", data={"password": "pw"})
+    assert "Wiki Index" in get(browser, "/wiki")
+
+
+# -- pages -------------------------------------------------------------------------------------
+
+def test_index_and_nav(client):
+    page = get(client, "/wiki")
+    assert 'href="/wiki/guides/guide.md"' in article(page)
+    nav = re.findall(r'class="navlink" href="(/[\w/]+)"', page)
+    assert nav[:8] == ["/board", "/list", "/projects", "/graph/now", "/calendar", "/scheduled", "/finance", "/wiki"]
+    assert 'href="/wiki" aria-current="page"' in page
+
+
+def test_metadata_block_becomes_a_header_line(client):
+    page = get(client, "/wiki/guides/guide.md")
+    meta = re.search(r'<p class="wmeta">(.*?)</p>', page, re.S).group(1)
+    assert "<b>Status</b> Active" in meta and "<b>Updated</b> 2026-11-27" in meta
+    assert "alpha, &lt;b&gt;beta&lt;/b&gt;" in meta
+    body = article(page)
+    assert "METADATA" not in body and "explain things" not in body and "<h1 id=\"the-guide\">" in body
+
+
+def test_rendering(client):
+    body = article(get(client, "/wiki/guides/guide.md"))
+    assert "<script>" not in body and "&lt;script&gt;" in body
+    assert '<div class="wtable"><table>' in body and "</table>\n</div>" in body and "<s>1</s>" in body
+    assert '<code class="language-sh">echo &lt;hi&gt;' in body
+    assert 'id="set-up--run"' in body and 'id="set-up--run-1"' in body
+    assert 'id="main-1"' in body  # "main" belongs to the app shell
+    assert '<a href="https://example.org/page">' in body
+    assert "README.md</a>" not in body  # a file name is not a domain
+
+
+def test_links_are_rewritten(client):
+    body = article(get(client, "/wiki/guides/guide.md"))
+    links = {text: href for href, text in re.findall(r'<a href="([^"]*)">([^<]*)</a>', body)}
+    assert links["other"] == "/wiki/guides/other.md#part-two"
+    assert links["up"] == "/wiki/index.md"
+    assert links["archive"] == "/wiki/_Archive/old.md"
+    assert links["dir"] == "/wiki/notes"
+    assert links["pic"] == "/wiki-file/guides/img/pic.png"
+    assert links["paper"] == "/wiki-file/_Archive/paper%20one.pdf"
+    assert links["web"] == "https://example.com/x.md"
+    assert links["here"] == "#set-up--run"
+    assert links["remote"] == "https://example.com/t.png"  # not loaded as an image
+    assert "script" not in links and "out" not in links
+    assert re.findall(r'<img src="([^"]*)"', body) == ["/wiki-file/guides/img/pic.png"]
+    for url in (links["archive"], links["paper"], links["dir"]):
+        assert client.get(url).status_code == 200, url
+
+
+def test_breadcrumb(client):
+    page = get(client, "/wiki/guides/guide.md")
+    crumbs = re.search(r'<nav class="wcrumbs".*?</ol>', page, re.S).group(0)
+    assert 'href="/wiki"' in crumbs and 'href="/wiki/guides"' in crumbs
+    assert '<span aria-current="page">guide.md</span>' in crumbs
+
+
+def test_folder_page(client):
+    page = get(client, "/wiki/guides")
+    assert "About the guides." in article(page)
+    listed = page.split('class="wlist"')[1]
+    assert "Other page" in listed and "The Guide" in listed and "untitled.md<small>" in listed
+    assert 'href="/wiki/guides/img"' in listed
+    for absent in ("escape.md", "gitlink.md", "README.md", "run.sh"):
+        assert absent not in listed
+
+
+def test_hidden_folders_and_the_toggle(client):
+    def listed(url):
+        return set(re.findall(r'<a href="(/wiki/[^"?]*)', get(client, url).split('class="wlist"')[1]))
+
+    assert listed("/wiki/") == {"/wiki/guides", "/wiki/notes", "/wiki/index.md"}
+    assert listed("/wiki/?all=1") == listed("/wiki/") | {"/wiki/_Archive", "/wiki/00_Raw_Sources"}
+    for url in ("/wiki/_Archive/old.md", "/wiki/00_Raw_Sources/raw.md", "/wiki/scripts/tool.md",
+                "/wiki/_Archive"):
+        assert client.get(url).status_code == 200, url
+
+
+@pytest.mark.parametrize("path", [
+    "guides/escape.md", "guides/gitlink.md", "outdir", "outdir/o.md", "%2e%2e/secret.md",
+    "guides/%2e%2e/%2e%2e/secret.md", "guides%2f..%2f..%2fsecret.md", "%2Fetc/passwd", ".git/config.md",
+    ".secret/x.md", ".secret", ".env.md", "guides/guide.md%00", "guides/run.sh", "guides/img/pic.png",
+    "missing.md", "a" * 400 + ".md",
+])
+def test_unsafe_or_unknown_pages_are_404(client, path):
+    response = client.get("/wiki/" + path)
+    assert response.status_code == 404, path
+    assert OUTSIDE not in response.text
+
+
+@pytest.mark.parametrize("path", [
+    "guides/escape.png", "guides/fake.png", "%2e%2e/secret.png", "guides/%2e%2e/%2e%2e/secret.png",
+    "outdir/o.md", "guides/guide.md", "guides/run.sh", "guides/img", "guides/img/pic.png%00", "nope.png",
+])
+def test_unsafe_or_unknown_files_are_404(client, path):
+    response = client.get("/wiki-file/" + path)
+    assert response.status_code == 404, path
+    assert OUTSIDE not in response.text
+
+
+def test_files(client):
+    png = client.get("/wiki-file/guides/img/pic.png")
+    assert png.content == b"\x89PNG fake" and png.headers["content-type"] == "image/png"
+    assert png.headers["x-content-type-options"] == "nosniff"
+    svg = client.get("/wiki-file/guides/img/v.svg")
+    assert svg.headers["content-security-policy"] == "default-src 'none'; style-src 'unsafe-inline'"
+    assert svg.headers["content-disposition"] == "attachment"
+    assert svg.headers["content-type"].startswith("image/svg+xml")
+    assert client.get("/wiki-file/_Archive/paper%20one.pdf").headers["content-type"] == "application/pdf"
+
+
+def test_a_page_over_the_cap_is_not_rendered(client, root):
+    (root / "big.md").write_text("# Big\n" + "x" * (2 * 1024 * 1024))
+    response = client.get("/wiki/big.md")
+    assert response.status_code == 413 and "over 2 MB" in response.text
+
+
+def test_nothing_in_the_wiki_is_changed(client, root):
+    def snapshot():
+        return {p: p.lstat().st_mtime_ns for p in root.rglob("*")}
+
+    before = snapshot()
+    for url in ("/wiki", "/wiki/guides", "/wiki/guides/guide.md", "/wiki/search?q=needle"):
+        get(client, url)
+    assert snapshot() == before
+
+
+# -- search ------------------------------------------------------------------------------------
+
+class FakeQmd(BaseHTTPRequestHandler):
+    hits: list = []
+    delay = 0.0
+    seen: list = []
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeQmd.seen.append((message, self.headers.get("Mcp-Session-Id")))
+        if "id" not in message:
+            self.send_response(202)
+            self.end_headers()
+            return
+        if message["method"] == "tools/call":
+            time.sleep(FakeQmd.delay)
+            result = {"structuredContent": {"results": FakeQmd.hits}}
+        else:
+            result = {"protocolVersion": "2025-06-18"}
+        body = f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result})}\n\n"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        if message["method"] == "initialize":
+            self.send_header("Mcp-Session-Id", "s-1")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+
+@pytest.fixture
+def fake_qmd(app, monkeypatch):
+    FakeQmd.hits, FakeQmd.delay, FakeQmd.seen = [], 0.0, []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeQmd)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+    object.__setattr__(app.state.settings, "qmd_url", url)
+    yield FakeQmd
+    server.shutdown()
+    server.server_close()
+
+
+def results(page):
+    return re.findall(r'<li><a href="([^"]*)">([^<]*)</a>', page.split('class="wresults"')[-1])
+
+
+def hit(file, snippet="1: @@ -1,2 @@ (0 before, 3 after)\n2: # 📊 METADATA BLOCK\n3: Goal: <i>x</i>"):
+    return {"file": file, "snippet": snippet}
+
+
+def test_search_through_qmd(client, fake_qmd):
+    fake_qmd.hits = [hit("agent-notes/guides/guide.md"), hit("qmd://agent-notes/guides/other.md"),
+                     hit("agent-notes/_Archive/old.md"), hit("agent-notes/scripts/tool.md"),
+                     hit("agent-notes/guides/escape.md"), hit("agent-notes/gone.md")]
+    page = get(client, "/wiki/search?q=needle")
+    assert "answered by QMD" in page
+    assert results(page) == [("/wiki/guides/guide.md", "The Guide"), ("/wiki/guides/other.md", "Other page")]
+    assert "<p>Goal: &lt;i&gt;x&lt;/i&gt;</p>" in page and "@@" not in page
+    assert [m["method"] for m, _ in fake_qmd.seen] == ["initialize", "notifications/initialized", "tools/call"]
+    assert [s for _, s in fake_qmd.seen] == [None, "s-1", "s-1"]
+    arguments = fake_qmd.seen[-1][0]["params"]["arguments"]
+    assert arguments == {"searches": [{"type": "lex", "query": "needle"}], "rerank": False, "limit": 20}
+
+    page = get(client, "/wiki/search?q=needle&all=1")
+    assert ("/wiki/_Archive/old.md", "Old page") in results(page)
+    # Task 960: the archive is its own QMD collection, left out of default queries, so "all" names it.
+    arguments = fake_qmd.seen[-1][0]["params"]["arguments"]
+    assert arguments["collections"] == ["agent-notes", "archive"]
+
+
+def test_qmd_archive_collection_hits_map_to_wiki_paths(client, fake_qmd):
+    fake_qmd.hits = [hit("qmd://archive/_Archive/old.md"), hit("archive/guides/guide.md")]
+    assert results(get(client, "/wiki/search?q=needle&all=1")) == [
+        ("/wiki/_Archive/old.md", "Old page"), ("/wiki/guides/guide.md", "The Guide")]
+    assert results(get(client, "/wiki/search?q=needle")) == [("/wiki/guides/guide.md", "The Guide")]
+
+
+def test_a_slow_qmd_falls_back_to_the_scan(client, fake_qmd, monkeypatch):
+    monkeypatch.setattr(view, "_QMD_TIMEOUT", 0.3)
+    fake_qmd.delay = 1.5
+    started = time.monotonic()
+    page = get(client, "/wiki/search?q=NEEDLE")
+    assert time.monotonic() - started < 1.4
+    assert "answered by file scan" in page
+    assert [href for href, _ in results(page)] == ["/wiki/guides/guide.md", "/wiki/guides/other.md"]
+
+
+def test_scan_when_qmd_is_down(client):
+    page = get(client, "/wiki/search?q=needle")
+    assert "answered by file scan" in page and OUTSIDE not in page
+    assert "Needle in the haystack. &lt;script&gt;" in page
+    everything = [href for href, _ in results(get(client, "/wiki/search?q=needle&all=1"))]
+    assert everything == ["/wiki/00_Raw_Sources/raw.md", "/wiki/_Archive/old.md", "/wiki/guides/guide.md",
+                          "/wiki/guides/other.md"]
+
+
+def test_snippets_are_plain_text(client, root):
+    (root / "notes/links.md").write_text("# L\n\n- [Quokka **guide**](./a.md) on `quokka`\n- [x](./wombat.md)\n")
+    assert "<p>- Quokka guide on quokka</p>" in get(client, "/wiki/search?q=quokka")
+    assert "<p>- [x](./wombat.md)</p>" in get(client, "/wiki/search?q=wombat")  # only the target matches
+
+
+def test_scan_stops_at_50(client, root):
+    for i in range(60):
+        (root / "notes" / f"n{i:02}.md").write_text("# N\n\nzebra\n")
+    assert len(results(get(client, "/wiki/search?q=zebra"))) == 50
+
+
+def test_search_box_and_empty_query(client):
+    assert 'action="/wiki/search"' in get(client, "/wiki/guides/guide.md")
+    page = get(client, "/wiki/search?q=+")
+    assert "answered by" not in page and "Search the wiki" in page
+
+
+@pytest.mark.parametrize("url", ["not a url", "http://127.0.0.1:9/mcp", "ftp://x/mcp"])
+def test_qmd_errors_are_one_exception(url):
+    with pytest.raises(qmd.QmdError):
+        qmd.search(url, "x", timeout=1)
+
+
+def test_wiki_css_uses_tokens_only():
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", CSS.read_text())
+
+
+# --- no wiki folder (task 1682) -----------------------------------------------------------------------------------
+
+def _no_folder_client(monkeypatch, tmp_path, folder):
+    monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path / "config"))
+    if folder is None:
+        monkeypatch.delenv("TASKDESK_WIKI_DIR", raising=False)
+    else:
+        monkeypatch.setenv("TASKDESK_WIKI_DIR", str(folder))
+    monkeypatch.setenv("TASKDESK_QMD_URL", "http://127.0.0.1:9/mcp")
+    app = create_app()
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    return TestClient(app)
+
+
+@pytest.mark.parametrize("folder", [None, "missing-folder"])
+def test_wiki_without_a_folder_answers_200_and_says_how_to_set_one(monkeypatch, tmp_path, folder):
+    client = _no_folder_client(monkeypatch, tmp_path, folder and tmp_path / folder)
+    for url in ("/wiki", "/wiki/guides", "/wiki/guides/guide.md", "/wiki/search", "/wiki/search?q=needle",
+                "/wiki/search?q=needle&all=1"):
+        text = get(client, url)
+        assert "No wiki folder is configured" in text and "TASKDESK_WIKI_DIR" in text, url
+    assert client.get("/wiki-file/img/pic.png").status_code == 404
+
+
+def test_wiki_dir_has_no_default(monkeypatch):
+    from taskdesk.config import get_settings
+    monkeypatch.delenv("TASKDESK_WIKI_DIR", raising=False)
+    assert get_settings().wiki_dir is None
+    monkeypatch.setenv("TASKDESK_WIKI_DIR", "  ")
+    assert get_settings().wiki_dir is None
+    monkeypatch.setenv("TASKDESK_WIKI_DIR", "/srv/notes")
+    assert get_settings().wiki_dir == Path("/srv/notes")
+
+
+def test_wiki_attachment_without_a_folder_has_no_link():
+    from datetime import UTC, datetime
+
+    from taskdesk.views.task import present_attachment
+    row = {"kind": "wiki", "name": None, "ref": "guides/guide.md", "size_bytes": None, "sha256": None,
+           "added_at": datetime(2026, 1, 1, tzinfo=UTC), "removed_at": None}
+    assert present_attachment(row, Path("/nonexistent"), None)["wiki_href"] is None

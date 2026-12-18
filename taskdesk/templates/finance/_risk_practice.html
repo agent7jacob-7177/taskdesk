@@ -1,0 +1,16 @@
+{% from "finance/_macros.html" import sec, money %}
+{% macro lnk(href, n) %}{% if href %}<a class="num" href="{{ href }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
+{% set p = practice %}
+{% call sec("Practice change", "Books, before and after " ~ p.note ~ " on " ~ p.label ~ ".") %}
+{% if p.present %}
+<div class="pcwrap">
+{% for s in p.sides %}
+<div class="pcr"><span class="pl">{{ s.name }} {{ p.label }} ({{ s.mostly }})</span><span class="pb"><i style="--w: {{ "%.1f"|format(s.w) }}%; --c: {{ s.colour }}"></i></span><b>{{ money(s.side.per_row) }} <small>per row with a cost</small></b>
+<span class="pm">{{ lnk(s.cost_href, s.side.n_cost) }} with a cost / {{ lnk(s.rows_href, s.side.rows) }} rows · {{ money(s.side.dollars) }} recorded{% if s.mix %} · {{ s.mix }}{% endif %} · first-pass {{ "%.0f"|format(s.side.first_pass) if s.side.first_pass is not none else "–" }}%</span></div>
+{% endfor %}
+<p class="foot">Books, all done rows, one denominator on both sides: rows with a recorded cost. Both bars use the same scale.{% if p.change.drop_pct is not none %} Cost per row fell <b>{{ "%.0f"|format(p.change.drop_pct) }}%</b> (after is {{ "%.0f"|format(p.after_share) }}% of before).{% endif %} First-pass: {{ "%.0f"|format(p.change.after.first_pass) if p.change.after.first_pass is not none else "–" }}% after against {{ "%.0f"|format(p.change.before.first_pass) if p.change.before.first_pass is not none else "–" }}% before.{% if p.early %} Only {{ p.change.after.rows }} rows are after the change, so treat it as an early read.{% endif %}</p>
+</div>
+{% else %}
+<div class="empty-st"><b>{{ p.missing }}</b><span>This comparison is about the {{ p.project }} project only.</span></div>
+{% endif %}
+{% endcall %}

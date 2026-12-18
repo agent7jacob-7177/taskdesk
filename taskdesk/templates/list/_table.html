@@ -1,0 +1,116 @@
+{# Everything under the header: chips, tabs, table, pager. Swapped into #list-body. #}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import clip_badge, state_pill, project_pill, size_badge, avatar, chip, empty_state %}
+{% macro swap(href) -%}
+href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML" hx-push-url="true"
+{%- endmacro %}
+{% macro filter_chip(label, href, on=False) -%}
+{{ chip(label, on=on, href=href, attrs={"hx-get": href, "hx-target": "#list-body", "hx-swap": "innerHTML", "hx-push-url": "true"}) }}
+{%- endmacro %}
+{% macro menu(label, name, values) -%}
+<details class="menu lmenu" id="menu-{{ name }}">
+  <summary class="chip{{ ' on' if chosen[name] else ' ghost' }}">{{ icon("filter", 13) }}{{ label }}{% if chosen[name] %}: {{ chosen[name] }}{% endif %}</summary>
+  <div class="menu-pop">
+    {{ filter_chip("Any " ~ label|lower, url(**{name: ""}), on=not chosen[name]) }}
+    {% for value in values %}
+    {{ filter_chip(value, url(**{name: value}), on=chosen[name] == value) }}
+    {% endfor %}
+  </div>
+</details>
+{%- endmacro %}
+{# follows task-changed with the query that produced this view #}
+<div hidden id="list-refresh" hx-get="{{ self_url }}" hx-trigger="task-changed from:body" hx-target="#list-body" hx-swap="innerHTML"></div>
+{% for name in ("project", "phase", "assignee", "kind", "week", "origin", "handoff", "due", "scheduled", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after", "done_before") %}
+{% if chosen[name] %}<input type="hidden" form="list-search" name="{{ name }}" value="{{ chosen[name] }}">{% endif %}
+{% endfor %}
+{% if state != "all" %}<input type="hidden" form="list-search" name="state" value="{{ state }}">{% endif %}
+{% if sort != "-updated_at" %}<input type="hidden" form="list-search" name="sort" value="{{ sort }}">{% endif %}
+
+<div class="list-filters">
+  <nav class="chips" aria-label="Project">
+    {{ filter_chip("All projects", url(project="", phase=""), on=not chosen.project) }}
+    {% for p in projects %}
+    {{ filter_chip(short_name(p.name) or p.key, url(project=p.key, phase=""), on=p.key in chosen_projects) }}
+    {% endfor %}
+    {# project=none (rows without a project, task 1621): its chip is on, and following it drops only "none" #}
+    {% if "none" in chosen_projects %}
+    {{ filter_chip("No project", url(project=chosen_projects|reject("equalto", "none")|join(","), phase=""), on=True) }}
+    {% endif %}
+  </nav>
+  {{ menu("Phase", "phase", phases) }}
+  {{ menu("Assignee", "assignee", assignees) }}
+  {# date chips only when they would show something, or are switched on (no "Overdue (0)" clutter) #}
+  {% if date_counts.overdue or chosen.due == "overdue" %}{{ filter_chip("Overdue (" ~ date_counts.overdue ~ ")", url(due="" if chosen.due == "overdue" else "overdue"), on=chosen.due == "overdue") }}{% endif %}
+  {% if date_counts["7d"] or chosen.due == "7d" %}{{ filter_chip("Due in 7 days (" ~ date_counts["7d"] ~ ")", url(due="" if chosen.due == "7d" else "7d"), on=chosen.due == "7d") }}{% endif %}
+  {% if date_counts.scheduled or chosen.scheduled %}{{ filter_chip("Scheduled (" ~ date_counts.scheduled ~ ")", url(scheduled="" if chosen.scheduled else "1"), on=chosen.scheduled == "1") }}{% endif %}
+  {% if chosen.done_on %}{{ filter_chip("Finished on " ~ chosen.done_on ~ " ×", url(done_on=""), on=True) }}{% endif %}
+  {% if chosen.lane %}{{ filter_chip("Lane: " ~ chosen.lane ~ " ×", url(lane=""), on=True) }}{% endif %}
+  {% if chosen.likely %}{{ filter_chip("Likely: " ~ chosen.likely ~ " ×", url(likely=""), on=True) }}{% endif %}
+  {% if chosen.size %}{{ filter_chip("Size: " ~ chosen.size ~ " ×", url(size=""), on=True) }}{% endif %}
+  {% if chosen.costed %}{{ filter_chip("With a cost ×", url(costed=""), on=True) }}{% endif %}
+  {% if chosen.routable %}{{ filter_chip("Routable ×", url(routable=""), on=True) }}{% endif %}
+  {% if chosen.done_month %}{{ filter_chip("Done in " ~ done_month_label ~ " ×", url(done_month=""), on=True) }}{% endif %}
+  {% if chosen.timed %}{{ filter_chip("With a start time ×", url(timed=""), on=True) }}{% endif %}
+  {% if chosen.has_cost %}{{ filter_chip("Cost recorded ×", url(has_cost=""), on=True) }}{% endif %}
+  {% if chosen.done_after %}{{ filter_chip("Done on or after " ~ chosen.done_after ~ " ×", url(done_after=""), on=True) }}{% endif %}
+  {% if chosen.done_before %}{{ filter_chip("Done before " ~ chosen.done_before ~ " ×", url(done_before=""), on=True) }}{% endif %}
+  {% if chosen.kind %}{{ filter_chip("Kind: " ~ chosen.kind ~ " ×", url(kind=""), on=True) }}{% endif %}
+  {% if chosen.handoff %}{{ filter_chip("Handed to " ~ handoffs[chosen.handoff] ~ " in the last " ~ chosen.week ~ " days ×", url(handoff="", week=""), on=True) }}
+  {% elif chosen.week %}{{ filter_chip("Worked on in the last " ~ chosen.week ~ " days ×", url(week="", origin=""), on=True) }}{% endif %}
+  {% if chosen.origin %}{{ filter_chip(origins[chosen.origin] ~ " ×", url(origin=""), on=True) }}{% endif %}
+  {% if chosen.q %}{{ filter_chip("Search: " ~ chosen.q ~ " ×", url(q=""), on=True) }}{% endif %}
+</div>
+
+<nav class="tabsbar" aria-label="Status">
+  {% for key, label in tabs %}
+  <a id="tab-{{ key }}" {{ swap(url(state=key)) }}{% if state == key %} aria-current="page"{% endif %}>{{ label }} <span class="n">{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if rows %}
+<div class="tablewrap">
+  <table class="tbl list-tbl">
+    <thead>
+      <tr>
+        {% for col in columns %}
+        <th scope="col"{% if col.direction %} aria-sort="{{ col.direction }}"{% endif %}>
+          {%- if col.href %}<a {{ swap(col.href) }}>{{ col.label }}{% if col.direction %} <span class="sort" aria-hidden="true">{{ "▲" if col.direction == "ascending" else "▼" }}</span>{% endif %}</a>
+          {%- else %}{{ col.label }}{% endif %}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in rows %}
+      {% set href = "/task/%d"|format(t.id) %}
+      <tr id="row-{{ t.id }}"{% if selected == t.id|string %} class="selected" aria-selected="true"{% endif %} hx-get="{{ href }}" hx-target="#panel" hx-swap="innerHTML" hx-push-url="true">
+        <td class="id"><a href="{{ href }}" hx-boost="true" hx-target="#panel" hx-swap="innerHTML" hx-trigger="click consume">#{{ t.id }}</a></td>
+        <td class="st">
+          {%- if t.locked %}{{ state_pill(t.state, "Running") }}
+          {%- elif state_class(t.state) == "hold" and t.hold_reason == "manual" %}{{ state_pill(t.state, "Held by hand") }}
+          {%- elif state_class(t.state) == "hold" and t.waiting_on %}{{ state_pill(t.state, "Waits on #" ~ t.waiting_on|join(", #")) }}
+          {%- elif is_scheduled(t) %}{{ state_pill(t.state, "Starts " ~ starts_text(t.start_after)) }}
+          {%- else %}{{ state_pill(t.state) }}{% endif %}</td>
+        {% set due = due_info(t) %}
+        <td class="du">{% if due %}<span class="{{ 'late' if due.overdue else 'mut' }}" title="{{ due.title }}">{{ due.text|capitalize if due.overdue else due.text|replace("due ", "") }}</span>{% else %}<span class="mut">–</span>{% endif %}</td>
+        <td class="tt"><div class="ttw"><a href="{{ href }}" hx-boost="true" hx-target="#panel" hx-swap="innerHTML" hx-trigger="click consume" title="{{ t.title }}">{{ t.title }}</a>{{ clip_badge(t) }}</div></td>
+        <td class="pr">{% if t.project and t.project != "(none)" %}{{ project_pill(t.project, t.project_name) }}{% else %}<span class="mut">–</span>{% endif %}</td>
+        <td class="ph mut">{{ t.phase or "–" }}</td>
+        <td class="as">{% if t.assignee %}{{ avatar(t.assignee) }} <span class="mut">{{ t.assignee }}</span>{% else %}<span class="mut">–</span>{% endif %}</td>
+        <td class="si">{% if t.size %}{{ size_badge(t.size) }}{% else %}<span class="mut">–</span>{% endif %}</td>
+        <td class="up mut"><time datetime="{{ t.updated_at.isoformat() }}">{{ t.updated }}</time></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+{{ empty_state("No tasks here", "This page is past the last one." if total else "Nothing matches this tab and these filters.") }}
+{% endif %}
+
+{% if total and (last_page > 1 or page > 1) %}
+<nav class="pager" aria-label="Pages">
+  <span class="mut">{% if rows %}{{ first_row }}–{{ last_row }} of {{ total }}{% else %}{{ total }} tasks{% endif %}</span>
+  {% if page > 1 %}<a class="btn sm" rel="prev" {{ swap(url(page=[page - 1, last_page]|min)) }}>Previous</a>{% endif %}
+  {% if page < last_page %}<a class="btn sm" rel="next" {{ swap(url(page=page + 1)) }}>Next</a>{% endif %}
+</nav>
+{% endif %}

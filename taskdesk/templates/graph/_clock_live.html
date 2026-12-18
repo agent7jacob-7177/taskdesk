@@ -1,0 +1,44 @@
+{# "<main agent> clock" block (tasks 1034, 1312). Refreshes itself every refresh_s seconds, in the window it shows (the
+   last 24 hours, or the last hour with ?window=1h: live_href keeps it). Context: views.flow.clock_context.
+   Task 1099: the centre ring and the ping at the hand tip are driven by static/js/clock.js. #}
+{% set c = chart %}{% set s = c.stats %}{% set hour = c.window == "1h" %}
+<div id="flow-clock" hx-get="{{ live_href }}" hx-trigger="clocktick" hx-swap="outerHTML">
+  <section class="gcard fcard" aria-labelledby="fclock-h">
+    <h2 id="fclock-h">{{ c.span|capitalize }}: {{ c.n_in }} in · {{ c.n_out }} handed out · {{ c.n_back }} back · {{ c.n_open }} still out · {{ "{:,}".format(c.n_schedule) }} scheduled agent runs
+      <span class="ffresh{{ ' stale' if collector.stale }}">{{ freshness }}</span>
+      <a class="fwall" href="{{ wall_href }}" target="_blank" rel="noopener">Wall view ↗</a></h2>
+    <div class="fclockwrap">
+      {% include "graph/_clock_dial.html" %}
+      <aside class="fside">
+        <h3>Coming in · outer rings, outside → in</h3>
+        <ul class="fkey">
+          {% for r in c.rings|reverse %}<li class="l-{{ r.colour }}"><i class="kdot"></i>{{ r.label }} <b>{{ r.n }}</b>{% if r.split %}<small>{{ r.split }}</small>{% endif %}</li>{% endfor %}
+          {% if hour %}<li class="l-sched"><i class="kdiamond"></i>rim diamonds = scheduled agent runs</li>
+          {% else %}<li class="l-sched"><i class="ktick"></i>rim ticks = scheduled agent runs</li>
+          <li><i class="khatch"></i>hatched hours = no input from you</li>{% endif %}
+          <li><i class="kring"></i>centre ring = the seconds; new data on each minute</li>
+        </ul>
+        <h3>Going out · tracks, outside → in</h3>
+        <ul class="fkey">
+          {% for t in c.tracks %}<li class="l-{{ t.colour }}"><i class="kband"></i>{{ t.label }} <b>{{ t.n_out }}</b>
+            <small>{{ t.n_back }} back{% if t.n_open %} · {{ t.n_open }} still out{% endif %}{% if t.carried %} · {{ t.carried }} older (dotted){% endif %}</small></li>{% endfor %}
+          <li class="kgloss">band = out → back (darker where they overlap) · thin line to the hand = still out · dotted ring = out since before the {{ c.span }} · marks fade with age, the faintest are ~{{ "1 h" if hour else "24 h" }} old{% if hour %} · a lane idle this hour keeps its place, empty{% endif %}</li>
+        </ul>
+        <h3>Rhythm</h3>
+        <dl class="fstats">
+          <dt>First message from you today</dt><dd>{{ s.first or "none yet" }}</dd>
+          {% if hour %}<dt>Last message from you</dt><dd>{{ s.last or "none in the last 24 hours" }}</dd>
+          {% else %}<dt>Busiest hour</dt><dd>{{ s.busiest or "–" }}</dd>
+          <dt>Hours with no input from you</dt><dd>{{ s.quiet }} (hatched) · {{ reg.main_name }} kept ticking</dd>{% endif %}
+          <dt>Longest loop still open</dt>
+          <dd>{% if s.oldest %}{% if s.oldest.href %}<a href="{{ s.oldest.href }}" title="{{ s.oldest.label }}">{% else %}<span title="{{ s.oldest.label }}">{% endif %}{{ s.oldest.age }} · {{ s.oldest.label }}{% if s.oldest.href %}</a>{% else %}</span>{% endif %}{% else %}none{% endif %}</dd>
+        </dl>
+        <p class="ffoot">Not drawn: about {{ "{:,}".format(scripts) }} no-model script checks.</p>
+      </aside>
+    </div>
+    {# Phone: your inputs per hour over the last 24 hours (per five minutes over the last hour), oldest first. #}
+    <ul class="fbars" aria-label="Your inputs {{ c.bin_label }}">
+      {% for b in c.bins %}<li class="l-you"><span>{{ b.label }}{% if not b.n %} <small>quiet</small>{% endif %}</span><i style="--w:{{ b.w }}%"></i><b>{{ b.n }}</b></li>{% endfor %}
+    </ul>
+  </section>
+</div>

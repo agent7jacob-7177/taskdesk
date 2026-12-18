@@ -1,0 +1,16 @@
+{% from "finance/_macros.html" import sec, kpi, money %}
+{% set u = sub %}
+{% call sec("Subscription", "Max 5x against Max 20x. Fleet-wide: the cap and the quota do not depend on the project selection.") %}
+{% if u.ok or u.ended %}
+<div class="subs"><div class="kpis k4">
+{{ kpi("Windows that hit the cap", u.capped ~ " of " ~ u.ended, ("windows that ended" ~ (", from " ~ u.since if u.since else "") ~ ". ") ~ ("The window since " ~ u.cur_since ~ " is in progress at " ~ ("%.0f"|format(u.pct)) ~ "%" if u.cur_since and u.pct is not none else "")) }}
+{{ kpi("Hours at 100%", u.cap_hours ~ " h", (u.cap_text if u.cap_text else "no window that ended reached 100%")) }}
+{{ kpi("Quota risk, this window", ("%.0f"|format(u.risk) ~ "%") if u.risk is not none else "–", ("to reach 100% before " ~ u.reset_day) if u.risk is not none else "no quota reading", "warn" if u.risk is not none and u.risk >= 50 else "") }}
+{{ kpi("Max 20x", "+" ~ money(u.plus), "a month; cash " ~ money(u.cash) ~ " would become " ~ money(u.cash_after) ~ (" (+" ~ ("%.0f"|format(u.cash_up)) ~ "%)" if u.cash_up is not none else "")) }}
+</div>
+<p class="sug-line"><span class="verdict {{ 'keep' if u.keep else 'tune' }}">{{ u.verdict }}</span>
+The cap stopped work for {{ u.cap_hours }} hours, in {{ u.capped }} of {{ u.ended }} windows that ended. 20x adds {{ money(u.plus) }} a month, about {{ money(u.per_week) }} a week.{% if u.usd_per_point %} At {{ money(u.usd_per_point) }} of metered work per quota point <span class="ph" title="Metered dollars in the last complete window ÷ its peak points. Main-agent use is not metered.">estimate (main-agent use not metered)</span>, a window that reaches 100% is about {{ money(u.full_window) }} of work.{% endif %}{% if u.tier_number %} Suggestion <a href="#s{{ u.tier_number }}">{{ u.tier_number }}</a> is the decision.{% endif %}</p></div>
+{% else %}
+<div class="empty-st"><b>No quota reading</b><span>The 7-day quota could not be read, so there is nothing to compare Max 5x and 20x with.</span></div>
+{% endif %}
+{% endcall %}

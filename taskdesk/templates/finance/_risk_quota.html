@@ -1,0 +1,38 @@
+{% from "finance/_macros.html" import sec, pct %}
+{% set q = quota %}
+{% call sec("Quota risk", "Will the 7-day Claude window run out before it resets?" ~ (" Fleet-wide: the quota is one account, so the project selection does not change it." if subset else "")) %}
+{% if q.ok %}
+{% set c = q.chart %}
+<div class="gauge">
+<div class="gh"><b class="{{ q.tone }}" title="{{ q.sims }} simulated paths from now to the reset">{{ "%.0f"|format(q.risk.p_cap) }}%</b><span>chance the 7-day Claude window reaches 100% before it resets {{ q.resets_text }}</span></div>
+<div class="gtrack" role="img" aria-label="{{ "%.0f"|format(q.risk.p_cap) }}% of {{ q.sims }} simulated paths reach 100% before the reset"><i style="--w: {{ "%.0f"|format(q.risk.p_cap) }}%"></i><span class="gt" style="--x: 25%">25</span><span class="gt" style="--x: 50%">50</span><span class="gt" style="--x: 75%">75</span></div>
+<p class="foot">Used now: <b>{{ "%.0f"|format(q.pct) }}%</b> with {{ "%.1f"|format(q.days_left) }} days left (window since {{ q.since_text }}). Burn: <b>{% if q.risk.burn_window is none %}–{% else %}{{ "%.0f"|format(q.risk.burn_window) }}{% endif %} points a day</b> in the current window, <b>{% if q.risk.burn_7d is none %}–{% else %}{{ "%.0f"|format(q.risk.burn_7d) }}{% endif %} points a day</b> over the last 7 days{% if q.busiest is not none %}; the busiest recent day burnt {{ "%.0f"|format(q.busiest) }}{% endif %}. The simulation draws from the recent days.</p>
+<p class="foot">At the reset: P10 <b>{{ "%.0f"|format(q.risk.p10) }}%</b> · median <b>{{ "%.0f"|format(q.risk.p50) }}%</b> · P90 <b>{{ "%.0f"|format(q.risk.p90) }}%</b>. The median path {% if q.cross_text %}reaches 100% around <b>{{ q.cross_text }}</b>{% else %}stays under 100% to the reset{% endif %}.</p>
+</div>
+<svg class="chart desk-only fan" viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ c.title }}">
+<title>{{ c.title }}</title>
+<rect class="over" x="{{ c.ml }}" y="{{ c.mt }}" width="{{ c.right - c.ml }}" height="{{ "%.1f"|format(c.cap_y - c.mt) }}"/>
+{% for g in c.grid %}<line class="gl" x1="{{ c.ml }}" x2="{{ c.right }}" y1="{{ "%.1f"|format(g.y) }}" y2="{{ "%.1f"|format(g.y) }}"/><text class="ax" x="{{ c.ml - 8 }}" y="{{ "%.1f"|format(g.y + 4) }}" text-anchor="end">{{ g.v }}%</text>{% endfor %}
+<line class="capl" x1="{{ c.ml }}" x2="{{ c.right }}" y1="{{ "%.1f"|format(c.cap_y) }}" y2="{{ "%.1f"|format(c.cap_y) }}"/>
+{% for t in c.ticks %}<line class="gv" x1="{{ "%.1f"|format(t.x) }}" x2="{{ "%.1f"|format(t.x) }}" y1="{{ c.mt }}" y2="{{ c.h - 46 }}"/><text class="ax" x="{{ "%.1f"|format(t.x) }}" y="{{ c.h - 24 }}" text-anchor="middle">{{ t.dow }}</text><text class="ax" x="{{ "%.1f"|format(t.x) }}" y="{{ c.h - 10 }}" text-anchor="middle">{{ t.day }}</text>{% endfor %}
+<polygon class="fanb" points="{{ c.band }}"><title>Middle 80% of {{ q.sims }} simulated paths (P10 to P90): {{ "%.0f"|format(q.risk.p10) }}% to {{ "%.0f"|format(q.risk.p90) }}% at the reset</title></polygon>
+{% if c.line %}<polyline class="qline" points="{{ c.line }}"><title>The quota so far in this window</title></polyline>{% endif %}
+<polyline class="fanm" points="{{ c.mid }}"><title>Median path: {{ "%.0f"|format(q.risk.p50) }}% at the reset</title></polyline>
+<line class="now" x1="{{ "%.1f"|format(c.now_x) }}" x2="{{ "%.1f"|format(c.now_x) }}" y1="{{ c.mt }}" y2="{{ c.h - 46 }}"/><text class="ax halo" x="{{ "%.1f"|format(c.now_x + 6) }}" y="{{ "%.1f"|format(c.base_y - 6) }}">{{ c.now_label }}</text>
+{% for l in c.labels %}<text class="{{ 'ax' if l.cap else 'nv2' }}" x="{{ c.right + 10 }}" y="{{ "%.1f"|format(l.y) }}">{{ l.text }}</text>{% endfor %}
+{% for m in c.marks %}<circle class="xm" cx="{{ "%.1f"|format(m.x) }}" cy="{{ "%.1f"|format(c.cap_y) }}" r="4.5"><title>{{ m.title }}</title></circle>{% endfor %}
+{% for p in c.points %}<circle class="hit" cx="{{ "%.1f"|format(p.x) }}" cy="{{ "%.1f"|format(c.cap_y) }}" r="9"><title>{{ p.title }}</title></circle>{% endfor %}
+{% for n in c.notes %}<text class="ax halo note" x="{{ c.right - 10 }}" y="{{ "%.1f"|format(c.note_y + 16 * loop.index0) }}" text-anchor="end">{{ n }}</text>{% endfor %}
+</svg>
+<ul class="pbars phone-only">
+<li><span class="pl">Now</span><span class="pb"><i style="--w: {{ "%.0f"|format([q.pct, 100]|min) }}%; --c: var(--acc)"></i></span><b>{{ "%.0f"|format(q.pct) }}%</b></li>
+<li><span class="pl">P10 at reset</span><span class="pb"><i style="--w: {{ "%.0f"|format([q.risk.p10, 100]|min) }}%; --c: var(--done)"></i></span><b>{{ "%.0f"|format(q.risk.p10) }}%</b></li>
+<li><span class="pl">Median at reset</span><span class="pb"><i style="--w: {{ "%.0f"|format([q.risk.p50, 100]|min) }}%; --c: var(--needs)"></i></span><b>{{ "%.0f"|format(q.risk.p50) }}%</b></li>
+<li><span class="pl">P90 at reset</span><span class="pb"><i style="--w: {{ "%.0f"|format([q.risk.p90, 100]|min) }}%; --c: var(--prob)"></i></span><b>{{ "%.0f"|format(q.risk.p90) }}%</b></li>
+</ul>
+<p class="foot phone-only">{{ c.notes[0] }}.</p>
+<p class="foot desk-only">Solid line: the quota so far in this window (since {{ q.since_day }}). Band: middle 80% of {{ "{:,}".format(q.sims) }} simulated paths; dashed line: the median path. Above 100% (shaded) is demand the cap would stop: the real reading stays at 100%.</p>
+{% else %}
+<div class="empty-st"><b>No quota reading</b><span>Prometheus did not answer, so the risk is not shown.</span></div>
+{% endif %}
+{% endcall %}

@@ -1,0 +1,14 @@
+{% from "finance/_macros.html" import sec, money %}
+{% macro lnk(href, n) %}{% if href %}<a class="num" href="{{ href }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro hrs(h) %}{% if h is none %}–{% elif h < 1 %}{{ "%.0f"|format(h * 60) }} min{% else %}{{ "%.1f"|format(h) }} h{% endif %}{% endmacro %}
+{% call sec("Sizing check", "Does a row’s size match what it cost and how long it took, against the fleet’s own history?" ~ (" The size stats are fleet-wide; the far-off rows are the selected projects’." if subset else "")) %}
+<div class="szwrap">
+{% for s in sizing %}
+<div class="sz"><span class="szn size-tag">{{ s.size }}</span>
+<div class="szb"><span>cost</span><span class="szt"><i class="szm{{ ' zero' if not s.cost_avg }}" style="--w: {{ "%.1f"|format(s.cost_w) }}%"></i><i class="szg" style="--x: {{ "%.1f"|format(s.cost_x) }}%"></i></span><b>{{ money(s.cost_avg) }} <small>average · P90 {{ money(s.cost_p90) }}</small></b></div>
+<div class="szb"><span>time</span><span class="szt"><i class="szm" style="--w: {{ "%.1f"|format(s.hours_w) }}%"></i><i class="szg" style="--x: {{ "%.1f"|format(s.hours_x) }}%"></i></span><b>{{ hrs(s.hours_med) }} <small>median · P90 {{ hrs(s.hours_p90) }}</small></b></div>
+<span class="szf">{{ lnk(s.n_href, s.n) }} done rows · {{ s.n_costed }} with a cost · {{ lnk(s.timed_href, s.n_timed) }} with a start time<br>Far off (over the cost P90): {% if s.far %}{% for f in s.far %}<a href="{{ f.href }}">#{{ f.id }}</a> <small>{{ money(f.usd) }}</small>{{ " " }}{% endfor %}{% if s.far_n > s.far|length %}<small>and {{ s.far_n - s.far|length }} more</small>{% endif %}{% else %}none{% endif %}</span></div>
+{% endfor %}
+</div>
+<p class="foot">Bar: the all-lane average cost (or median time) for that size, which is what a row of that size is expected to cost and take. Tick: that size’s P90. Far off = a done row with a cost above its size’s P90 (by definition about one row in ten is), newest first. Where the average is above the P90, a few expensive rows pull it up. Cost counts Local Qwen and Gemini rows without a cost as $0; main-agent Opus rows without one are left out. The same done rows as the rate table.</p>
+{% endcall %}

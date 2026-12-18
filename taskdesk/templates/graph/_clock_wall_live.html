@@ -1,0 +1,22 @@
+{# Wall view block (tasks 1114, 1312, 1357): the dial plus the two bottom corners, refreshed every refresh_s seconds
+   in the window it shows (wall_live_href keeps ?window=1h). Every stat line puts its number first. The top corners
+   (name, window, date, ticking time, the window switch and the full-screen button) sit outside it in
+   clock_wall.html. Context: views.flow.clock_context. #}
+{% set c = chart %}{% set s = c.stats %}
+<div id="flow-wall" class="wall" hx-get="{{ wall_live_href }}" hx-trigger="clocktick" hx-swap="outerHTML">
+  <div class="wdial">{% include "graph/_clock_dial.html" %}</div>
+  <div class="wc bl">
+    <div class="wline"><b>{{ c.n_in }}</b> in</div>
+    <div class="wline"><b>{{ c.n_out }}</b> handed out</div>
+    <div class="wline"><b>{{ c.n_back }}</b> back</div>
+    <div class="wline"><b>{{ c.n_open }}</b> still out</div>
+  </div>
+  <div class="wc br">
+    <div class="wline"><b>{{ "{:,}".format(c.n_schedule) }}</b> scheduled run{{ "s" if c.n_schedule != 1 }}</div>
+    {% if c.window == "1h" %}<div class="wline"><b>{{ c.n_carried }}</b> older, still out</div>
+    <div class="wline"><b>{{ s.last or "–" }}</b> last from you</div>
+    {% else %}<div class="wline"><b>{{ s.quiet }}</b> quiet hour{{ "s" if s.quiet != 1 }}</div>
+    {% if s.busiest %}<div class="wline"><b>{{ s.busiest.split(" ")[0] }}</b> busiest hour</div>{% endif %}{% endif %}
+    <div class="wsub wfresh{{ ' stale' if collector.stale }}">{{ freshness }}</div>
+  </div>
+</div>

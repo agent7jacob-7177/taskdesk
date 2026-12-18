@@ -1,0 +1,4 @@
+# Fallback copies of Task Desk: one line per primary host, "<primary hostname> <ssh target of the fallback host>".
+# Copy this file to ~/.config/taskdesk/peers on the primary. After the primary deployed a commit and passed the smoke,
+# install.sh deploys the same commit on each peer listed for it (see install.sh and peer-deploy.sh). No file = no peers.
+primary-host deploy@fallback.example

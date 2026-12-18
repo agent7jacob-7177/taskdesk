@@ -1,0 +1,43 @@
+{# Notes thread: write box, open notes, Ingested tray. Loaded with hx-get into a host element (innerHTML);
+   every form inside swaps the .nthread element whole (outerHTML).
+   Context: owner {kind: project|task, label, url, dom}, open [note], tray [note], hint, csrf_token, assets, reg.
+   waiting = open agent questions (SQL 014) in this thread; they come first in open and show an answer box.
+   Each note: the agent_notes columns plus tasks [{id, title, state}], asker, answer_*, ask, waiting, mine, at,
+   iso, ingested, ingested_iso. A project thread also updates the project page's question count out of band. #}
+{% from "notes/_item.html" import open_item, ask_item, tray_item, question_count with context %}
+{% if assets %}
+<link rel="stylesheet" href="/static/css/notes.css">
+<script src="/static/js/notes.js"></script>
+{% endif %}
+{% set is_task = owner.kind == "task" %}
+{% set noun = "comment" if is_task else "note" %}
+<div class="nthread" id="{{ owner.dom }}" data-src="{{ owner.url }}" data-kind="{{ owner.kind }}">
+  <form class="nwrite" hx-post="{{ owner.url }}" hx-target="closest .nthread" hx-swap="outerHTML" data-note-form="add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="sr-only" for="{{ owner.dom }}-body">{{ "Comment on " ~ owner.label if is_task else "Note on " ~ owner.label }}</label>
+    <textarea class="ta" id="{{ owner.dom }}-body" name="body" rows="3" required
+              placeholder="{{ ('Write a comment for ' if is_task else 'Write a note for ') ~ reg.main_name ~ '…' }}"
+              aria-describedby="{{ owner.dom }}-hint"></textarea>
+    <div class="nwbar">
+      <span class="nhint" id="{{ owner.dom }}-hint">{{ hint }}</span>
+      <kbd class="nkbd" aria-hidden="true">Ctrl+Enter</kbd>
+      <button type="submit" class="btn primary sm">{{ "Add comment" if is_task else "Add note" }}</button>
+    </div>
+  </form>
+
+  {% if open %}
+  <ol class="nlist" aria-label="Open {{ noun }}s">
+    {% for n in open %}{{ ask_item(n, csrf_token) if n.waiting else open_item(n, csrf_token) }}{% endfor %}
+  </ol>
+  {% endif %}
+
+  {% if tray %}
+  <details class="tray">
+    <summary>Ingested ({{ tray|length }})</summary>
+    <ol class="nlist">
+      {% for n in tray %}{{ tray_item(n, csrf_token) }}{% endfor %}
+    </ol>
+  </details>
+  {% endif %}
+</div>
+{% if owner.kind == "project" %}{{ question_count(waiting, oob=True) }}{% endif %}

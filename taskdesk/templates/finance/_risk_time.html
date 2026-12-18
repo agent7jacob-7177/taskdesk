@@ -1,0 +1,35 @@
+{% from "finance/_macros.html" import sec, more, pill_lane, pill_project, none_v %}
+{% macro lnk(href, n) %}{% if href %}<a class="num" href="{{ href }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro hrs(h, thin=false) %}{% if h is none %}–{% else %}{% set t %}{% if h < 1 %}{{ "%.0f"|format(h * 60) }} min{% else %}{{ "%.1f"|format(h) }} h{% endif %}{% endset %}{% if thin %}<em class="bl">{{ t }}</em>{% else %}{{ t }}{% endif %}{% endif %}{% endmacro %}
+{% set t = ttd %}
+{% call sec("Time to done", "How long each lane takes, and which started rows have been open longer than their lane’s P90." ~ (" The lane table is fleet-wide; the started rows are the selected projects’." if subset else "")) %}
+{% call more("Lane table", t.lanes|length ~ " lanes") %}
+<div class="tablewrap fin"><table class="tbl dense">
+<thead><tr><th>Lane</th><th class="r">Done rows</th><th class="r">With a start time</th><th class="r">Median to done</th><th class="r">P90 to done</th><th class="r">Open past P90</th></tr></thead>
+<tbody>
+{% for l in t.lanes %}<tr><td data-th="Lane">{{ pill_lane(l.lane, l.colour) }}</td><td class="r" data-th="Done rows">{{ lnk(l.done_href, l.done) }}</td><td class="r" data-th="With a start time">{{ lnk(l.timed_href, l.timed) }}</td>
+<td class="r" data-th="Median to done">{{ hrs(l.median, l.median_thin) }}</td><td class="r" data-th="P90 to done">{{ hrs(l.p90) }}</td><td class="r" data-th="Open past P90">{{ l.late }}</td></tr>
+{% endfor %}
+</tbody>
+<tfoot><tr><td data-th="Lane"><b>All lanes</b></td><td class="r" data-th="Done rows"><b>{{ lnk(t.total.done_href, t.total.done) }}</b></td><td class="r" data-th="With a start time"><b>{{ lnk(t.total.timed_href, t.total.timed) }}</b></td><td></td><td></td><td class="r" data-th="Open past P90"><b>{{ t.total.late }}</b></td></tr></tfoot></table></div>
+<p class="foot">Times use the {{ t.total.timed }} of {{ t.total.done }} done rows that have a start time. Median is italic under {{ thin_k }} timed rows; P90 needs {{ thin_k }}.</p>
+{% if t.ticks.ticks %}
+<div class="p90s desk-only" role="img" aria-label="P90 hours to done per lane" style="--rows: {{ t.ticks.rows }}">
+<div class="p90-axis">{% for m in t.ticks.marks %}<span style="--x: {{ "%.1f"|format(m.x) }}%">{{ m.text }}</span>{% endfor %}</div>
+<div class="p90-plot">{% for k in t.ticks.ticks %}<i class="p90-t{{ ' over' if k.over }}" style="--x: {{ "%.1f"|format(k.x) }}%; --c: {{ k.colour }}; --r: {{ k.row }}" title="{{ k.lane }} · P90 {{ "%.1f"|format(k.hours) }} h"></i><span class="p90-l" style="--r: {{ k.row }}; --c: {{ k.colour }}">{{ k.text }}{{ " →" if k.over }}</span>{% endfor %}</div>
+</div>
+<p class="foot desk-only">Ticks: each lane’s P90 hours to done (lanes with {{ thin_k }} or more timed rows). Each lane has its own row, so ticks less than 0.2 h apart never overlap.</p>
+{% endif %}
+{% endcall %}
+{% call more("Started rows past their lane’s P90", t.late|length ~ (" row" if t.late|length == 1 else " rows")) %}
+{% if t.late %}
+<div class="tablewrap fin"><table class="tbl dense">
+<thead><tr><th>Row</th><th class="tt">Title</th><th>Project</th><th>Lane</th><th class="r">Open for</th><th class="r">Lane P90</th></tr></thead>
+<tbody>{% for r in t.late %}<tr><td data-th="Row"><a href="{{ r.href }}">#{{ r.id }}</a></td><td class="tt" data-th="Title"><span class="cut" title="{{ r.title }}">{{ r.title }}</span></td><td data-th="Project">{{ pill_project(r.project, r.name or "No project", r.pc) }}</td><td data-th="Lane">{{ pill_lane(r.lane, r.colour) }}</td>
+<td class="r" data-th="Open for">{{ "%.1f"|format(r.open_days) }} days</td><td class="r" data-th="Lane P90">P90 {{ hrs(r.p90) }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}
+<div class="empty-st"><b>No rows at risk</b><span>Nothing{{ " in the selected projects" if subset }} has been open longer than its lane’s P90.</span></div>
+{% endif %}
+<p class="foot"><b>{{ t.late|length }}</b>{% if subset %} of the {{ t.late_all }}{% endif %} started row{{ "" if t.late|length == 1 else "s" }} {% if t.late|length == 1 and not subset %}has{% else %}have{% endif %} been open longer than {{ "its" if t.late|length == 1 else "their" }} lane’s P90 (lanes with at least {{ thin_k }} timed rows). They are not failing in the data (no failed event); they look stuck.</p>
+{% endcall %}
+{% endcall %}

@@ -1,0 +1,59 @@
+{# Lane timeline shared by the Week and Day views (tasks 1565, 1566). Context `tl` from views/calendar.timeline_context:
+   positions are percentages of the window, computed on the server. Links only. #}
+<div class="tl-scroll">
+<div class="tl tl-{{ tl.mode }}" style="--tw:{{ tl.nominal }}px">
+  <div class="tl-bg" aria-hidden="true">
+    {% if tl.future %}<i class="tl-fut" style="left:{{ tl.future.left }}%;width:{{ tl.future.width }}%"></i>{% endif %}
+    {% for t in tl.axis %}{% if not t.end %}<i class="tl-gl" style="left:{{ t.pct }}%"></i>{% endif %}{% endfor %}
+  </div>
+  <div class="tl-row tl-ax"><div class="tl-ln"></div><div class="tl-trk">
+    {% for t in tl.axis %}<span class="tl-tk{{ ' tl-tkend' if t.end }}" style="left:{{ t.pct }}%">{{ t.text }}</span>{% endfor %}
+  </div></div>
+
+  {% for l in tl.lanes %}
+  <div class="tl-row tl-lane" data-lane="{{ l.key }}">
+    <div class="tl-ln">
+      <b><i class="tl-sw" style="background:var(--pcs-{{ l.colour }})"></i>{% if l.href %}<a href="{{ l.href }}" title="List {{ l.label }}'s tasks">{{ l.label }}</a>{% else %}{{ l.label }}{% endif %}</b>
+      <small>{{ l.runs }} run{{ '' if l.runs == 1 else 's' }}{% if l.stacked %} · <span class="tl-more">+{{ l.stacked }} stacked</span>{% endif %}</small></div>
+    <div class="tl-trk" style="height:{{ l.height }}px;--c:var(--pcs-{{ l.colour }})">
+      {% for b in l.bars %}<a class="tl-bar{{ ' run' if b.running }}{{ ' clip' if b.clip }}" href="{{ b.href }}" style="left:{{ b.left }}%;width:{{ b.width }}%;top:{{ b.top }}px;height:{{ b.h }}px" title="{{ b.title }}">{% if b.label %}<span>{{ b.label }}</span>{% endif %}</a>{% endfor %}
+      {% for m in l.markers %}<a class="tl-mk {{ m.kind }}{{ ' flip' if m.flip }}{{ ' ahead' if m.ahead }}" href="{{ m.href }}" style="left:{{ m.left }}%;top:{{ m.top }}px" title="{{ m.text }}"><span>{{ m.text }}</span></a>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {% if tl.job_rows %}
+  <div class="tl-row tl-sep"><div class="tl-ln"><b>Scheduled jobs</b></div><div class="tl-trk"></div></div>
+  {% for r in tl.job_rows %}
+  <div class="tl-row tl-job" data-row="{{ r.kind }}">
+    <div class="tl-ln"><b>{{ r.name }}</b><small>{{ r.sub }}{% if r.stacked %} · <span class="tl-more">+{{ r.stacked }} stacked</span>{% endif %}</small></div>
+    <div class="tl-trk" style="height:{{ r.height or 24 }}px">
+      {% if r.kind == "band" %}<span class="tl-band{{ ' bad' if r.bad }}">{{ r.text }}</span>
+      {% elif r.kind == "ticks" %}{% for t in r.ticks %}<a class="tl-jt{{ ' fut' if t.future }}{{ ' fail' if t.fail }}" href="{{ t.href }}" style="left:{{ t.left }}%" title="{{ t.title }}"></a>{% endfor %}
+      {% else %}{% for c in r.chips %}<a class="tl-jc {{ c.kind }}{{ ' flip' if c.flip }}" href="{{ c.href }}" style="left:{{ c.left }}%;top:{{ c.top }}px" title="{{ c.text }}">{{ c.text }}</a>{% endfor %}{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if tl.subs %}
+  <div class="tl-row tl-job tl-subs" data-row="subs">
+    <div class="tl-ln"><b>Subscriptions</b><small>quota resets</small></div>
+    <div class="tl-trk" style="height:{{ tl.subs.height }}px">
+      {% for m in tl.subs.marks %}<span class="tl-qm{{ ' flip' if m.flip }}{{ ' past' if m.past }}" style="left:{{ m.left }}%;top:{{ m.top }}px" title="{{ m.text }}">{% if m.label %}<span>{{ m.text }}</span>{% endif %}</span>{% endfor %}
+      {% if tl.subs.stale %}<span class="tl-stale">quota data unavailable</span>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if tl.now %}<div class="tl-nowbox" aria-hidden="true"><i class="tl-now" style="left:{{ tl.now.pct }}%"><span class="{{ tl.now.edge }}">{{ tl.now.text }}</span></i></div>{% endif %}
+</div>
+</div>
+<div class="leg tl-leg">
+  <span><i style="background:var(--pcs-0)"></i>solid = ran (start → done)</span>
+  <span><i class="sw running"></i>striped = still running</span>
+  <span><i class="sw plan"></i>dashed = planned start</span>
+  <span><i class="sw due"></i>red outline ⚑ = due date</span>
+  <span>hatched area = future</span>
+  <span>dark left edge = started before this window</span>
+</div>
