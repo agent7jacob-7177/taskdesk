@@ -456,7 +456,7 @@ def test_res_renew_task_renews_grants_reports_yield_and_checks_actor(rdb):
         ("emulator:beta", "granted", False),
         ("gpu:alpha", "granted", False),
     ]
-    assert all(r["renewed_at"] > old for r, old in zip(task_reqs(rdb, t1), old_times))
+    assert all(r["renewed_at"] > old for r, old in zip(task_reqs(rdb, t1), old_times, strict=True))
 
     # A yield request on one resource is returned by res_renew_task without preempting.
     rdb.execute(
