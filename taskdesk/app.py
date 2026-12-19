@@ -33,6 +33,7 @@ ROUTER_MODULES = (
     "taskdesk.views.scheduled",
     "taskdesk.views.calendar",
     "taskdesk.views.finance",
+    "taskdesk.views.summary",
 )
 
 
