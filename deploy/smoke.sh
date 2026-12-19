@@ -11,6 +11,7 @@
 #                        searched for error words: task texts may contain them; install.sh checks the
 #                        service journal for tracebacks instead). Run it on the Task Desk host: open LAN mode signs
 #                        loopback requests in; with TASKDESK_OPEN_LAN=0 these redirect to /login and fail.
+#   /api/summary         200 with JSON (needs_you, questions, build, server_time); 404 = not in this build
 # Exit 0 when every check passed, 1 otherwise; prints one line per check.
 set -uo pipefail
 BASE=${1:-http://127.0.0.1:8787}
@@ -31,6 +32,15 @@ check() {  # $1 name, $2 0|1 ok, $3 detail
 
 get /healthz
 check /healthz "$([ "$code" = 200 ] && echo 1 || echo 0)" "HTTP $code"
+
+get /api/summary
+if [ "$code" = 200 ] && grep -q '"needs_you"' "$BODY"; then
+  check /api/summary 1 "HTTP 200, JSON"
+elif [ "$code" = 404 ]; then
+  check /api/summary 1 "404: not in this build, skipped"
+else
+  check /api/summary 0 "HTTP $code ${loc}"
+fi
 
 get /login
 if [ "$code" = 200 ] && grep -q 'name="password"' "$BODY"; then
