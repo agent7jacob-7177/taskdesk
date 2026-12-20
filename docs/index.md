@@ -14,27 +14,26 @@ projects and history. The owner talks to the agents through notes on project pag
 agent questions. The agents make every change. The UI has no buttons that change tasks.
 
 The owner and agents are identified by keys from an entity registry in the same database (design:
-[ENTITIES.md](ARCHITECTURE.md)). In these docs the owner is "the owner", the agent that receives the owner's
+[ENTITIES.md](ENTITIES.md)). In these docs the owner is "the owner", the agent that receives the owner's
 messages is "the main agent", and the others are "peer agents". Examples use the demo seed: owner `owner` (display
 name "Alex"), agents `alpha`, `alpha-main`, `beta`, `gamma`, `delta`, host `omega`.
 
 ## What is in it
 
-- **Tasks** -- board, list, a read-only task panel with comments, projects and project pages with notes.
-  [guide/screens/tasks.md](guide/screens/tasks.md)
+- **Tasks** -- board, list and a read-only task panel with comments. [Tasks](guide/screens/tasks.md)
+- **Projects** -- the project list and project pages with notes. [Projects](guide/screens/projects.md)
 - **Agent questions** -- an agent asks in a task or project thread, the owner answers there, and the question shows in
-  the "Needs you" column. [guide/screens/tasks.md](guide/screens/tasks.md)
-- **Graph** -- "Tasks this week" and four views of the main agent's work: "<main agent> now", "<main agent> lanes",
-  "<main agent> clock" and "<main agent> week". Every count links to the list showing exactly those tasks.
-  [guide/screens/graph.md](guide/screens/graph.md)
+  the "Needs you" column. [Tasks](guide/screens/tasks.md)
+- **Graph** -- "Tasks this week" and four views of the main agent's work: now, lanes, clock and
+  week. Every count links to the list showing exactly those tasks. [Graph](guide/screens/graph.md)
 - **Calendar** -- month, week and day views of finished runs, planned starts, due dates,
-  scheduled jobs and quota resets. [guide/screens/calendar.md](guide/screens/calendar.md)
+  scheduled jobs and quota resets. [Calendar](guide/screens/calendar.md)
 - **Scheduled** -- planned starts, due dates and a read-only mirror of scheduled jobs per host.
-  [guide/screens/calendar.md](guide/screens/calendar.md)
+  [Calendar and Scheduled](guide/screens/calendar.md)
 - **Finance** -- Spend, Risk and Paths views of cost, quota and the cheapest way to route work.
-  [guide/screens/finance.md](guide/screens/finance.md)
-- **Wiki** -- a read-only view of a folder of markdown notes, with search through a QMD server and a file scan as
-  the fallback.
+  [Finance](guide/screens/finance.md)
+- **Wiki** -- a read-only view of a folder of markdown notes (optional), with search through a QMD server and a file
+  scan as the fallback. [Projects](guide/screens/projects.md)
 - **Attachments** -- review files that agents upload to a task (images, audio, video, PDF, text), shown in the panel.
 
 ## Built with
@@ -61,5 +60,5 @@ or personal e-mail addresses. Examples use the demo seed names from `db/seed/exa
 
 ## Licence
 
-MIT (the `LICENSE` file on GitHub). Shared as is; no warranty. Security reports per
-[SECURITY.md](https://github.com/agent7jacob-7177/taskdesk/blob/main/SECURITY.md).
+MIT ([LICENSE](https://github.com/agent7jacob-7177/taskdesk/blob/main/LICENSE)). Shared as is; no warranty.
+Security reports per [SECURITY.md](https://github.com/agent7jacob-7177/taskdesk/blob/main/SECURITY.md).
