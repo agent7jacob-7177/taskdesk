@@ -195,8 +195,11 @@ never edited: its sha256 is in the ledger, and `apply.py` refuses (exit 2) when 
 overrides). Several functions pin `search_path` to the schema they were created in, so `apply.py` sets exactly the
 target schema. `python3 db/apply.py --help` lists the rest (`--site-dir`, `--seed`, `--skip-roles`).
 
-Restoring data into a fresh build: `pg_restore --data-only --disable-triggers -d <db> <dump>` (disable triggers so
-the chat NOTIFY trigger stays quiet). The fresh build already records the baseline in `schema_migrations`.
+Restoring data into a fresh build: `python3 db/apply.py --dsn <dsn> --fresh --no-seed` (skip the example seed so
+the restore brings in the real site data), then `pg_restore --data-only --disable-triggers -L keep.list -d <db> <dump>`
+where `keep.list` contains only the `TABLE DATA` and `SEQUENCE SET` entries for the build's own public tables (not
+`schema_migrations`, not legacy tables the build has never seen). This avoids row-clash and missing-table errors that
+a bare `pg_restore --data-only` on the whole dump produces (reported on #1660).
 
 ## Licence
 
