@@ -29,10 +29,10 @@ schema and writes only notes, comments and answers, also through SQL functions.
 | --- | --- | --- |
 | `queued` | Ready to be claimed | Created by `task_plan` / `task_enqueue`, or released from hold |
 | `claimed` | A dispatcher has taken it | `task_claim` |
-| `running` | Work is in progress | `task_work_start` |
-| `done` | Work finished successfully | `task_close` |
-| `failed` | Work did not succeed | `task_finish` or `task_crashed` |
-| `blocked` | A dependency failed or the task is in error | `task_finish` or `task_crashed` |
+| `running` | Work is in progress | `task_start` (a dispatcher's claimed task) or `task_work_start` (work the main agent does itself) |
+| `done` | Work finished successfully | `task_close` or `task_finish` |
+| `failed` | Work did not succeed | `task_finish`, or `task_crashed` once no attempts are left |
+| `blocked` | The worker reported it cannot go on | `task_finish` |
 | `cancelled` | The task was cancelled | `task_cancel` |
 | `hold` | Paused, waiting for something | `task_hold`, dependency changes, or a scheduled planned start |
 
@@ -80,7 +80,7 @@ on planned starts, due dates and the scheduled-jobs mirror.
 | `task_reopen(id, actor[, hold])` | Move done/cancelled back to queued |
 | `task_hold(id, actor)` | Put a task on manual hold |
 | `task_release(id, actor[, force])` | Release from hold to queued |
-| `task_crashed(id, claimer, reason)` | Mark a task as failed or blocked |
+| `task_crashed(id, claimer, reason)` | Requeue a crashed task while attempts remain, otherwise mark it failed |
 | `task_finish(id, actor, status[, result, url, error])` | Complete a task with a status |
 | `task_heartbeat(id, claimer, progress)` | Send progress while running |
 | `task_reap()` | Clean up stale claimed/running tasks |
@@ -118,12 +118,14 @@ on planned starts, due dates and the scheduled-jobs mirror.
 | `res_request(...)` | Request a resource lease |
 | `res_renew(id, token)` | Renew a lease |
 | `res_release(id, token[, reason])` | Release a lease |
-| `res_take(resource, agent, holder[, ...])` | Take a resource from the queue |
+| `res_take(resource, agent, holder, actor[, ...])` | Take a resource from the queue |
 | `res_end(id, reason, actor)` | End a resource |
 | `res_expire_lapsed(resource)` | Expire lapsed leases |
 | `res_grant_next(resource)` | Grant the next queued request |
 | `res_reap()` | Reap stale lease entries |
 | `res_release_task(task_id, reason)` | Release a task-bound lease |
+| `res_release_stopped(task_id, actor)` | Release a stopped task's granted leases once its worker has stopped |
+| `res_renew_task(task_id, actor)` | Renew every granted lease of a claimed or running task |
 | `res_settle(resource)` | Settle a resource queue |
 | `res_view(id)` | View a lease |
 | `res_effective_priority(request)` | Compute effective priority |
