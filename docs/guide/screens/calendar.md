@@ -49,13 +49,13 @@ resets.
 
 **What you can do.**
 
-- Click a day cell to open the Day view. Click the Week column total to
+- Click a day's number to open the Day view. Click the Week column to
   open the Week view.
 - Use the Month | Week | Day switcher to change views.
 - Toggle filters: Done, Running, Planned start, Due, Jobs: notable, Jobs:
   every run, Quota resets. Toggles are links that preserve the current
   month.
-- Use the Lane dropdown (a details element) to filter to one lane.
+- Use the Lane menu to filter to one lane.
 - Navigate to previous / next month or jump to Today.
 - The "+N more" link on a day cell opens the Day view.
 - The lane-coloured segments under a done count each link to `/list` with
@@ -269,16 +269,16 @@ tasks it is linked to.
 ## Quota resets
 
 Quota reset data comes from Prometheus and is optional. If Prometheus is
-unreachable or the scrape is stale, the page shows "quota data unavailable"
-in the Subscriptions row of the Week and Day views and sets `stale` in the
-Month view footer. No error is displayed; the rest of the calendar
-functions normally.
+unreachable or the scrape is stale, that provider gives no reset events, and
+the page shows "quota data unavailable" in the Subscriptions row of the Week
+and Day views and in the Month view footer. No error is displayed; the rest of
+the calendar works normally.
 
 The Month view shows chips for weekly resets (for example "Claude weekly
 reset 20:00 · 33% used") and the current day or tomorrow's 5-hour resets.
 The Week and Day views show Subscriptions row markers with the provider,
 window, and usage percentage.
 
-When no quota data is configured, the Subscriptions row does not appear in
-the Week and Day views, and the Quota resets toggle in the filter bar is
-off by default.
+Without a Prometheus that serves these metrics, the same rule applies: no quota
+chips or markers appear, and "quota data unavailable" shows as above. The Quota
+resets toggle is on by default; turning it off hides the Subscriptions row.
