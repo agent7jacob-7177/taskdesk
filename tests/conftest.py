@@ -81,7 +81,7 @@ def db(schema):
     """A connection into the throwaway schema with empty task tables."""
     conn = _connect()
     conn.execute(
-        "TRUNCATE agent_notes, agent_project_events, agent_task_deps, "
+        "TRUNCATE agent_lane_pause, agent_notes, agent_project_events, agent_task_deps, "
         "agent_task_events, agent_tasks, agent_projects CASCADE"
     )
     yield conn
