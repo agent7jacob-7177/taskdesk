@@ -34,7 +34,7 @@ resets.
   dated items. The total links to the Week view for that Sunday.
 - **Weekday header row.** The day abbreviations (Sun through Sat). Weeks
   run Sunday to Saturday.
-- **Day cells.** Past days display a large done count, a 6 px lane-coloured
+- **Day cells.** Past days display a large done count, a 6 px lane-colored
   bar (widths proportional to each lane's share), and the top two
   projects by done count. The count links to
   `/list?done_on={date}&assignee={lane}`. A heat shade (up to 20%)
@@ -44,7 +44,7 @@ resets.
 - **Chips.** Up to three per cell, then "+N more" (links to the day view):
   due date (red flag), planned start (triangle), one-off job (diamond),
   weekly job (recirculate), and quota reset (circular arrow).
-- **Lane legend.** Lane colours in the bar under each count.
+- **Lane legend.** "Lane colours in the bar under each count", one swatch per lane.
 - **Footer.** Notes on hidden high-frequency jobs, quota data status.
 
 **What you can do.**
@@ -58,12 +58,12 @@ resets.
 - Use the Lane menu to filter to one lane.
 - Navigate to previous / next month or jump to Today.
 - The "+N more" link on a day cell opens the Day view.
-- The lane-coloured segments under a done count each link to `/list` with
+- The lane-colored segments under a done count each link to `/list` with
   the same day and lane filters.
 
 **Data.** `calendar_done_daily()` for done counts by day, lane and project;
-`calendar_runs()` for running tasks; `calendar_dated()` for planned starts
-and due dates; `agent_schedules` for job occurrences; quota data from
+`agent_task_dash` for today's running and queued counts; `calendar_dated()`
+for planned starts and due dates; `agent_schedules` for job occurrences; quota data from
 Prometheus.
 
 **On a phone.** Below 720 pixels the month becomes a list of week groups.
@@ -101,7 +101,7 @@ across lanes during a specific week.
 - **Now line.** A vertical line at the current time with a "now HH:MM"
   pill below the grid.
 - **Future area.** A hatched area to the right of the now line.
-- **Scheduled jobs rows.** High-frequency jobs show one grey band with the
+- **Scheduled jobs rows.** High-frequency jobs show one gray band with the
   day's run count and status. Hourly and daily jobs show ticks (solid
   for past runs, dotted for future, red for failures). Weekly and one-off
   jobs show labelled chips.
@@ -198,8 +198,8 @@ jobs organized by host.
   ("Starts HH:MM"), due dates ("Due HH:MM" or "was due {Mon DD}"),
   one-shot jobs, and recurring jobs (runs at least 36 hours apart).
   Items show the task number, title, assignee, or job name and host.
-- **Recurring jobs table.** Tables of recurring jobs (daily and more
-  frequent jobs) organized by host. Each table shows host name with
+- **Recurring jobs table.** One table per host with every job that is
+  not one-shot. Each table shows host name with
   "as of HH:MM" when stale, and columns for Name (links to job page),
   Source, Schedule, Kind (script, agent, or agent wakes on change),
   Last run, and Next run. Paused jobs show a "paused" badge. Removed
