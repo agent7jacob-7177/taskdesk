@@ -10,26 +10,21 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      PG_TEST_DSN: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
+      - name: throwaway PostgreSQL 18
+        run: .github/pg-start.sh 18 && echo "PG_TEST_DSN=$(grep '^PG_BASE=' "$GITHUB_ENV" | tail -1 | cut -d= -f2-)/postgres" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run pytest -q -rs
+      - name: stop PostgreSQL
+        if: always()
+        run: ${PG_STOP:-true}
 
   # Tasks 1656, 1682: a new install from the public db/ alone, on PostgreSQL 16, 17 and 18. An empty database gets the
   # roles (taskdesk_owner and the group roles), the extensions, 000_baseline.sql and the example seed through
@@ -37,33 +32,32 @@ jobs:
   # least-privilege path is the one tested; every object must belong to taskdesk_owner. The app connects as the
   # restricted role taskdesk_app, without a wiki folder, and deploy/smoke.sh checks the pages read-only.
   fresh-install:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        pg: ["16", "17", "18"]
-    services:
-      postgres:
-        image: postgres:${{ matrix.pg }}
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+        # agent07 has PostgreSQL 18 binaries only (its Patroni node); 16 and 17 run on GitHub-hosted runners
+        # whenever the repo variable CI_RUNNER is unset.
+        pg: ${{ fromJSON(vars.CI_RUNNER && '["18"]' || '["16", "17", "18"]') }}
     env:
-      SUPERUSER_DSN: postgresql://postgres:postgres@localhost:5432/taskdesk_fresh
-      ADMIN_DSN: postgresql://ci_admin:ci-only-admin-password@localhost:5432/taskdesk_fresh
       APP_PASSWORD: ci-only-app-password
     steps:
       - uses: actions/checkout@v7
+      - name: throwaway PostgreSQL ${{ matrix.pg }}
+        run: |
+          .github/pg-start.sh ${{ matrix.pg }}
+          base=$(grep '^PG_BASE=' "$GITHUB_ENV" | tail -1 | cut -d= -f2-)
+          port=${base##*:}
+          echo "SUPERUSER_DSN=$base/taskdesk_fresh" >> "$GITHUB_ENV"
+          echo "ADMIN_DSN=postgresql://ci_admin:ci-only-admin-password@127.0.0.1:$port/taskdesk_fresh" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync --frozen
       - name: empty database and a non-superuser administrator
         run: |
-          psql postgresql://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 \
+          psql "$PG_BASE/postgres" -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE ci_admin LOGIN CREATEROLE PASSWORD 'ci-only-admin-password'" \
             -c 'CREATE DATABASE taskdesk_fresh OWNER ci_admin'
           psql "$ADMIN_DSN" -Atc 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user' | grep -qx f
@@ -81,16 +75,23 @@ jobs:
         run: psql "$SUPERUSER_DSN" -X -v ON_ERROR_STOP=1 -f .github/fresh-install-asserts.sql
       - name: the app against the new database (no wiki folder), then the smoke
         env:
-          TASKDESK_DSN: postgresql://taskdesk_app:${{ env.APP_PASSWORD }}@localhost:5432/taskdesk_fresh
           TASKDESK_OPEN_LAN: "1"
           TASKDESK_CONFIG_DIR: ${{ runner.temp }}/taskdesk-config
           TASKDESK_GRAFANA_FALLBACK_URL: ""
         run: |
           mkdir -p "$TASKDESK_CONFIG_DIR"
-          uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port 8787 > app.log 2>&1 &
-          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:8787/healthz >/dev/null && break; sleep 1; done
+          export TASKDESK_DSN="postgresql://taskdesk_app:$APP_PASSWORD@127.0.0.1:$PG_PORT/taskdesk_fresh"
+          # a free port: the live Task Desk on agent07 already listens on 8787
+          app_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+          uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port "$app_port" > app.log 2>&1 &
+          app_pid=$!
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:$app_port/healthz >/dev/null && break; sleep 1; done
           ok=0
-          bash deploy/smoke.sh http://127.0.0.1:8787 || ok=1
-          curl -s http://127.0.0.1:8787/wiki | grep -q 'No wiki folder is configured' || ok=1
+          bash deploy/smoke.sh http://127.0.0.1:$app_port || ok=1
+          curl -s http://127.0.0.1:$app_port/wiki | grep -q 'No wiki folder is configured' || ok=1
           if grep -q Traceback app.log; then echo "Traceback in the app log"; ok=1; fi
+          kill "$app_pid" || true
           [ "$ok" = 0 ] || { cat app.log; exit 1; }
+      - name: stop PostgreSQL
+        if: always()
+        run: ${PG_STOP:-true}
