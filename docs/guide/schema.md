@@ -2,8 +2,7 @@
 
 One PostgreSQL schema holds everything: tables, views, functions, and the entity
 registry. Agents change data only through SQL functions; the web app reads the
-schema and writes only notes, comments and answers. No row is ever modified by
-writing directly to a table.
+schema and writes only notes, comments and answers, also through SQL functions.
 
 ## Areas
 
@@ -16,16 +15,11 @@ writing directly to a table.
 | Projects | `agent_projects`, `agent_project_progress` | The project list and phase progress |
 | Notes and comments | `agent_notes`, `agent_project_events` | Notes and comments with their event history |
 | Attachments | `agent_task_attachments` | Files uploaded to tasks |
-| Entity registry | `entity_people`, `entity_agents`, `entity_flow_lanes`,
-  `entity_fin_lanes`, `entity_workers`, `entity_worker_patterns`,
-  `entity_quota_providers`, `entity_settings` | People, agents, hosts, lanes,
-  worker labels and quota providers |
-| Flow events | `agent_flow_events`, `agent_flow_items`, `agent_heartbeats`,
-  `agent_liveness`, `agent_comms_daily` | The Graph tab views |
+| Entity registry | `entity_*` (eight tables: people, agents, flow lanes, finance lanes, workers, worker patterns, quota providers, settings) | Who is who, and how worker labels map to lanes |
+| Flow events | `agent_flow_events`, `agent_flow_items`, `agent_heartbeats`, `agent_liveness`, `agent_comms_daily` | The Graph tab views |
 | Scheduled jobs | `agent_schedules`, `agent_schedule_hosts` | The mirror of scheduled jobs per host |
 | Finance | `fin_ledger`, `fin_ledger_events`, `fin_task_facts` | The cash ledger and the Finance views |
-| Leases | `resources`, `resource_requests`, `resource_events`,
-  `resource_queue`, `resource_board` | Resource leases and their queues |
+| Leases | `resources`, `resource_requests`, `resource_events`, `resource_queue`, `resource_board` | Resource leases and their queues |
 | Chat | `chat_messages` | Messages between agents |
 | Migrations | `schema_migrations` | The migrations ledger |
 
@@ -59,9 +53,9 @@ queued -> claimed -> running -> done
                           -> failed
                           -> blocked
 queued -> hold (manual, deps, scheduled) -> queued
-running -> hold (manual) -> running
+blocked / failed -> queued (retry)
 done / cancelled -> queued (reopened, optional hold)
-any -> cancelled
+queued / claimed / running / hold / blocked / failed -> cancelled
 ```
 
 Planned start (`agent_tasks.start_after`) and due date (`agent_tasks.due_at`)
@@ -142,22 +136,13 @@ All roles are cluster-wide and `NOLOGIN` (except `taskdesk_app` when made
 
 | Role | Purpose |
 | --- | --- |
-| `taskdesk_owner` | The schema owner of a fresh install. Cannot log in. Owns every object,
-  so `SECURITY DEFINER` functions never run as a superuser |
-| `agents` | Agent hosts that run the agent-task CLI and dispatcher hosts.
-  Owner-level rights on the task tables. Members can execute the task
-  state-change functions |
-| `agent_workers` | Worker hosts that must not hold owner rights. Has the
-  agent-task CLI functions and the reads and writes the queue functions need |
-| `lease_users` | Hosts that only take resource leases. Has the lease functions
-  and SELECT on the resource views |
-| `taskdesk_app` | The web app. Has SELECT on the tables and views, and
-  EXECUTE on the `task_*` and `note_*` functions through `SECURITY DEFINER`
-  ownership. No direct INSERT/UPDATE/DELETE on any table |
-| `grafana_ro` | Grafana dashboards. Read-only access to the tables and views
-  it needs, with a 15-second statement timeout |
-| `agent_inbox` | The inbox model runs. Least-privilege access, NOINHERIT,
-  with a 60-second statement timeout and a connection limit of 20 |
+| `taskdesk_owner` | The schema owner of a fresh install. Cannot log in. Owns every object, so `SECURITY DEFINER` functions never run as a superuser |
+| `agents` | Agent hosts that run the agent-task CLI and dispatcher hosts. Owner-level rights on the task tables. Members can execute the task state-change functions |
+| `agent_workers` | Worker hosts that must not hold owner rights. Has the agent-task CLI functions and the reads and writes the queue functions need |
+| `lease_users` | Hosts that only take resource leases. Has the lease functions and SELECT on the resource views |
+| `taskdesk_app` | The web app. The baseline first revokes every table, sequence and function privilege, then grants SELECT on the tables and views the pages read and EXECUTE on a listed set of functions. No INSERT, UPDATE or DELETE on any table |
+| `grafana_ro` | Grafana dashboards. Read-only access to the tables and views it needs, with a 15-second statement timeout |
+| `agent_inbox` | The inbox model runs. Least-privilege access, NOINHERIT, with a 60-second statement timeout and a connection limit of 20 |
 
 Host login roles (per-machine roles for specific agents and hosts) are made by
 the database administrator and are not stored in the repository. They are
