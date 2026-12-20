@@ -355,7 +355,23 @@ def build(conn, args, db_dir, todo, pending, known):
         print(f"applied  {n}")
     history_report(ledger(conn), known, False)
 
+    seed_dir = None if args.no_seed else args.seed or (db_dir / "seed" / "example" if args.fresh else None)
+    if seed_dir is not None:
+        if not Path(seed_dir).is_dir():
+            print(f"seed directory {seed_dir} not found", file=sys.stderr)
+            return 1
+        for path in seed_files(seed_dir):
+            try:
+                run_script(conn, path)
+            except psycopg.Error as exc:
+                print(f"FAILED   seed {path.name}: {exc}", file=sys.stderr)
+                return 1
+            print(f"seeded   {path.name}")
+
     if args.site_dir:
+        # roles.sql and owners.sql need CREATEROLE / object ownership: run as the connecting admin.
+        # Reset before them; SET ROLE back if anything follows (nothing does here, so no SET ROLE after).
+        conn.execute("RESET ROLE")
         extra = [] if args.skip_roles else ["roles.sql"]
         if args.site_owners:
             extra.append("owners.sql")
@@ -371,18 +387,6 @@ def build(conn, args, db_dir, todo, pending, known):
                 return 1
             print(f"applied  site {name}")
 
-    seed_dir = None if args.no_seed else args.seed or (db_dir / "seed" / "example" if args.fresh else None)
-    if seed_dir is not None:
-        if not Path(seed_dir).is_dir():
-            print(f"seed directory {seed_dir} not found", file=sys.stderr)
-            return 1
-        for path in seed_files(seed_dir):
-            try:
-                run_script(conn, path)
-            except psycopg.Error as exc:
-                print(f"FAILED   seed {path.name}: {exc}", file=sys.stderr)
-                return 1
-            print(f"seeded   {path.name}")
     return 0
 
 
