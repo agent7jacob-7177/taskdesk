@@ -39,7 +39,7 @@ per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-line
 2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
    GitHub Actions (private repos). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
    at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
-   Mon 09:12" (stale = older than 15 min, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
+   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
    reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
    "overage $0.00" from `github_actions_net_usd`. A provider with no series shows the empty state "No reading".
 3. **History** (task 1797): % used over the last 7 days, one SVG at full content width; series Claude 5 h, Claude
@@ -176,3 +176,9 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 
 ## Built differently / gaps
 (Workers add a section per task here.)
+
+### Task 1795
+- Actions is stale only after 4 h, not 15 min: its collector runs every 3 h (`ACTIONS_STALE_DELTA`). Claude and
+  Antigravity keep the 15 min rule.
+- `usage()` reads one metric per request (19 instant queries, cached 60 s by `quota._get`); a cold read took 0.02 s on
+  the home network.

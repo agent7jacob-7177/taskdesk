@@ -1,0 +1,187 @@
+{
+  "claude_max_utilization_percent": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "claude_max_utilization_percent", "host": "host-a", "window": "5h"}, "value": [1797861065.482, "3.6"]},
+        {"metric": {"__name__": "claude_max_utilization_percent", "host": "host-a", "window": "7d"}, "value": [1797861065.482, "73.1"]}
+      ]
+    }
+  },
+  "claude_max_resets_at_seconds": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "claude_max_resets_at_seconds", "host": "host-a", "window": "5h"}, "value": [1797861065.482, "1797868800"]},
+        {"metric": {"__name__": "claude_max_resets_at_seconds", "host": "host-a", "window": "7d"}, "value": [1797861065.482, "1797997200"]}
+      ]
+    }
+  },
+  "claude_max_scrape_ok": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "claude_max_scrape_ok", "host": "host-a"}, "value": [1797861065.482, "1"]}
+      ]
+    }
+  },
+  "claude_max_scrape_timestamp_seconds": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "claude_max_scrape_timestamp_seconds", "host": "host-a"}, "value": [1797861065.482, "1797860100"]}
+      ]
+    }
+  },
+  "antigravity_allowance_remaining_percent": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_allowance_remaining_percent", "host": "host-a", "pool": "gemini", "window": "weekly"}, "value": [1797861065.490, "35"]},
+        {"metric": {"__name__": "antigravity_allowance_remaining_percent", "host": "host-a", "pool": "claude_gpt", "window": "weekly"}, "value": [1797861065.490, "35"]},
+        {"metric": {"__name__": "antigravity_allowance_remaining_percent", "host": "host-a", "pool": "gemini", "window": "five_hour"}, "value": [1797861065.490, "50"]},
+        {"metric": {"__name__": "antigravity_allowance_remaining_percent", "host": "host-a", "pool": "claude_gpt", "window": "five_hour"}, "value": [1797861065.490, "45"]}
+      ]
+    }
+  },
+  "antigravity_allowance_resets_at_seconds": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_allowance_resets_at_seconds", "host": "host-a", "pool": "gemini", "window": "weekly"}, "value": [1797861065.490, "1797997200"]},
+        {"metric": {"__name__": "antigravity_allowance_resets_at_seconds", "host": "host-a", "pool": "claude_gpt", "window": "weekly"}, "value": [1797861065.490, "1797997200"]},
+        {"metric": {"__name__": "antigravity_allowance_resets_at_seconds", "host": "host-a", "pool": "gemini", "window": "five_hour"}, "value": [1797861065.490, "1797868800"]},
+        {"metric": {"__name__": "antigravity_allowance_resets_at_seconds", "host": "host-a", "pool": "claude_gpt", "window": "five_hour"}, "value": [1797861065.490, "1797868800"]}
+      ]
+    }
+  },
+  "antigravity_allowance_read_at_seconds": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_allowance_read_at_seconds", "host": "host-a"}, "value": [1797861065.490, "1797860100"]}
+      ]
+    }
+  },
+  "antigravity_signed_in": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_signed_in", "host": "host-a"}, "value": [1797861065.495, "1"]}
+      ]
+    }
+  },
+  "antigravity_runs_today": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_runs_today", "agent": "lane-a", "host": "host-a", "kind": "task", "status": "SUCCESS"}, "value": [1797861065.497, "2"]},
+        {"metric": {"__name__": "antigravity_runs_today", "agent": "lane-b", "host": "host-a", "kind": "task", "status": "SUCCESS"}, "value": [1797861065.497, "3"]},
+        {"metric": {"__name__": "antigravity_runs_today", "agent": "lane-a", "host": "host-a", "kind": "task", "status": "FAILED"}, "value": [1797861065.497, "1"]}
+      ]
+    }
+  },
+  "antigravity_fallbacks_today": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_fallbacks_today", "agent": "lane-a", "host": "host-a", "kind": "task", "reason": "local_qwen"}, "value": [1797861065.498, "1"]},
+        {"metric": {"__name__": "antigravity_fallbacks_today", "agent": "lane-b", "host": "host-a", "kind": "task", "reason": "local_qwen"}, "value": [1797861065.498, "0"]}
+      ]
+    }
+  },
+  "antigravity_tokens_today": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "antigravity_tokens_today", "agent": "lane-a", "host": "host-a", "kind": "task", "direction": "input"}, "value": [1797861065.499, "50000"]},
+        {"metric": {"__name__": "antigravity_tokens_today", "agent": "lane-a", "host": "host-a", "kind": "task", "direction": "output"}, "value": [1797861065.499, "30000"]},
+        {"metric": {"__name__": "antigravity_tokens_today", "agent": "lane-b", "host": "host-a", "kind": "task", "direction": "input"}, "value": [1797861065.499, "20000"]},
+        {"metric": {"__name__": "antigravity_tokens_today", "agent": "lane-b", "host": "host-a", "kind": "task", "direction": "output"}, "value": [1797861065.499, "15000"]}
+      ]
+    }
+  },
+  "github_actions_private_quota_minutes_used": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_private_quota_minutes_used", "host": "host-a"}, "value": [1797861070.000, "1381"]}
+      ]
+    }
+  },
+  "github_actions_private_quota_minutes": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_private_quota_minutes", "host": "host-a"}, "value": [1797861070.000, "2000"]}
+      ]
+    }
+  },
+  "github_actions_private_storage_gb": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_private_storage_gb", "host": "host-a"}, "value": [1797861070.000, "0.51"]}
+      ]
+    }
+  },
+  "github_actions_private_storage_quota_gb": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_private_storage_quota_gb", "host": "host-a"}, "value": [1797861070.000, "0.50"]}
+      ]
+    }
+  },
+  "github_actions_month_hours_elapsed": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_month_hours_elapsed", "host": "host-a"}, "value": [1797861070.000, "17"]}
+      ]
+    }
+  },
+  "github_actions_month_hours_total": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_month_hours_total", "host": "host-a"}, "value": [1797861070.000, "30"]}
+      ]
+    }
+  },
+  "github_actions_net_usd": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_net_usd", "host": "host-a"}, "value": [1797861070.000, "0.00"]}
+      ]
+    }
+  },
+  "github_actions_usage_last_success_timestamp_seconds": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {"metric": {"__name__": "github_actions_usage_last_success_timestamp_seconds", "host": "host-a"}, "value": [1797861070.000, "1797860100"]}
+      ]
+    }
+  }
+}
