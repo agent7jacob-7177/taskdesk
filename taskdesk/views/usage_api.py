@@ -4,51 +4,35 @@ Read-only and behind the login like every page.  Prometheus down or slow
 renders the page with ok=False and empty allowances; the ledger part still
 shows.  Datetimes are ISO 8601 with offset in Eastern time.
 """
-import os
 from datetime import date, datetime
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
-from taskdesk import deps
+from taskdesk import deps, usage
 from taskdesk.db import Database
 from taskdesk.fin_db import FinanceStore, monthly_usd
-from taskdesk.usage import usage as _usage
+from taskdesk.views.flow import local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
 Db = Annotated[Database, Depends(deps.get_db)]
 
-_TZ_CACHE: ZoneInfo | None = None
-
-
-def _tz() -> ZoneInfo:
-    global _TZ_CACHE
-    if _TZ_CACHE is None:
-        _TZ_CACHE = ZoneInfo(os.environ.get("TASKDESK_TZ", "America/New_York"))
-    return _TZ_CACHE
-
-
 def _local_iso(dt: datetime | None) -> str | None:
     """*dt* as ISO 8601 in Eastern (with offset), or None."""
     if dt is None:
         return None
-    return dt.astimezone(_tz()).isoformat()
+    return dt.astimezone(local_tz()).isoformat()
 
 
 @router.get("/api/usage")
 def usage_api(db: Db) -> JSONResponse:
-    now = datetime.now(_tz())
+    now = datetime.now(local_tz())
     store = FinanceStore(db)
     ledger = store.ledger()
 
-    # --- Prometheus usage (never raises) ---
-    try:
-        u = _usage(now=now)
-    except Exception:  # noqa: BLE001
-        u = _usage(now=now)
+    u = usage.usage(now=now)  # never raises: Prometheus down gives ok=False
 
     # --- Subscriptions from ledger ---
     first_of_month = date(now.year, now.month, 1)
