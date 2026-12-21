@@ -182,3 +182,7 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
   Antigravity keep the 15 min rule.
 - `usage()` reads one metric per request (19 instant queries, cached 60 s by `quota._get`); a cold read took 0.02 s on
   the home network.
+
+### Task 1798
+- `/api/usage` computes the subscriptions total itself from `FinanceStore.ledger()`; task 1796's view has its own copy.
+  Task 1800 moves both onto one helper (one rule, one place).
