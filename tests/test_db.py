@@ -271,6 +271,30 @@ def test_release_preview(data):
     assert (preview[admin]["will_release"], preview[admin]["dispatcher_starts"]) == (True, False)
 
 
+def test_release_dependents_keeps_epic_on_hold(data, db):
+    """When a dependency is done, tasks are queued but epics stay on hold (task 1777)."""
+    dep = make(data, "dep")
+    epic = make(data, "epic", kind="epic", depends_on=[dep])
+    task = make(data, "task", assignee="beta", depends_on=[dep])
+    # Mark the dependency as done — triggers the AFTER UPDATE trigger
+    data.done(dep, "ok", None, None)
+    # Epic stays on hold with manual reason
+    assert (row(db, epic)["status"], row(db, epic)["hold_reason"]) == ("hold", "manual")
+    # The trigger fires with actor 'deps'
+    evt = db.execute(
+        "SELECT actor, detail FROM agent_task_events WHERE task_id = %s AND kind = 'released'",
+        (epic,)).fetchone()
+    assert evt["actor"] == "deps"
+    assert "epic stays on hold" in evt["detail"]
+    # Task is queued normally — trigger fires with actor 'deps'
+    assert row(db, task)["status"] == "queued"
+    assert row(db, task)["hold_reason"] is None
+    evt = db.execute(
+        "SELECT actor FROM agent_task_events WHERE task_id = %s AND kind = 'released'",
+        (task,)).fetchone()
+    assert evt["actor"] == "deps"
+
+
 def test_create_passes_every_field_and_records_the_actor(data, db):
     parent, dep = make(data), make(data)
     task_id = data.create({
