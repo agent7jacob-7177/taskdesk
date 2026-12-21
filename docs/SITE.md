@@ -133,7 +133,8 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
 - Workflow `.github/workflows/pages.yml`: `build` on pull requests, on main (path filtered) and on manual dispatch;
   on main or dispatch it uploads the Pages artifact. `deploy` runs only on main or dispatch and only when the repo
   variable `PAGES_DEPLOY` is `true`; only that job has `pages: write` and `id-token: write`.
-- Theme: Material look of Zensical, light and dark with a toggle (default: system), search on, `font: false`.
+- Theme: Material look of Zensical, light and dark with a toggle (default: system), search on, `font: false`; logo
+  and favicon `docs/assets/logo.svg` (a copy of `taskdesk/static/img/logo.svg`).
   The logo and favicon are `docs/assets/logo.svg`, a copy of `taskdesk/static/img/logo.svg`.
 - Excluded from the build: `ATTACHMENTS_PLAN.md`, `SITE.md`, and `USAGE.md` (it is not in the contract nav).
 - Missing nav pages and images are warnings (14 at the time of writing). The publish row turns on strict mode.
