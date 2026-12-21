@@ -86,7 +86,9 @@ def _renewal(row: dict, today: date) -> str:
     return "–"
 
 
-def _subscriptions(store, today: date) -> dict:
+def subscriptions(store, today: date) -> dict:
+    """Running subscription and account rows from the ledger, each with this month's share, plus the total and how many
+    have no known price (one place for the view and GET /api/usage)."""
     first = today.replace(day=1)
     rows = []
     for r in store.ledger():
@@ -111,7 +113,7 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
     now = (now or datetime.now(UTC)).astimezone(tz)
     u = usage_mod.usage(now)
     today = now.date()
-    subs = _subscriptions(store, today)
+    subs = subscriptions(store, today)
     nxt = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
     month_end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
     cards = [_card(a, now, tz, month_end) for a in u.allowances] if u.ok else []
