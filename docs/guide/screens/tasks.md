@@ -13,7 +13,7 @@ Route `/board` · template `taskdesk/templates/board/page.html` ·
 view `taskdesk/views/board.py`
 
 **Purpose.** The Board gives the owner a quick overview of all tasks grouped into six columns by
-status. It is the default landing page after login.
+status. (The app's landing page, `/`, is the main agent's "now" view on the Graph tab.)
 
 **What you see.** At the top, the page title, the project count, and a search box. Below that, a
 row of chips for each project (the project filter), a Phase dropdown, an Assignee dropdown, a Kind
@@ -38,7 +38,7 @@ view with that column's state filter. The search box filters by task ID and titl
 (phases, assignees, projects) come from `db.options()`.
 
 **On a phone.** The phone shows one column at a time. It starts on Needs you when it has cards,
-otherwise To do. A tab bar at the bottom switches between Board, List, Projects, and Grafana.
+otherwise To do. A tab bar at the bottom holds the same sections as the desktop sidebar.
 
 ![Board in dark theme](../shots/board-dark.png)
 
