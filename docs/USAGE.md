@@ -196,3 +196,12 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 - The Claude metered-dollars tile is left out when the weekly reset is unknown. Actions bars show "resets <month
   start>" for the end of the billing month.
 - The `usage.py` "Actions stale" comment now says 4 h.
+
+### Task 1796 review
+- Resets more than 6 days out read "Fri 1 Jan" (a bare weekday read as this week); Actions storage has no reset line
+  (it is a level, not a monthly counter).
+- Read ages over 2 h read "1 h 19 min ago" style; dates in the subscriptions table are "1 Dec 2026" in both columns;
+  a `once` row says "once, spread over N months" and renews "one-time".
+- Section names: "At a glance" (was "Tiles"), "Activity" with one line saying which counts are today and which are the
+  7-day window. Column "Per month", total "Total per month".
+- Phone: the Finance switcher is one row of four (`finance.css`).

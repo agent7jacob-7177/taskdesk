@@ -25,19 +25,26 @@ def tone(pct: float | None, stale: bool = False) -> str:
 
 
 def fmt_reset(t: datetime | None, now: datetime, tz) -> str | None:
-    """"in 2 h 29 min" under 24 h, else "Thu 14:00" (Eastern)."""
+    """"in 2 h 29 min" under 24 h, "Thu 14:00" within 6 days, else "Fri 1 Jan" (Eastern): a bare weekday further
+    out reads as this week."""
     if t is None:
         return None
     delta = t - now
     if timedelta(0) <= delta < timedelta(hours=24):
-        minutes = int(delta.total_seconds() // 60)
-        return f"in {minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"in {minutes} min"
-    return f"{t.astimezone(tz):%a %H:%M}"
+        return f"in {_dur(int(delta.total_seconds() // 60))}"
+    local = t.astimezone(tz)
+    if delta < timedelta(days=6):
+        return f"{local:%a %H:%M}"
+    return f"{local:%a} {local.day} {local:%b}"
+
+
+def _dur(minutes: int) -> str:
+    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
 
 
 def _ago(t: datetime, now: datetime) -> str:
     minutes = max(0, int((now - t).total_seconds() // 60))
-    return f"{minutes} min ago" if minutes < 120 else f"{minutes // 60} h ago"
+    return f"{_dur(minutes)} ago" if minutes < 24 * 60 else f"{minutes // 1440} d ago"
 
 
 def _pct(x: float | None) -> str:
@@ -47,7 +54,7 @@ def _pct(x: float | None) -> str:
 def _card(a, now: datetime, tz, month_end: datetime) -> dict:
     bars = []
     for w in a.windows:
-        reset = w.resets_at or (month_end if a.key == "actions" else None)
+        reset = w.resets_at or (month_end if a.key == "actions" and w.label != "Storage" else None)
         text = fmt_reset(reset, now, tz)
         bars.append({"label": w.label, "pct": w.used_pct, "text": _pct(w.used_pct),
                      "width": 0 if w.used_pct is None else max(0, min(100, w.used_pct)),
@@ -65,7 +72,7 @@ def _card(a, now: datetime, tz, month_end: datetime) -> dict:
 
 def _renewal(row: dict, today: date) -> str:
     if row["cadence"] == "once":
-        return "paid"
+        return "one-time"
     start = row["starts_on"]
     months = 1 if row["cadence"] == "month" else 12
     n = (today.year * 12 + today.month) - (start.year * 12 + start.month)
@@ -75,7 +82,7 @@ def _renewal(row: dict, today: date) -> str:
         y, m = divmod(total, 12)
         due = date(y, m + 1, min(start.day, calendar.monthrange(y, m + 1)[1]))
         if due >= today:
-            return f"{due:%b} {due.day}, {due.year}"
+            return f"{due.day} {due:%b} {due.year}"
     return "–"
 
 
@@ -90,7 +97,8 @@ def _subscriptions(store, today: date) -> dict:
         usd = fin_db.monthly_usd(r, first, None)
         rows.append({"vendor": r["vendor"], "item": r["item"], "unknown": usd is None, "month": usd,
                      "price": float(r["amount_usd"]), "cadence": r["cadence"],
-                     "since": r["starts_on"], "renews": _renewal(r, today)})
+                     "since": r["starts_on"], "renews": _renewal(r, today),
+                     "spread": r["spread_months"] if r["cadence"] == "once" else None})
     if not any(r["vendor"].casefold() == "google" and "ai pro" in r["item"].casefold() for r in rows):
         rows.append({"vendor": "Google", "item": AI_PRO, "unknown": True, "month": None, "price": None,
                      "cadence": "", "since": None, "renews": ""})

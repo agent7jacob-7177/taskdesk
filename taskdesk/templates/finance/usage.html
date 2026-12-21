@@ -1,7 +1,7 @@
 {# Finance, Usage (task 1796; contract docs/USAGE.md). Context: finance_usage.context(). Read-only. #}
 {% from "finance/_macros.html" import sec, kpi %}
 <div class="fin-main fin-usage">
-{% call sec("Tiles") %}
+{% call sec("At a glance") %}
 {% if ok %}
 <div class="kpis u-tiles">
   {% for t in tiles + [sub_tile] %}{{ kpi(t.label, t.text, t.sub, "u-" ~ t.tone if t.tone) }}{% endfor %}
@@ -39,27 +39,27 @@
 
 {% call sec("Subscriptions", "From the Finance ledger: accounts and subscriptions that are still running.") %}
 <table class="u-tbl">
-  <thead><tr><th>Vendor</th><th>Item</th><th>Price</th><th>Since</th><th>Next renewal</th><th class="r">A month</th></tr></thead>
+  <thead><tr><th>Vendor</th><th>Item</th><th>Price</th><th>Since</th><th>Next renewal</th><th class="r">Per month</th></tr></thead>
   <tbody>
   {% for r in subscriptions.rows %}
   <tr{% if r.unknown %} class="u-unk"{% endif %}>
     <td data-l="Vendor"><a href="/finance">{{ r.vendor }}</a></td>
     <td data-l="Item">{{ r.item }}</td>
-    <td data-l="Price">{% if r.price is none %}<span class="none-v">price unknown</span>{% else %}${{ '%.2f'|format(r.price) }}{{ ' / ' ~ r.cadence if r.cadence != 'once' else ' once' }}{% endif %}</td>
-    <td data-l="Since">{{ r.since.isoformat() if r.since else '–' }}</td>
+    <td data-l="Price">{% if r.price is none %}<span class="none-v">price unknown</span>{% else %}${{ '%.2f'|format(r.price) }}{% if r.cadence != 'once' %} / {{ r.cadence }}{% elif r.spread %} once, spread over {{ r.spread }} months{% else %} once{% endif %}{% endif %}</td>
+    <td data-l="Since">{{ '%d %s %d'|format(r.since.day, r.since.strftime('%b'), r.since.year) if r.since else '–' }}</td>
     <td data-l="Next renewal">{{ r.renews or '–' }}</td>
-    <td data-l="A month" class="r">{% if r.month is none %}–{% else %}${{ '%.2f'|format(r.month) }}{% endif %}</td>
+    <td data-l="Per month" class="r">{% if r.month is none %}–{% else %}${{ '%.2f'|format(r.month) }}{% endif %}</td>
   </tr>
   {% else %}
   <tr><td colspan="6" class="none-v">No subscriptions in the ledger.</td></tr>
   {% endfor %}
   </tbody>
-  <tfoot><tr class="u-total"><td colspan="5">Total a month{% if subscriptions.unknown %} <small>+ {{ subscriptions.unknown }} price unknown</small>{% endif %}</td><td class="r">${{ '%.2f'|format(subscriptions.total) }}</td></tr></tfoot>
+  <tfoot><tr class="u-total"><td colspan="5">Total per month{% if subscriptions.unknown %} <small>+ {{ subscriptions.unknown }} price unknown</small>{% endif %}</td><td class="r">${{ '%.2f'|format(subscriptions.total) }}</td></tr></tfoot>
 </table>
 {% endcall %}
 
 {% if ok and activity %}
-{% call sec("Activity today", "The day is the exporter's day.") %}
+{% call sec("Activity", "Antigravity counts are for today; Claude metered is the API-equivalent value of the current 7-day window.") %}
 <div class="kpis u-act">
   {{ kpi("Antigravity runs", "{:,}".format(activity.runs), "today") }}
   {{ kpi("Qwen fallbacks", "{:,}".format(activity.fallbacks), "today") }}
