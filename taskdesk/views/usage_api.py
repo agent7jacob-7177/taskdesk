@@ -4,15 +4,15 @@ Read-only and behind the login like every page.  Prometheus down or slow
 renders the page with ok=False and empty allowances; the ledger part still
 shows.  Datetimes are ISO 8601 with offset in Eastern time.
 """
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
-from taskdesk import deps, usage
+from taskdesk import deps, finance_usage, usage
 from taskdesk.db import Database
-from taskdesk.fin_db import FinanceStore, monthly_usd
+from taskdesk.fin_db import FinanceStore
 from taskdesk.views.flow import local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
@@ -29,31 +29,10 @@ def _local_iso(dt: datetime | None) -> str | None:
 @router.get("/api/usage")
 def usage_api(db: Db) -> JSONResponse:
     now = datetime.now(local_tz())
-    store = FinanceStore(db)
-    ledger = store.ledger()
 
     u = usage.usage(now=now)  # never raises: Prometheus down gives ok=False
 
-    # --- Subscriptions from ledger ---
-    first_of_month = date(now.year, now.month, 1)
-    subs_month_usd = 0.0
-    has_google_ai_pro = False
-
-    for row in ledger:
-        if row["category"] not in ("subscription", "account"):
-            continue
-        if row["removed_at"] is not None:
-            continue
-        ends_on = row.get("ends_on")
-        if ends_on is not None and ends_on < now.date():
-            continue
-        if row["vendor"] == "Google" and "AI Pro" in (row.get("item") or ""):
-            has_google_ai_pro = True
-        usd = monthly_usd(row, first_of_month, None)
-        if usd is not None:
-            subs_month_usd += usd
-
-    subscriptions_unknown = 1 if not has_google_ai_pro else 0
+    subs = finance_usage.subscriptions(FinanceStore(db), now.date())
 
     # --- Build JSON ---
     if u.ok:
@@ -87,7 +66,7 @@ def usage_api(db: Db) -> JSONResponse:
         "read": read_iso,
         "allowances": allowances,
         "today": today,
-        "subscriptions_month_usd": round(subs_month_usd, 2),
-        "subscriptions_unknown": subscriptions_unknown,
+        "subscriptions_month_usd": round(subs["total"], 2),
+        "subscriptions_unknown": subs["unknown"],
         "url": "/finance/usage",
     })

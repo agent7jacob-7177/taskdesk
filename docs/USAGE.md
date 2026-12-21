@@ -5,6 +5,8 @@ metered usage that until now were only on the Grafana dashboard. The plan was ap
 a fourth Finance view next to Spend, Risk and Paths. Read this page before working on any of tasks 1795-1800. Where a
 brief and this page differ, this page wins. If something here is impossible, stop and say so in your result.
 
+**Status:** built and live (tasks 1794-1800, 2026-12-21).
+
 **Decisions:**
 - **D1:** a Finance view, `/finance/usage`, not a tab of its own.
 - **D2:** the history chart covers the last 7 days.
@@ -183,9 +185,6 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 - `usage()` reads one metric per request (19 instant queries, cached 60 s by `quota._get`); a cold read took 0.02 s on
   the home network.
 
-### Task 1798
-- `/api/usage` computes the subscriptions total itself from `FinanceStore.ledger()`; task 1796's view has its own copy.
-  Task 1800 moves both onto one helper (one rule, one place).
 ### Task 1796
 - Border token: the contract says `--line`; the token set has `--bd` (and no `--line`), so cards, bar tracks and table
   rules use `--bd`.
@@ -212,3 +211,7 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
   own 15-minute steps. One query per series; a failing one is left out.
 - The chart geometry (x by time over the 7 days, Eastern day ticks, end labels pushed 14 px apart) is computed in
   `finance_usage.history_chart`; the template only draws it.
+
+### Task 1800
+- The subscriptions rows and total come from one helper, `finance_usage.subscriptions(store, today)`, used by the
+  view and by `GET /api/usage`.

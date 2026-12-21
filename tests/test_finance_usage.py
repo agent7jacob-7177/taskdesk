@@ -197,3 +197,27 @@ def test_history_chart_geometry():
 def test_history_chart_none_without_series():
     from taskdesk.views.flow import local_tz
     assert finance_usage.history_chart({}, NOW, local_tz()) is None
+
+
+def test_subscriptions_helper_filters_and_totals(client, db, data, monkeypatch):
+    """One helper for the view and /api/usage: removed, ended and other-category rows are left out; month, year/12 and
+    once spread over its months add up; both report the same total (task 1800)."""
+    use(monkeypatch, PrometheusDownFetch())
+    today = datetime.now(UTC).date()
+    ledger(db, "Vendor A", "Monthly plan", 100)
+    ledger(db, "Vendor B", "Yearly plan", 120, cadence="year")
+    db.execute(
+        "INSERT INTO fin_ledger (kind, category, vendor, item, amount_usd, cadence, starts_on, spread_months, source,"
+        " created_by) VALUES ('cost', 'account', 'Vendor C', 'One-off fee', 36, 'once', %s, 36, 'test', 'owner')",
+        (today.replace(day=1),))
+    ledger(db, "Vendor D", "Ended plan", 50, ends=date(2026, 1, 31))
+    ledger(db, "Vendor E", "Hardware", 999, category="hardware")
+    ledger(db, "Vendor F", "Removed plan", 70)
+    db.execute("UPDATE fin_ledger SET removed_at = now() WHERE vendor = 'Vendor F'")
+    subs = finance_usage.subscriptions(fin_db.FinanceStore(data), today)
+    assert sorted(r["vendor"] for r in subs["rows"]) == ["Google", "Vendor A", "Vendor B", "Vendor C"]
+    assert subs["total"] == pytest.approx(100 + 10 + 1)
+    assert subs["unknown"] == 1  # the Google AI Pro placeholder
+    api = client.get("/api/usage").json()
+    assert api["subscriptions_month_usd"] == pytest.approx(111)
+    assert api["subscriptions_unknown"] == 1

@@ -1,10 +1,12 @@
 # Finance
 
 The Finance tab shows the project's cost, quota usage, and the cheapest way to route
-work. It has three views: Spend (a financial statement), Risk (how likely work finishes
-on time and within budget), and Paths (numbered suggestions to save money). The owner
-opens Spend to track spending, Risk to plan capacity, and Paths to act on suggestions.
-A projects dropdown left of the Spend | Risk | Paths switcher filters all three views.
+work. It has four views: Spend (a financial statement), Risk (how likely work finishes
+on time and within budget), Paths (numbered suggestions to save money) and Usage (quota
+windows, subscriptions and metered use). The owner opens Spend to track spending, Risk to
+plan capacity, Paths to act on suggestions, and Usage to see how much of each allowance is
+left. A projects dropdown left of the Spend | Risk | Paths | Usage switcher filters the first
+three views; Usage is fleet-wide and says so.
 The figures are computed when the page loads; no model calls are made.
 
 ## Spend
@@ -194,3 +196,39 @@ button changes a task.
 suggestions are computed by `finance_paths.compute()`, which is also called by
 `finance_apply` (the CLI the main agent uses to apply suggestions), so the numbers and
 keys are stable across the page and the CLI.
+
+## Usage
+
+The Usage view is at route `/finance/usage`. It shows the quota windows of the
+subscriptions the agents run on, what the subscriptions cost, and today's metered use, in
+one page. The same numbers are on the Grafana dashboard; this view needs no second tab.
+
+Route `/finance/usage` · template `taskdesk/templates/finance/usage.html` · view
+`taskdesk/views/finance.py` · data `taskdesk/usage.py` (Prometheus) and
+`taskdesk/finance_usage.py` · contract `docs/USAGE.md`
+
+**Purpose.** Answer "how much of each allowance is used, when does it reset, and what do
+I pay for" without opening Grafana.
+
+**What you see.**
+
+- **At a glance**: six tiles: Claude weekly and 5-hour % used, Gemini weekly % used,
+  GitHub Actions minutes and storage % used, and subscriptions per month. Each % is green
+  under 70, amber under 90 and red from 90.
+- **Allowances**: one card per provider (Claude Max, Antigravity Gemini, Antigravity
+  Claude/GPT, GitHub Actions for private repos), two bars each with the reset time, and how
+  old the reading is. A reading older than 15 minutes (4 hours for Actions, whose collector
+  runs every 3 hours) or a signed-out account shows as stale.
+- **Last 7 days**: % used per window every 15 minutes, one line per window. On a phone each
+  window is a bar with its value now and its 7-day maximum.
+- **Subscriptions**: the running subscription and account rows of the Finance ledger with
+  price, start, next renewal and this month's share, plus the monthly total. A provider
+  that has an allowance but no ledger row shows "price unknown".
+- **Activity**: Antigravity runs, local-model fallbacks and tokens today, and Claude's
+  metered (API-equivalent) dollars in the current 7-day window.
+
+**Data.** Prometheus instant and range queries through the cached reader in
+`taskdesk/quota.py` (60 s cache, 2 s timeout), and the `fin_ledger` table. When
+Prometheus does not answer, the tiles and cards say so and the subscriptions still show.
+`GET /api/usage` returns the same numbers as JSON for desktop clients.
+
