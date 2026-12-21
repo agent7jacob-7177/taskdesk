@@ -39,8 +39,7 @@ ledger.
 - **Daily metered chart** (stacked SVG): metered dollars per day, broken down by
   project. A line shows the 7-day quota usage (right axis). Coloured bands mark quota
   windows. The chart shows at most four weeks; a note says when the range is clipped.
-  A second stacked chart shows the same dollars by lane. On phones the charts are
-  replaced by simple percentage bars.
+  A second stacked chart shows the same dollars by lane.
 
 - **Projects table**: for each project, the month total, the to-date total, the per-row
   cost, the share of the to-date total, the committed expected cost (average and P90
@@ -64,6 +63,8 @@ agents make the changes.
 **Data.** Reads `fin_task_facts` (the SQL view), `fin_ledger`, and `fin_ledger_events`
 through `FinanceStore`. The ledger is whole and not split by the project selection. The
 metered period is `cost_usd` on done rows dated by `done_at` in Eastern time.
+
+**On a phone.** The daily charts are replaced by simple percentage bars.
 
 ## Risk
 
@@ -105,8 +106,8 @@ check.
   time. A bar shows the all-lane average; a tick shows the P90. Far-off rows (above
   the cost P90) are listed by newest.
 
-- **Practice change**: a comparison of cost per row before and after a named practice
-  change (hardcoded for the Books project). Both bars share one scale.
+- **Practice change**: a comparison of cost per row before and after one practice
+  change on one project, both named in the code. Both bars share one scale.
 
 **What you can do.** Every count links to `/list` with the appropriate filters. The
 project dropdown filters the committed bars and the far-off rows but not the rate
@@ -115,7 +116,7 @@ button changes a task.
 
 **Data.** Reads `fin_task_facts` and `fin_ledger` through `FinanceStore`. The rate
 manual and lane curves use every done row (fleet-wide). The quota readings come from
-Prometheus. Simulations use `random.Random(1584)` for deterministic results.
+Prometheus. Simulations use a fixed random seed, so the same inputs give the same numbers.
 
 ## Paths
 
@@ -144,9 +145,9 @@ owner can pick which paths to follow.
 - **Numbered suggestions**: cards for each suggestion, showing its number and key, the
   title, the explanation text, the expected saving, the confidence level (high, medium,
   or none), and the number of rows affected. Each card shows how to apply it: comment
-  `apply N` (or `apply N: M` for a re-size) in the Finance epic's comment thread. The
-  comment thread is loaded via htmx from `/notes/task/<epic id>`. The agents then make
-  the change through their ingest job.
+  `apply N` (or `apply N: M` for a re-size) in the comment thread of the task that owns
+  the Finance page. That thread is shown at the end of the page and links to the task. The
+  agents then make the change through their ingest job; nothing else applies a suggestion.
 
   The kinds of suggestions are:
 
@@ -182,7 +183,7 @@ owner can pick which paths to follow.
   taken smallest committed average first.
 
 **What you can do.** Click a suggestion number to jump to its card. Click any count to
-open `/list` with the matching filters. Comment `apply N` in the Finance epic thread to
+open `/list` with the matching filters. Comment `apply N` in the thread on the page to
 take a suggestion; the main agent's ingest job carries it out. The UI is read-only: no
 button changes a task.
 
