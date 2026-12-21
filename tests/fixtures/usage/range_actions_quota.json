@@ -1,0 +1,1 @@
+{"status": "success", "data": {"resultType": "matrix", "result": [{"metric": {"__name__": "github_actions_private_quota_minutes", "host": "host-a"}, "values": [[1797869534, "2000"], [1797870434, "2000"], [1797871334, "2000"], [1797872234, "2000"], [1797873134, "2000"]]}]}}

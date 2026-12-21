@@ -147,7 +147,14 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
         if weekly and weekly.resets_at:
             rows = store.metered_daily(since=weekly.resets_at - timedelta(days=7))
             activity["claude_usd"] = sum(r["usd"] for r in rows)
+    hist = None
+    if u.ok:
+        try:
+            hist = usage_mod.history(now)
+        except Exception:  # noqa: BLE001, S110
+            pass
     return {
         "ready": True, "subtitle": SUBTITLE, "ok": u.ok, "no_reading": NO_READING,
         "tiles": tiles, "sub_tile": sub_tile, "allowances": cards, "subscriptions": subs, "activity": activity,
+        "history": hist,
     }

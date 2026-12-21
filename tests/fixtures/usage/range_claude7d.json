@@ -1,0 +1,1 @@
+{"status": "success", "data": {"resultType": "matrix", "result": [{"metric": {"__name__": "claude_max_utilization_percent", "host": "host-a", "window": "7d"}, "values": [[1797869534, "74.8"], [1797870434, "75"], [1797871334, "75.2"], [1797872234, "75.3"], [1797873134, "75.4"]]}]}}

@@ -287,3 +287,72 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         today={"runs": int(today_runs), "fallbacks": int(today_fallbacks), "tokens": int(today_tokens)},
         read=now,
     )
+
+
+def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[datetime, float]]]:
+    """Return 7-day history: % used over the last 7 days per window.
+
+    Returns dict keyed by series name, each value is list of (datetime, pct).
+    Never raises: a failing series is left out; all failing -> {}.
+    """
+    now = now or datetime.now(UTC)
+    start = int((now - timedelta(days=7)).timestamp())
+    end = int(now.timestamp())
+
+    _series: dict[str, list[tuple[datetime, float]]] = {}
+
+    def _add(name: str, raw: list) -> None:
+        """Parse a range response and add _series[name] only if non-empty."""
+        pts: list[tuple[datetime, float]] = []
+        for item in raw:
+            if isinstance(item, dict):
+                for ts_str in item.get("values", []):
+                    ts = datetime.fromtimestamp(float(ts_str[0]), UTC)
+                    pts.append((ts, float(ts_str[1])))
+            elif isinstance(item, tuple):
+                # Pre-computed: could be (float_ts, val) or (datetime, val)
+                if isinstance(item[0], (int, float)):
+                    pts.append((datetime.fromtimestamp(item[0], UTC), item[1]))
+                else:
+                    pts.append((item[0], item[1]))
+        if pts:
+            _series[name] = pts
+
+    def _range(query: str, fetch=None) -> list[dict]:
+        body = quota._get("/api/v1/query_range", {"query": query, "start": start, "end": end, "step": 900}, fetch=fetch)
+        return body["data"]["result"]
+
+    try:
+        # Claude 5 h
+        _add("Claude 5 h", _range('claude_max_utilization_percent{window="5h"}', fetch))
+        # Claude weekly
+        _add("Claude weekly", _range('claude_max_utilization_percent{window="7d"}', fetch))
+        # Gemini weekly: remaining -> used = 100 - remaining
+        raw_gem = _range('antigravity_allowance_remaining_percent{pool="gemini",window="weekly"}', fetch)
+        _add("Gemini weekly", [(ts, 100.0 - val) for ts, val in _flatten(raw_gem)])
+        # Claude/GPT weekly
+        raw_cg = _range('antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"}', fetch)
+        _add("Claude/GPT weekly", [(ts, 100.0 - val) for ts, val in _flatten(raw_cg)])
+        # Actions minutes %
+        raw_used = _range("github_actions_private_quota_minutes_used", fetch)
+        raw_quota = _range("github_actions_private_quota_minutes", fetch)
+        used_map = {int(ts): float(val) for ts, val in _flatten(raw_used)}
+        quota_val = float(_flatten(raw_quota)[0][1]) if _flatten(raw_quota) else None
+        if quota_val and quota_val > 0:
+            pts: list[tuple[datetime, float]] = []
+            for ts in used_map:
+                pts.append((datetime.fromtimestamp(ts, UTC), 100.0 * used_map[ts] / quota_val))
+            _add("Actions minutes", pts)
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+    return _series
+
+
+def _flatten(result: list[dict]) -> list[tuple[float, float]]:
+    """Extract (timestamp, value) pairs from a range result."""
+    out: list[tuple[float, float]] = []
+    for item in result:
+        for ts_str in item.get("values", []):
+            out.append((float(ts_str[0]), float(ts_str[1])))
+    return out
