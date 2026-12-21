@@ -1,10 +1,10 @@
 # Graph
 
-The Graph tab shows two things. "Tasks this week" is a Sankey chart of every task worked on in the last 7 days,
-showing where they came from and where they ended up. The other four views track the main agent's work: the
-Heartbeat rail ("now"), swimlanes ("lanes"), a 24-hour dial ("clock"), and a bow-tie of the last 7 days ("week").
-Clicking the logo or pressing `/` opens the "now" view. Every count and every chart part links to `/list` with
-the same filters, so the list shows exactly those tasks. Live parts refresh on the minute.
+The Graph tab shows two things. "Tasks this week" is a Sankey chart of every task worked on in the last 7 days, showing
+where they came from and where they ended up. The other views track the main agent's work: the Heartbeat rail ("now"),
+swimlanes ("lanes"), a 24-hour dial ("clock") with its wall view, and a bow-tie of the last 7 days ("week"). The app's
+root page `/` and the logo open the "now" view. Every count and every chart part links to `/list` with the same filters,
+so the list shows exactly those tasks. Live parts refresh on the minute.
 
 ## Tasks this week
 
@@ -87,13 +87,12 @@ opens this to track which destinations are active right now.
 - The main agent's heartbeat line below the input rows.
 - One swimlane per destination that had work. Each hand-off is a bar from out to back. Bars packed into rows
   never overlap. Still-out bars are dashed and end in a ring at the "now" line. Bars that went out before the
-  window start with a "left-pointing single angle" character.
+  window start with a `‹` mark.
 - A striped bar for work carried over from earlier ("N carried over, still out · oldest ...").
 - A legend below the chart showing each lane with its count.
 - A footnote with the number of no-model script checks.
 
-**What you can do.** Clicking a task bar opens the task. Bars that went out before the window are marked with
-the "left-pointing single angle" character. The block reloads itself every 60 seconds.
+**What you can do.** Clicking a task bar opens the task. The block reloads itself every 60 seconds.
 
 **Data.** `agent_flow_events` for arrivals and scheduled runs, `agent_flow_items` for hand-offs, and
 `agent_heartbeats` for the collector. Reads are in `FlowStore` (`events`, `overlapping`, `collector`,
@@ -136,15 +135,15 @@ The block reloads itself every 60 seconds.
 **On a phone.** The dial is replaced by bars showing the owner's inputs per hour (or per 5 minutes on the 1-hour
 face). The Rhythm stats stay visible.
 
-## Week (wall clock)
+## Wall view
 
 ![A full-screen clock wall view for a monitor](../shots/graph-wall.png)
 
 Route `/graph/clock/wall`, `/graph/clock/wall/live` · template `taskdesk/templates/graph/clock_wall.html` ·
 view `taskdesk/views/flow.py`
 
-**Purpose.** Display the clock on a wall-mounted monitor. This is its own page without app chrome, dark by
-default unless `?theme=light|auto`.
+**Purpose.** Display the clock on a wall-mounted monitor. The clock view's "Wall view" link opens it. This is its own
+page without app chrome, dark by default unless `?theme=light|auto`.
 
 **What you see.**
 
@@ -162,7 +161,7 @@ reloads every 6 hours after checking that the server is healthy.
 **Data.** Same as the clock view: `agent_flow_events`, `agent_flow_items`, and `agent_heartbeats`. The dial
 is the template `graph/_clock_dial.html` shared with `/graph/clock`.
 
-## In and out
+## Week (in and out)
 
 ![A bow-tie chart showing seven days of work flowing through the main agent](../shots/graph-inout.png)
 
@@ -175,8 +174,8 @@ the main agent in the middle. The owner opens this to review the week's flow.
 **What you see.**
 
 - Sources on the left: "You · desktop + TUI", "chat", "Task Desk", "peer agents", and "Scheduled agent runs".
-  Each has a per-day mini bar chart and a total count. Bars above 120 units are cut to fit and marked with
-  a zig-zag.
+  Each has a per-day mini bar chart and a total count. A row whose bar would be taller than 120 px is cut to fit
+  and marked with a zig-zag and "bar cut to fit".
 - Ribbons connecting each source to the centre, with width proportional to the count.
 - A centre block: the main agent's label, the last 7 days, and the four totals (came in, handed out, came
   back, still out).
