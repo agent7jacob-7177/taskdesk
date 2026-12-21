@@ -1,0 +1,178 @@
+# Usage: contract for the Finance > Usage view (epic 1793)
+
+The owner asked for "a page in Task Desk (and the app) to show the usage stats": subscriptions, quota windows and
+metered usage that until now were only on the Grafana dashboard. The plan was approved on 2026-12-21 (plan row 1792):
+a fourth Finance view next to Spend, Risk and Paths. Read this page before working on any of tasks 1795-1800. Where a
+brief and this page differ, this page wins. If something here is impossible, stop and say so in your result.
+
+**Decisions:**
+- **D1:** a Finance view, `/finance/usage`, not a tab of its own.
+- **D2:** the history chart covers the last 7 days.
+- **D3:** subscriptions come from the Finance ledger; a provider with no ledger row shows "price unknown".
+- **D4:** the Mac app adds a menu-bar line and View > Usage (Cmd+U); it reads `GET /api/usage`.
+
+## Rules for every piece
+- **Read-only.** GET only, no forms of our own, no state buttons. The view embeds no notes thread.
+- **Fleet-wide.** Quotas and subscriptions belong to the accounts, not to projects. The Finance header keeps its
+  projects dropdown on this view (the switcher must not move), and the subtitle says: "Fleet-wide: the project
+  selection does not change this view." Links to other Finance views keep the selection as today.
+- **Never fails.** Prometheus down or slow (2 s timeout) renders the page with the empty state per card; the ledger
+  part still shows. No 500 because of a metric.
+- **One reader.** Every Prometheus call goes through `quota._get` (60 s cache, settings `prometheus_url`). No second
+  HTTP client, no new setting.
+- **Eastern time** for every time shown (`views/flow.local_tz()`); resets as "in 3 h 10 min" under a day, else
+  "Thu 14:00".
+- **Tokens only** (`docs/DESIGN_SYSTEM.md`). Thresholds as the Grafana bands: used `< 70` = `--done` (green),
+  `< 90` = `--needs` (amber), `>= 90` = `--prob` (red). A stale reading is drawn in `--mut` with the word "stale".
+- **Public repo:** fixtures use the placeholder labels below (`host-a`, `lane-a`, `lane-b`), never real host names.
+- **Class names** for this view start with `u-` (`.u-card`, `.u-bar`); never reuse `.chip`, `.kpi` or other shared
+  names with different rules.
+
+## The view (`/finance/usage`)
+
+Top to bottom. Desktop 1440 px: sections full width. Phone 390 px: one column, tiles 2 per row, the subscriptions table as one card
+per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-lines wrap rather than shrink.
+
+1. **Tiles** (one row of six on desktop): Claude weekly used, Claude 5 h used, Gemini weekly used, Actions minutes
+   used, Actions storage used, Subscriptions per month. Each tile: value as `73%` (coloured by threshold), one line
+   under it ("resets Thu 14:00", "16 days left in the month", "$108.33 a month, 1 price unknown").
+2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
+   GitHub Actions (private repos). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
+   at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
+   Mon 09:12" (stale = older than 15 min, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
+   reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
+   "overage $0.00" from `github_actions_net_usd`. A provider with no series shows the empty state "No reading".
+3. **History** (task 1797): % used over the last 7 days, one SVG at full content width; series Claude 5 h, Claude
+   weekly, Gemini weekly, Claude/GPT weekly, Actions minutes. End labels are pushed apart (at least 14 px) so
+   they never overlap; series colours are `--pcs-*` tokens, distinct per series. Phone: a bar per series with its
+   value now and its 7-day maximum.
+4. **Subscriptions**: table of ledger rows with `category in ('subscription','account')` and no `removed_at`, ended
+   rows left out (`ends_on` before today). Columns: vendor, item, price (`amount_usd` + cadence), since (`starts_on`),
+   next renewal (month: same day next month; year: same date next year; once: "paid"), a month (`fin_db.monthly_usd`
+   for the current month). Total row = sum of "a month". Providers shown in Allowances that have no row (Google AI
+   Pro today) get a row "price unknown" with no amount, and the total says "+ 1 price unknown". Each vendor links to
+   `/finance` (Spend).
+5. **Activity today**: Antigravity runs (sum of all `antigravity_runs_today` series), Qwen fallbacks (sum of
+   `antigravity_fallbacks_today`), Antigravity tokens (sum of `antigravity_tokens_today`), and Claude metered dollars
+   in the current 7-day window (`FinanceStore.metered_daily(since=resets_at - 7 days)` summed; link to `/finance`).
+   The day is the exporter's day; the label says "today".
+6. **Links** line at the bottom: "Same numbers in Grafana" (`grafana_url`), "Resets on the Calendar" (`/calendar`).
+
+Empty states: Prometheus down = Tiles and Allowances each show "No reading: Prometheus did not answer"; History is
+hidden; Subscriptions and the ledger part of the tiles still show.
+
+## Data
+
+### Prometheus metrics (task 1795, `taskdesk/usage.py`)
+All instant queries (`/api/v1/query`), except History (`/api/v1/query_range`, `start = now - 7 d`, `step = 900`).
+Prometheus keeps old label sets for some metrics: per provider and window, keep the series with the newest sample.
+
+| Metric | Labels used | Meaning |
+|---|---|---|
+| `claude_max_utilization_percent` | `window` = `5h` \| `7d` | % used (already a percent) |
+| `claude_max_resets_at_seconds` | `window` | next reset, unix s; an idle window slides forward on each scrape |
+| `claude_max_scrape_ok` | - | 1 = last scrape worked |
+| `claude_max_scrape_timestamp_seconds` | - | last scrape, unix s |
+| `antigravity_allowance_remaining_percent` | `pool` = `gemini` \| `claude_gpt`, `window` = `five_hour` \| `weekly` | % LEFT: used = 100 - value |
+| `antigravity_allowance_resets_at_seconds` | `pool`, `window` | next reset, unix s |
+| `antigravity_allowance_read_at_seconds` | - | last read, unix s |
+| `antigravity_signed_in` | - | 1 = signed in (several series: all must be 1) |
+| `antigravity_runs_today` | `agent`, `kind`, `status` | runs today; sum all |
+| `antigravity_fallbacks_today` | `agent`, `kind`, `reason` | fallbacks to local Qwen today; sum all |
+| `antigravity_tokens_today` | `agent`, `kind`, `direction` | tokens today; sum all |
+| `github_actions_private_quota_minutes_used` / `github_actions_private_quota_minutes` | - | minutes used / included this month |
+| `github_actions_private_storage_gb` / `github_actions_private_storage_quota_gb` | - | storage used / included |
+| `github_actions_month_hours_elapsed` / `github_actions_month_hours_total` | - | how much of the billing month has gone |
+| `github_actions_net_usd` | - | overage billed this month |
+| `github_actions_usage_last_success_timestamp_seconds` | - | last good read, unix s |
+
+Recorded response (instant query, labels replaced by placeholders; the real one also carries `host`, `instance`,
+`job`):
+
+```json
+{"status":"success","data":{"resultType":"vector","result":[
+ {"metric":{"__name__":"claude_max_utilization_percent","host":"host-a","window":"5h"},"value":[1797861065.482,"3.6"]},
+ {"metric":{"__name__":"claude_max_utilization_percent","host":"host-a","window":"7d"},"value":[1797861065.482,"73.1"]}]}}
+```
+
+```json
+{"status":"success","data":{"resultType":"vector","result":[
+ {"metric":{"__name__":"antigravity_allowance_remaining_percent","host":"host-a","pool":"gemini","window":"weekly"},"value":[1797861065.490,"35"]},
+ {"metric":{"__name__":"antigravity_runs_today","agent":"lane-a","host":"host-a","kind":"task","status":"SUCCESS"},"value":[1797861065.497,"0"]}]}}
+```
+
+A range query puts its points in `data.result[].values` (a list of `[ts, "value"]`), not `value`.
+
+`usage.py` exposes:
+
+```python
+@dataclass
+class Window:          # one bar
+    label: str         # "5 h", "Weekly", "Minutes", "Storage"
+    used_pct: float | None
+    resets_at: datetime | None   # None for Actions (month end instead)
+    detail: str = ""   # "1,381 of 2,000 min", "0.51 of 0.50 GB"
+
+@dataclass
+class Allowance:       # one card
+    key: str           # "claude", "gemini", "claude_gpt", "actions"
+    name: str          # "Claude Max", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)"
+    windows: list[Window]
+    read_at: datetime | None
+    stale: bool
+    note: str = ""     # "signed out", "month: 66% gone · overage $0.00"
+
+@dataclass
+class Usage:
+    ok: bool           # False = Prometheus did not answer
+    allowances: list[Allowance]
+    today: dict[str, int]   # runs, fallbacks, tokens
+    read: datetime     # when this was computed
+
+def usage(now: datetime | None = None, fetch=None) -> Usage: ...
+def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[datetime, float]]]: ...   # task 1797
+```
+
+### Ledger (task 1796)
+`FinanceStore.ledger()` (exists), filtered as in View 4, and `fin_db.monthly_usd(row, first_of_month, kwh=None)`.
+No new SQL, no migration.
+
+### `GET /api/usage` (task 1798, `taskdesk/views/usage_api.py`)
+Same login rules as every route (`APIRouter(dependencies=[Depends(deps.require_login)])`). Shape:
+
+```json
+{"ok": true, "read": "2026-12-21T15:31:05-05:00",
+ "allowances": [
+  {"key": "claude", "name": "Claude Max", "stale": false, "read_at": "2026-12-21T15:26:00-05:00", "note": "",
+   "windows": [{"label": "5 h", "used_pct": 3.6, "resets_at": "2026-12-21T18:00:00-05:00", "detail": ""},
+               {"label": "Weekly", "used_pct": 73.1, "resets_at": "2026-12-24T14:00:00-05:00", "detail": ""}]}],
+ "today": {"runs": 0, "fallbacks": 0, "tokens": 0},
+ "subscriptions_month_usd": 108.33, "subscriptions_unknown": 1,
+ "url": "/finance/usage"}
+```
+
+Times are ISO 8601 with offset, Eastern. `ok: false` returns 200 with empty `allowances`.
+
+## Files and owners
+
+| Task | Files |
+|---|---|
+| 1794 | `docs/USAGE.md` (this page) |
+| 1795 | `taskdesk/usage.py`, `tests/test_usage.py`, `tests/fixtures/usage/*.json` |
+| 1796 | `taskdesk/views/finance.py` (VIEWS entry + route), `taskdesk/finance_usage.py` (`context(store, sel, lanes)`), `taskdesk/templates/finance/usage.html` + `_usage_*.html`, `taskdesk/templates/finance/_header.html` (switcher entry only), `taskdesk/static/css/finance_usage.css`, `deploy/smoke.sh`, `tests/e2e/walk.py`, `tests/test_finance_usage.py` |
+| 1797 | `taskdesk/usage.py` (`history`, additive), `taskdesk/templates/finance/_usage_history.html`, `finance_usage.css` (additive), `tests/test_usage.py` (additive) |
+| 1798 | `taskdesk/views/usage_api.py`, `taskdesk/app.py` (`ROUTER_MODULES` line), `tests/test_usage_api.py`, `docs/ARCHITECTURE.md` (route table line) |
+| 1799 | private Mac app repo (not here) |
+| 1800 | docs site Finance screens page, this page's "Built differently" |
+
+Views are wired the way the other Finance views are: `VIEWS["usage"] = ("/finance/usage", finance_usage, 1796)` and
+`finance_usage.context(store, sel, now=None, *, lanes)` returns `ready: True`, `subtitle` plus the view's data, like
+the other three. `page.html` then renders `finance/usage.html` and links `/static/css/finance_usage.css`; it does not
+change.
+
+## Staged in the mockups
+Mockups (desktop and phone, dark and light) are in the private design archive, `usage/`. They use the live values of
+2026-12-21: Claude weekly 73 %, Gemini weekly 65 %, Actions 1,381 of 2,000 min and storage 0.51 of 0.50 GB (red).
+
+## Built differently / gaps
+(Workers add a section per task here.)
