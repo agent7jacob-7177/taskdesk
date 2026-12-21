@@ -16,47 +16,55 @@ server (wiki search), a Grafana dashboard (the "Grafana" link).
 
 ## Try it in a container
 
-These steps build a throwaway Task Desk inside Docker. The database password
-and the app password are generated at runtime and never stored in the repo.
+These steps run a throwaway Task Desk against PostgreSQL 18 in Docker, the same install sequence the CI job
+`fresh-install` tests. Run them from a checkout of this repository. The passwords are random, live only in files
+under `$TMPDIR`, and are meant for this throwaway container only.
+
+Start the database and make an empty database with an administrator that is not a superuser:
 
 ```sh
-PG_PASS=$(openssl rand -hex 16)
-echo "$PG_PASS" > "$TMPDIR/pg-pass"
-docker run -d --name taskdesk-db \
-  -e POSTGRES_PASSWORD="$PG_PASS" \
-  -e POSTGRES_DB=taskdesk_fresh \
-  -e POSTGRES_USER=ci_admin \
-  -p 55432:5432 \
-  -v "$TMPDIR/pg-data:/var/lib/postgresql" \
-  postgres:18
-
-ADMIN_DSN="postgresql://ci_admin:$PG_PASS@127.0.0.1:55432/postgres"
-psql "$ADMIN_DSN" -c "CREATE ROLE ci_admin LOGIN CREATEROLE PASSWORD 'ci-only-admin-password'"
-psql "$ADMIN_DSN" -c 'CREATE DATABASE taskdesk_fresh OWNER ci_admin'
-ADMIN_DSN="postgresql://ci_admin:$PG_PASS@127.0.0.1:55432/taskdesk_fresh"
-
-APP_PASS=$(openssl rand -hex 16)
-echo "$APP_PASS" > "$TMPDIR/app-pass"
-deploy/setup.sh --admin-dsn "$ADMIN_DSN" \
-  --app-password-file "$TMPDIR/app-pass" \
-  --no-web-password --no-install
-
-export TASKDESK_DSN="postgresql://taskdesk_app:<admin password>@127.0.0.1:55432/taskdesk_fresh"
-export TASKDESK_OPEN_LAN=1
-export TASKDESK_CONFIG_DIR="$TMPDIR/taskdesk-config"
-mkdir -p "$TASKDESK_CONFIG_DIR"
-uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port 18787
-
-# Open http://127.0.0.1:18787/board
+D="$TMPDIR/taskdesk-try"
+mkdir -p "$D/config"
+openssl rand -hex 16 > "$D/pg-pass"
+openssl rand -hex 16 > "$D/admin-pass"
+openssl rand -hex 16 > "$D/app-pass"
+docker run -d --name taskdesk-try -e POSTGRES_PASSWORD="$(cat "$D/pg-pass")" \
+  -p 127.0.0.1:55432:5432 postgres:18
+until docker exec taskdesk-try pg_isready -q -h 127.0.0.1; do sleep 1; done
+docker exec -i taskdesk-try psql -U postgres -v ON_ERROR_STOP=1 -v pw="$(cat "$D/admin-pass")" <<'EOF'
+CREATE ROLE td_admin LOGIN CREATEROLE PASSWORD :'pw';
+CREATE DATABASE taskdesk OWNER td_admin;
+EOF
 ```
 
-All passwords are generated at runtime and written only to files under
-`$TMPDIR`. Stop everything when done:
+Give psql and the app the two passwords through a password file, then run the first-time setup with the example
+seed. `--no-web-password` and `--no-install` skip the web password and the systemd service:
 
 ```sh
-kill %1
-docker rm -f taskdesk-db
-rm -rf "$TMPDIR/pg-data" "$TMPDIR/pg-pass" "$TMPDIR/app-pass" "$TMPDIR/taskdesk-config"
+for u in td_admin taskdesk_app; do
+  f=admin-pass; [ "$u" = taskdesk_app ] && f=app-pass
+  printf '127.0.0.1:55432:*:%s:%s\n' "$u" "$(cat "$D/$f")"
+done > "$D/pgpass"
+chmod 600 "$D/pgpass"
+export PGPASSFILE="$D/pgpass"
+deploy/setup.sh --admin-dsn "host=127.0.0.1 port=55432 user=td_admin dbname=taskdesk" \
+  --app-password-file "$D/app-pass" --no-web-password --no-install
+```
+
+Start the app as `taskdesk_app`. Open LAN mode signs in requests from this machine without a password:
+
+```sh
+export TASKDESK_DSN="host=127.0.0.1 port=55432 user=taskdesk_app dbname=taskdesk"
+export TASKDESK_OPEN_LAN=1
+export TASKDESK_CONFIG_DIR="$D/config"
+uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port 18787
+```
+
+Open `http://127.0.0.1:18787/board`. When you are done, stop the app with Ctrl+C and remove everything:
+
+```sh
+docker rm -f taskdesk-try
+rm -rf "$TMPDIR/taskdesk-try"
 ```
 
 ## Install for real
@@ -134,7 +142,8 @@ failed build running for debugging.
 
 `TASKDESK_OPEN_LAN=1` signs in every request from a private or loopback
 address without a password. Anyone on the network can read every task and
-write notes and comments. Leave it at `0` unless the network is yours alone.
+write notes and comments. Leave it at `0` unless the network is yours alone. The unit file
+`deploy/taskdesk.service` sets it to `1`; set `TASKDESK_OPEN_LAN=0` in `~/.config/taskdesk/env` to turn it off.
 The app speaks plain HTTP; put your own access control in front of it when
 it is reachable from elsewhere.
 
@@ -175,17 +184,11 @@ and pass `--seed DIR` to `deploy/setup.sh`. See
 
 ## Connecting agents
 
-Agent hosts get login roles of their own, created by the administrator. Each
-role is added as a member of the group roles (`agents`, `agent_workers`,
-`lease_users`) using `SET` so the grant is permanent:
+Agent hosts get login roles of their own, made by the administrator as members of the group roles `agents`,
+`agent_workers` or `lease_users`. They hold no password in this repository.
 
-```sql
-GRANT agents TO <agent_role> WITH SET TRUE;
-```
-
-Agents work through the SQL functions described in
-[guide/schema.md](schema.md). Do not describe any agent-side tool or CLI in
-these docs: none is in this repository.
+Agents work through the SQL functions described in the
+[database overview](schema.md). No agent-side tool is part of this repository.
 
 ## Upgrading
 
@@ -200,11 +203,13 @@ on failure.
 
 | Exit code | Meaning |
 |---|---|
-| `0` | All pending files applied successfully |
-| `1` | A migration failed (check the error output) |
-| `2` | The schema ledger owner does not match `taskdesk_owner` (run with
-`--skip-roles` if the roles already exist), or a file was changed after
-it was applied (override with `--allow-changed FILE`) |
+| `0` | Done: every pending file applied, or nothing was pending |
+| `1` | Error: the failing file is rolled back; read the error output |
+| `2` | Refused; the message says why and what to run (see below) |
+
+Refusals (exit 2) include: a file changed after it was applied (`--allow-changed FILE` re-applies it), `--fresh`
+on a used schema or on PostgreSQL before 16, and a connecting role that may not act as `taskdesk_owner` (the message
+names the `GRANT` to make).
 
 ### The smoke check fails
 
