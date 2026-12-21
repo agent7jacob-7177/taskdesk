@@ -147,14 +147,49 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
         if weekly and weekly.resets_at:
             rows = store.metered_daily(since=weekly.resets_at - timedelta(days=7))
             activity["claude_usd"] = sum(r["usd"] for r in rows)
-    hist = None
-    if u.ok:
-        try:
-            hist = usage_mod.history(now)
-        except Exception:  # noqa: BLE001, S110
-            pass
+    hist = history_chart(usage_mod.history(now), now, tz) if u.ok else None
     return {
         "ready": True, "subtitle": SUBTITLE, "ok": u.ok, "no_reading": NO_READING,
         "tiles": tiles, "sub_tile": sub_tile, "allowances": cards, "subscriptions": subs, "activity": activity,
         "history": hist,
     }
+
+
+CHART_W, CHART_H = 1000, 260
+CHART_ML, CHART_MR, CHART_MT, CHART_MB = 44, 150, 12, 28
+LABEL_GAP = 14  # end labels at least this far apart (px) so they never overlap
+
+
+def history_chart(series: dict, now: datetime, tz) -> dict | None:
+    """SVG geometry for the 7-day chart (task 1797): x by time over [now - 7 d, now], y 0-100 %; one polyline per
+    series, day ticks at Eastern midnights, end labels pushed apart. None when there is no series."""
+    if not series:
+        return None
+    start = now - timedelta(days=7)
+    span = (now - start).total_seconds()
+    pw, ph = CHART_W - CHART_ML - CHART_MR, CHART_H - CHART_MT - CHART_MB
+
+    def x(t):
+        return CHART_ML + pw * min(1.0, max(0.0, (t - start).total_seconds() / span))
+
+    def y(v):
+        return CHART_MT + ph * (1 - min(100.0, max(0.0, v)) / 100)
+
+    lines = []
+    for i, (name, pts) in enumerate(series.items()):
+        last = pts[-1][1]
+        lines.append({"name": name, "colour": f"var(--pcs-{i})", "now": last, "max": max(v for _, v in pts),
+                      "points": " ".join(f"{x(t):.1f},{y(v):.1f}" for t, v in pts), "label_y": y(last) + 4})
+    prev = None
+    for ln in sorted(lines, key=lambda ln: ln["label_y"]):  # push end labels apart, top to bottom
+        if prev is not None and ln["label_y"] < prev + LABEL_GAP:
+            ln["label_y"] = prev + LABEL_GAP
+        prev = ln["label_y"]
+    day = start.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    ticks = []
+    while day < now:
+        ticks.append({"x": x(day), "label": f"{day:%a}"})
+        day += timedelta(days=1)
+    grid = [{"y": y(g), "label": f"{g}%"} for g in (0, 25, 50, 75, 100)]
+    return {"w": CHART_W, "h": CHART_H, "left": CHART_ML, "right": CHART_ML + pw, "bottom": CHART_MT + ph,
+            "grid": grid, "ticks": ticks, "lines": lines}

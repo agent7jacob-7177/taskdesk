@@ -1,72 +1,28 @@
-{# History chart (task 1797): inline SVG with polylines per series. #}
-{# Variables: history (dict or None), ok (bool) — inherited from parent scope. #}
-{% if history and ok %}
+{# Last 7 days (task 1797): geometry from finance_usage.history_chart; this file only draws it. #}
+{% if history %}
 {% call sec("Last 7 days", "% used per window, every 15 minutes.") %}
-<div class="u-hist">
-<svg class="chart desk-only u-hist-svg" viewBox="0 0 900 300" role="img" aria-label="Usage history: last 7 days">
-  {% set mt = 30 %}{% set mb = 50 %}{% set ml = 50 %}{% set mr = 20 %}
-  {% set w = 900 - ml - mr %}{% set h = 300 - mt - mb %}
-  {# Grid lines at 0/25/50/75/100 #}
-  {% for gv in [0, 25, 50, 75, 100] %}
-  {% set gy = mt + h * (100 - gv) / 100 %}
-  <line class="gl" x1="{{ ml }}" x2="{{ 900 - mr }}" y1="{{ '%.1f'|format(gy) }}" y2="{{ '%.1f'|format(gy) }}"/>
-  <text class="ax" x="{{ ml - 8 }}" y="{{ '%.1f'|format(gy + 4) }}" text-anchor="end">{{ gv }}%</text>
-  {% endfor %}
-  {# X axis labels #}
-  {% set keys = history.keys()|list %}
-  {% if keys %}
-  {% set first_pts = history[keys[0]] %}
-  {% if first_pts and first_pts|length > 1 %}
-  {% set n_pts = first_pts|length %}
-  {% set bar_w = w / (n_pts - 1) %}
-  {# Render polylines #}
-  {% for k in keys %}
-  {% set pts = history[k] %}
-  {% if pts and pts|length > 1 %}
-  {% set points_str = '' %}
-  {% for pt in pts %}
-  {% set px = ml + loop.index0 * bar_w %}
-  {% set py = mt + h * (100 - pt[1]) / 100 %}
-  {% if loop.index0 == 0 %}{% set points_str = '%.1f,%.1f'|format(px, py) %}{% else %}{% set points_str = points_str ~ ' %.1f,%.1f'|format(px, py) %}{% endif %}
-  {% endfor %}
-  <polyline class="qline" points="{{ points_str }}" style="stroke: var(--pcs-{{ loop.index0 }})"/>
-  {% elif pts and pts|length == 1 %}
-  {% set px = ml + w %}
-  {% set py = mt + h * (100 - pts[0][1]) / 100 %}
-  <circle cx="{{ '%.1f'|format(px) }}" cy="{{ '%.1f'|format(py) }}" r="3" style="fill: var(--pcs-{{ loop.index0 }})"/>
-  {% endif %}
-  {% endfor %}
-  {# X labels #}
-  {% for i in range(n_pts) %}
-  {% set ts = first_pts[i][0] %}
-  <text class="ax" x="{{ '%.1f'|format(ml + i * bar_w) }}" y="{{ 300 - mb + 18 }}" text-anchor="middle">{{ ts.strftime('%a') }}</text>
-  {% endfor %}
-  {# End labels #}
-  {% for k in keys %}
-  {% set pts = history[k] %}
-  {% if pts %}
-  {% set last_val = pts[-1][1] %}
-  {% set lx = 900 - mr + 5 %}
-  <text class="ax" x="{{ lx }}" y="{{ '%.1f'|format(mt + h * (100 - last_val) / 100 - 8) }}" text-anchor="start" style="font-size:11px">{{ k }} {{ last_val|round(0)|int }}%</text>
-  {% endif %}
-  {% endfor %}
-  {% endif %}
-  {% endif %}
+<svg class="chart desk-only u-hist-svg" viewBox="0 0 {{ history.w }} {{ history.h }}" role="img" aria-label="Usage, last 7 days">
+{% for g in history.grid %}
+<line class="gl" x1="{{ history.left }}" x2="{{ history.right }}" y1="{{ '%.1f'|format(g.y) }}" y2="{{ '%.1f'|format(g.y) }}"/>
+<text class="ax" x="{{ history.left - 6 }}" y="{{ '%.1f'|format(g.y + 4) }}" text-anchor="end">{{ g.label }}</text>
+{% endfor %}
+{% for t in history.ticks %}
+<text class="ax" x="{{ '%.1f'|format(t.x) }}" y="{{ history.bottom + 18 }}" text-anchor="middle">{{ t.label }}</text>
+{% endfor %}
+{% for ln in history.lines %}
+<polyline class="u-hl" points="{{ ln.points }}" style="stroke: {{ ln.colour }}"/>
+<text class="u-hlab" x="{{ history.right + 8 }}" y="{{ '%.1f'|format(ln.label_y) }}" style="fill: {{ ln.colour }}">{{ ln.name }} {{ '%.0f'|format(ln.now) }}%</text>
+{% endfor %}
 </svg>
-{# Phone bars #}
 <ul class="u-hist-bars phone-only">
-  {% for k in keys if history[k] %}
-  {% set pts = history[k] %}
-  {% set now_val = pts[-1][1] %}
-  {% set max_val = pts|map(attribute=1)|max %}
-  <li class="u-hbar">
-    <span class="u-hbar-l">{{ k }}</span>
-    <span class="u-hbar-v">{{ '%.0f'|format(now_val) }}%</span>
-    <span class="u-hbar-m">7-day max {{ '%.0f'|format(max_val) }}%</span>
-    <div class="u-hbar-track"><i class="u-hbar-fill" style="width:{{ '%.1f'|format(now_val) }}%;--c:var(--pcs-{{ keys.index(k) }})"></i></div>
-  </li>
-  {% endfor %}
+{% for ln in history.lines %}
+<li class="u-hbar">
+  <span class="u-hbar-l">{{ ln.name }}</span>
+  <span class="u-hbar-v">{{ '%.0f'|format(ln.now) }}%</span>
+  <span class="u-hbar-m">7-day max {{ '%.0f'|format(ln.max) }}%</span>
+  <div class="u-hbar-track"><i class="u-hbar-fill" style="width:{{ '%.1f'|format([ln.now, 100]|min) }}%;--c:{{ ln.colour }}"></i></div>
+</li>
+{% endfor %}
 </ul>
-</div>
 {% endcall %}
 {% endif %}

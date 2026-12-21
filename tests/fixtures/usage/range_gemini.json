@@ -1,1 +1,0 @@
-{"status": "success", "data": {"resultType": "matrix", "result": [{"metric": {"__name__": "antigravity_allowance_remaining_percent", "host": "host-a", "pool": "gemini", "window": "weekly"}, "values": [[1797869534, "35"], [1797870434, "37"], [1797871334, "38"], [1797872234, "40"], [1797873134, "42"]]}]}}

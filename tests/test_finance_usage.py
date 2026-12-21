@@ -1,8 +1,7 @@
 """Finance > Usage view (task 1796): the page, the empty state, subscriptions, thresholds, access."""
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,78 +59,18 @@ def use(monkeypatch, fetch):
     monkeypatch.setattr(usage, "usage", lambda now=None, fetch_=None: real(NOW, fetch))
 
 
-class HistoryFetch:
-    """Fetch that returns range fixture data for history queries."""
-
-    def __init__(self):
-        self.calls: list[str] = []
-
-    def __call__(self, url: str) -> dict:
-        u = urlparse(url)
-        q = parse_qs(u.query)
-        query = q["query"][0] if "query" in q else ""
-        self.calls.append(query)
-        if query.startswith('claude_max_utilization_percent') and 'query_range' not in url:
-            # Instant query: return value format (not values)
-            return {
-                "status": "success",
-                "data": {
-                    "resultType": "vector",
-                    "result": [
-                        {"metric": {"__name__": "claude_max_utilization_percent", "host": "host-a", "window": "5h"},
-                         "value": [NOW.timestamp(), "3.6"]},
-                        {"metric": {"__name__": "claude_max_utilization_percent", "host": "host-a", "window": "7d"},
-                         "value": [NOW.timestamp(), "73.1"]},
-                    ]
-                }
-            }
-        if query.startswith('claude_max_utilization_percent'):
-            return _load_fixture("range_claude5h")
-        if query.startswith('antigravity_allowance_remaining_percent{pool="gemini",window="weekly"'):
-            return _load_fixture("range_gemini")
-        if query.startswith('antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"'):
-            return _load_fixture("range_claudegpt")
-        if query.startswith("github_actions_private_quota_minutes_used"):
-            if 'query_range' not in url:
-                return {
-                    "status": "success",
-                    "data": {
-                        "resultType": "vector",
-                        "result": [{
-                            "metric": {
-                                "__name__": "github_actions_private_quota_minutes_used",
-                                "host": "host-a"
-                            },
-                            "value": [NOW.timestamp(), "1381"]
-                        }]
-                    }
-                }
-            return _load_fixture("range_actions_used")
-        if query.startswith("github_actions_private_quota_minutes"):
-            if 'query_range' not in url:
-                return {
-                    "status": "success",
-                    "data": {
-                        "resultType": "vector",
-                        "result": [{
-                            "metric": {
-                                "__name__": "github_actions_private_quota_minutes",
-                                "host": "host-a"
-                            },
-                            "value": [NOW.timestamp(), "2000"]
-                        }]
-                    }
-                }
-            return _load_fixture("range_actions_quota")
-        return {"status": "success", "data": {"resultType": "matrix", "result": []}}
+def fixed_history():
+    """Two series over the last 7 days, the second ending close to the first (labels must be pushed apart)."""
+    pts = [(NOW - timedelta(hours=h), 70.0 + h / 100) for h in range(168, -1, -1)]
+    near = [(t, v + 1) for t, v in pts]
+    return {"Claude weekly": pts, "Gemini weekly": near}
 
 
-def use_history(monkeypatch, fetch):
-    """Monkeypatch both usage() and history()."""
+def use_history(monkeypatch, fetch, hist):
+    """Monkeypatch usage() with *fetch* and history() with a fixed result."""
     real_usage = usage.usage
-    real_history = usage.history
     monkeypatch.setattr(usage, "usage", lambda now=None, fetch_=None: real_usage(NOW, fetch))
-    monkeypatch.setattr(usage, "history", lambda now=None, fetch_=None: real_history(NOW, fetch))
+    monkeypatch.setattr(usage, "history", lambda now=None, fetch_=None: hist)
 
 
 def test_page_renders_with_readings(client, db, monkeypatch):
@@ -225,7 +164,7 @@ def _load_fixture(name: str) -> dict:
 
 def test_history_section_renders(client, db, monkeypatch):
     """History section renders with SVG and phone bars when history data is available."""
-    use_history(monkeypatch, HistoryFetch())
+    use_history(monkeypatch, Fetch(), fixed_history())
     html = client.get("/finance/usage").text
     assert "Last 7 days" in html
     assert "% used per window, every 15 minutes." in html
@@ -240,3 +179,21 @@ def test_history_hidden_on_prometheus_down(client, db, monkeypatch):
     html = client.get("/finance/usage").text
     assert "Last 7 days" not in html
     assert 'class="chart desk-only u-hist-svg"' not in html
+
+
+def test_history_chart_geometry():
+    """x follows time over the 7 days, y is 0-100 %, day ticks are Eastern midnights, end labels >= 14 px apart."""
+    from taskdesk.views.flow import local_tz
+    chart = finance_usage.history_chart(fixed_history(), NOW, local_tz())
+    first = chart["lines"][0]["points"].split()
+    assert float(first[0].split(",")[0]) == pytest.approx(chart["left"])
+    assert float(first[-1].split(",")[0]) == pytest.approx(chart["right"])
+    assert 6 <= len(chart["ticks"]) <= 7
+    ys = sorted(ln["label_y"] for ln in chart["lines"])
+    assert ys[1] - ys[0] >= finance_usage.LABEL_GAP
+    assert [ln["colour"] for ln in chart["lines"]] == ["var(--pcs-0)", "var(--pcs-1)"]
+
+
+def test_history_chart_none_without_series():
+    from taskdesk.views.flow import local_tz
+    assert finance_usage.history_chart({}, NOW, local_tz()) is None

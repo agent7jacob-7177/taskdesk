@@ -423,11 +423,10 @@ def test_actions_stale_only_after_four_hours():
 # ---- History (task 1797) ----
 
 RANGE_CLAUDE = _load_fixture("range_claude")
-RANGE_GEMINI = _load_fixture("range_gemini")
-RANGE_CLAUDEGPT = _load_fixture("range_claudegpt")
-RANGE_ACTIONS = _load_fixture("range_actions")
-RANGE_ACTIONS_USED = _load_fixture("range_actions_used")
-RANGE_ACTIONS_QUOTA = _load_fixture("range_actions_quota")
+# Responses per HISTORY_SERIES query. The computed series come back without a metric name, as from Prometheus.
+RANGE_BY_QUERY = dict(zip([q for _, q in usage.HISTORY_SERIES],
+                          ["range_claude5h", "range_claude7d", "range_gemini_used", "range_claudegpt_used",
+                           "range_actions_pct"], strict=True))
 
 
 class HistoryFetch:
@@ -441,18 +440,8 @@ class HistoryFetch:
         q = parse_qs(u.query)
         query = q["query"][0] if "query" in q else ""
         self.calls.append(query)
-        if query.startswith('claude_max_utilization_percent{window="5h"'):
-            return _load_fixture("range_claude5h")
-        if query.startswith('claude_max_utilization_percent{window="7d"'):
-            return _load_fixture("range_claude7d")
-        if query.startswith('antigravity_allowance_remaining_percent{pool="gemini",window="weekly"'):
-            return RANGE_GEMINI
-        if query.startswith('antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"'):
-            return RANGE_CLAUDEGPT
-        if query.startswith("github_actions_private_quota_minutes_used"):
-            return RANGE_ACTIONS_USED
-        if query.startswith("github_actions_private_quota_minutes"):
-            return RANGE_ACTIONS_QUOTA
+        if query in RANGE_BY_QUERY:
+            return _load_fixture(RANGE_BY_QUERY[query])
         return {"status": "success", "data": {"resultType": "matrix", "result": []}}
 
 
@@ -542,7 +531,7 @@ def test_history_partial_failure():
             self.calls.append(query)
             if query.startswith('claude_max_utilization_percent'):
                 return RANGE_CLAUDE
-            if query.startswith('antigravity_allowance_remaining_percent'):
+            if "antigravity_allowance_remaining_percent" in query:
                 raise OSError("partial failure")
             return {"status": "success", "data": {"resultType": "matrix", "result": []}}
 

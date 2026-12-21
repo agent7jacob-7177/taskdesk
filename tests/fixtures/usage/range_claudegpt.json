@@ -1,1 +1,0 @@
-{"status": "success", "data": {"resultType": "matrix", "result": [{"metric": {"__name__": "antigravity_allowance_remaining_percent", "host": "host-a", "pool": "claude_gpt", "window": "weekly"}, "values": [[1797869534, "55"], [1797870434, "58"], [1797871334, "60"], [1797872234, "63"], [1797873134, "65"]]}]}}
