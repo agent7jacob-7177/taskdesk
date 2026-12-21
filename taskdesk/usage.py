@@ -7,13 +7,12 @@ Reads every metric in docs/USAGE.md through quota._get's cached _get
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
-try:
-    from taskdesk import quota  # noqa: F401 - reuse _get
-except ImportError:
-    quota = None
+from taskdesk import quota
 
 STALE_MINUTES = 15
 STALE_DELTA = timedelta(minutes=STALE_MINUTES)
+# The GitHub Actions collector runs every 3 h, so its reading is stale only after 4 h.
+ACTIONS_STALE_DELTA = timedelta(hours=4)
 
 # Window label maps: metric label -> display label
 _CLAUDE_WINDOW_LABELS = {"5h": "5 h", "7d": "Weekly"}
@@ -61,8 +60,6 @@ def _dedup(series: list[tuple[str, str, float, float]]) -> list[tuple[str, str, 
 
 def _get_raw(query: str, fetch=None) -> list[dict]:
     """Call _get for an instant query and return the raw result list."""
-    if quota is None:
-        raise ImportError("quota module not available")
     body = quota._get("/api/v1/query", {"query": query}, fetch=fetch)
     return body["data"]["result"]
 
@@ -264,7 +261,7 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
     actions_stale = False
     if minutes_used is None and storage_used is None:
         actions_stale = True
-    elif actions_read_at and (now - actions_read_at) > STALE_DELTA:
+    elif actions_read_at and (now - actions_read_at) > ACTIONS_STALE_DELTA:
         actions_stale = True
 
     allowances.append(

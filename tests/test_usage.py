@@ -1,6 +1,7 @@
 """Usage reader tests (task 1795). Recorded-shape responses, no network."""
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -13,8 +14,8 @@ OLD_READ = NOW - timedelta(minutes=20)  # older than 15 min stale window
 
 def _load_fixture(name: str) -> dict:
     """Load a JSON fixture file."""
-    path = f"tests/fixtures/usage/{name}.json"
-    return json.loads(open(path).read())
+    path = Path(__file__).parent / "fixtures" / "usage" / f"{name}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 INSTANT = _load_fixture("instant")
@@ -32,11 +33,11 @@ class Fetch:
         q = parse_qs(u.query)
         query = q["query"][0] if "query" in q else ""
         self.calls.append(query)
-        if any(query.startswith(f) for f in self.fail_prefixes):
+        if any(query == f or query.startswith(f + "_") for f in self.fail_prefixes):
             raise OSError("connection refused")
         # Match query name to fixture
         for key in INSTANT:
-            if query.startswith(key):
+            if query == key:
                 return INSTANT[key]
         # Default empty response
         return {"status": "success", "data": {"resultType": "vector", "result": []}}
@@ -214,9 +215,9 @@ def test_stale_old_read():
     for a in result.allowances:
         if a.key in ("gemini", "claude_gpt"):
             assert a.stale is True
-    # Actions
+    # Actions: its collector runs every 3 h, so 20 min old is still fresh
     actions = result.allowances[3]
-    assert actions.stale is True
+    assert actions.stale is False
 
 
 # ---- Stale: scrape_ok == 0 ----
@@ -245,7 +246,7 @@ def test_stale_scrape_ok_zero():
             if query.startswith("claude_max_scrape_ok"):
                 return inst["claude_max_scrape_ok"]
             for key in INSTANT:
-                if query.startswith(key):
+                if query == key:
                     return INSTANT[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -280,7 +281,7 @@ def test_stale_signed_out():
             if query.startswith("antigravity_signed_in"):
                 return inst["antigravity_signed_in"]
             for key in INSTANT:
-                if query.startswith(key):
+                if query == key:
                     return INSTANT[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -323,7 +324,7 @@ def test_dedupe_keeps_newest_sample():
             query = q["query"][0] if "query" in q else ""
             self.calls.append(query)
             for key in inst:
-                if query.startswith(key):
+                if query == key:
                     return inst[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -365,7 +366,7 @@ def test_dedupe_antigravity():
             query = q["query"][0] if "query" in q else ""
             self.calls.append(query)
             for key in inst:
-                if query.startswith(key):
+                if query == key:
                     return inst[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -406,3 +407,14 @@ def test_empty_response():
     # Actions should have no windows
     actions = result.allowances[3]
     assert actions.windows == []
+
+
+def test_actions_stale_only_after_four_hours():
+    """The Actions collector runs every 3 h: a 3 h old reading is fresh, a 5 h old one is stale."""
+    base = INSTANT["github_actions_usage_last_success_timestamp_seconds"]["data"]["result"][0]["value"]
+    read = datetime.fromtimestamp(float(base[1]), UTC)
+    fresh = usage.usage(now=read + timedelta(hours=3), fetch=Fetch())
+    quota._cache.clear()
+    old = usage.usage(now=read + timedelta(hours=5), fetch=Fetch())
+    assert [a.stale for a in fresh.allowances if a.key == "actions"] == [False]
+    assert [a.stale for a in old.allowances if a.key == "actions"] == [True]
