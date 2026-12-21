@@ -1,0 +1,145 @@
+"""Finance, Usage view (task 1796; contract docs/USAGE.md).
+
+``context(store, sel, now=None, *, lanes)``: fleet-wide, so *sel* and *lanes* are accepted and ignored. Quotas come
+from ``usage.usage`` (the one Prometheus reader), subscriptions from the Finance ledger. Read-only, Eastern time.
+"""
+import calendar
+from datetime import UTC, date, datetime, timedelta
+
+from taskdesk import fin_db
+from taskdesk import usage as usage_mod
+from taskdesk.views.flow import local_tz
+
+SUBTITLE = "Fleet-wide: the project selection does not change this view."
+NO_READING = "No reading: Prometheus did not answer"
+STALE_NOTE = "signed out"
+AI_PRO = "Google AI Pro (Antigravity)"
+CATEGORIES = ("subscription", "account")
+
+
+def tone(pct: float | None, stale: bool = False) -> str:
+    """Colour class by the Grafana bands: < 70 done, < 90 needs, otherwise prob; stale or unknown is muted."""
+    if pct is None or stale:
+        return "stale"
+    return "done" if pct < 70 else "needs" if pct < 90 else "prob"
+
+
+def fmt_reset(t: datetime | None, now: datetime, tz) -> str | None:
+    """"in 2 h 29 min" under 24 h, else "Thu 14:00" (Eastern)."""
+    if t is None:
+        return None
+    delta = t - now
+    if timedelta(0) <= delta < timedelta(hours=24):
+        minutes = int(delta.total_seconds() // 60)
+        return f"in {minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"in {minutes} min"
+    return f"{t.astimezone(tz):%a %H:%M}"
+
+
+def _ago(t: datetime, now: datetime) -> str:
+    minutes = max(0, int((now - t).total_seconds() // 60))
+    return f"{minutes} min ago" if minutes < 120 else f"{minutes // 60} h ago"
+
+
+def _pct(x: float | None) -> str:
+    return "–" if x is None else f"{x:.0f}%"
+
+
+def _card(a, now: datetime, tz, month_end: datetime) -> dict:
+    bars = []
+    for w in a.windows:
+        reset = w.resets_at or (month_end if a.key == "actions" else None)
+        text = fmt_reset(reset, now, tz)
+        bars.append({"label": w.label, "pct": w.used_pct, "text": _pct(w.used_pct),
+                     "width": 0 if w.used_pct is None else max(0, min(100, w.used_pct)),
+                     "tone": tone(w.used_pct, a.stale), "detail": w.detail,
+                     "reset": f"resets {text}" if text else ""})
+    if a.note == STALE_NOTE:
+        foot = STALE_NOTE
+    elif a.stale:
+        foot = f"stale: no reading since {a.read_at.astimezone(tz):%a %H:%M}" if a.read_at else "stale: no reading"
+    else:
+        foot = f"read {_ago(a.read_at, now)}" if a.read_at else "no reading time"
+    return {"key": a.key, "name": a.name, "bars": bars, "stale": a.stale, "foot": foot,
+            "note": "" if a.note == STALE_NOTE else a.note}
+
+
+def _renewal(row: dict, today: date) -> str:
+    if row["cadence"] == "once":
+        return "paid"
+    start = row["starts_on"]
+    months = 1 if row["cadence"] == "month" else 12
+    n = (today.year * 12 + today.month) - (start.year * 12 + start.month)
+    k = max(0, n // months * months)
+    for step in (k, k + months):
+        total = start.year * 12 + start.month - 1 + step
+        y, m = divmod(total, 12)
+        due = date(y, m + 1, min(start.day, calendar.monthrange(y, m + 1)[1]))
+        if due >= today:
+            return f"{due:%b} {due.day}, {due.year}"
+    return "–"
+
+
+def _subscriptions(store, today: date) -> dict:
+    first = today.replace(day=1)
+    rows = []
+    for r in store.ledger():
+        if r["category"] not in CATEGORIES or r["removed_at"] is not None:
+            continue
+        if r["ends_on"] is not None and r["ends_on"] < today:
+            continue
+        usd = fin_db.monthly_usd(r, first, None)
+        rows.append({"vendor": r["vendor"], "item": r["item"], "unknown": usd is None, "month": usd,
+                     "price": float(r["amount_usd"]), "cadence": r["cadence"],
+                     "since": r["starts_on"], "renews": _renewal(r, today)})
+    if not any(r["vendor"].casefold() == "google" and "ai pro" in r["item"].casefold() for r in rows):
+        rows.append({"vendor": "Google", "item": AI_PRO, "unknown": True, "month": None, "price": None,
+                     "cadence": "", "since": None, "renews": ""})
+    return {"rows": rows, "total": sum(r["month"] or 0 for r in rows),
+            "unknown": sum(1 for r in rows if r["unknown"])}
+
+
+def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
+    tz = local_tz()
+    now = (now or datetime.now(UTC)).astimezone(tz)
+    u = usage_mod.usage(now)
+    today = now.date()
+    subs = _subscriptions(store, today)
+    nxt = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+    month_end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
+    cards = [_card(a, now, tz, month_end) for a in u.allowances] if u.ok else []
+    allow = {a.key: a for a in u.allowances} if u.ok else {}
+
+    def window(key, label):
+        a = allow.get(key)
+        w = next((w for w in a.windows if w.label == label), None) if a else None
+        return a, w
+
+    def tile(label, key, win, sub=None):
+        a, w = window(key, win)
+        pct = w.used_pct if w else None
+        stale = bool(a and a.stale)
+        reset = fmt_reset(w.resets_at, now, tz) if w else None
+        return {"label": label, "text": _pct(pct), "tone": tone(pct, stale),
+                "sub": sub if sub is not None else (f"resets {reset}" if reset else "no reading")}
+
+    left = (month_end.date() - today).days
+    tiles = [tile("Claude weekly", "claude", "Weekly"), tile("Claude 5 h", "claude", "5 h"),
+             tile("Gemini weekly", "gemini", "Weekly"),
+             tile("Actions minutes", "actions", "Minutes", f"{left} days left in the month"),
+             tile("Actions storage", "actions", "Storage", (window("actions", "Storage")[1] or
+                                                           usage_mod.Window("", None, None)).detail or "no reading")]
+    unknown = f", {subs['unknown']} price unknown" if subs["unknown"] else ""
+    sub_tile = {"label": "Subscriptions", "text": f"${subs['total']:,.2f}", "tone": "", "sub": f"a month{unknown}"}
+
+    activity = None
+    if u.ok:
+        activity = {"runs": u.today.get("runs", 0), "fallbacks": u.today.get("fallbacks", 0),
+                    "tokens": u.today.get("tokens", 0), "claude_usd": None}
+        _a, weekly = window("claude", "Weekly")
+        if weekly and weekly.resets_at:
+            rows = store.metered_daily(since=weekly.resets_at - timedelta(days=7))
+            activity["claude_usd"] = sum(r["usd"] for r in rows)
+    return {
+        "ready": True, "subtitle": SUBTITLE, "ok": u.ok, "no_reading": NO_READING,
+        "tiles": tiles, "sub_tile": sub_tile, "allowances": cards, "subscriptions": subs, "activity": activity,
+    }

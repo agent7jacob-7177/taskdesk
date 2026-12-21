@@ -257,7 +257,7 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
     elif scrape_ts:
         actions_read_at = datetime.fromtimestamp(scrape_ts, UTC)
 
-    # Actions stale: no data or read older than 15 min
+    # Actions stale: no data or read older than ACTIONS_STALE_DELTA (4 h)
     actions_stale = False
     if minutes_used is None and storage_used is None:
         actions_stale = True

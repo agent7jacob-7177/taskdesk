@@ -1,0 +1,73 @@
+{# Finance, Usage (task 1796; contract docs/USAGE.md). Context: finance_usage.context(). Read-only. #}
+{% from "finance/_macros.html" import sec, kpi %}
+<div class="fin-main fin-usage">
+{% call sec("Tiles") %}
+{% if ok %}
+<div class="kpis u-tiles">
+  {% for t in tiles + [sub_tile] %}{{ kpi(t.label, t.text, t.sub, "u-" ~ t.tone if t.tone) }}{% endfor %}
+</div>
+{% else %}
+<div class="empty-st"><b>{{ no_reading }}</b></div>
+<div class="kpis u-tiles u-one">{{ kpi(sub_tile.label, sub_tile.text, sub_tile.sub) }}</div>
+{% endif %}
+{% endcall %}
+
+{% call sec("Allowances") %}
+{% if ok %}
+<div class="u-cards">
+  {% for a in allowances %}
+  <article class="u-card{{ ' u-stale' if a.stale }}" data-key="{{ a.key }}">
+    <h3>{{ a.name }}</h3>
+    {% for b in a.bars %}
+    <div class="u-row">
+      <div class="u-lab"><span>{{ b.label }}</span>{% if b.detail %}<small>{{ b.detail }}</small>{% endif %}</div>
+      <div class="u-barline"><span class="u-bar" role="img" aria-label="{{ b.label }} {{ b.text }} used"><i class="u-{{ b.tone }}" style="width: {{ '%.1f'|format(b.width) }}%"></i></span><b class="u-pct u-{{ b.tone }}">{{ b.text }}</b></div>
+      {% if b.reset %}<small class="u-reset">{{ b.reset }}</small>{% endif %}
+    </div>
+    {% endfor %}
+    {% if a.note %}<p class="u-note">{{ a.note }}</p>{% endif %}
+    <p class="u-foot">{{ a.foot }}</p>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-st"><b>{{ no_reading }}</b></div>
+{% endif %}
+{% endcall %}
+
+{# history: task 1797 #}
+
+{% call sec("Subscriptions", "From the Finance ledger: accounts and subscriptions that are still running.") %}
+<table class="u-tbl">
+  <thead><tr><th>Vendor</th><th>Item</th><th>Price</th><th>Since</th><th>Next renewal</th><th class="r">A month</th></tr></thead>
+  <tbody>
+  {% for r in subscriptions.rows %}
+  <tr{% if r.unknown %} class="u-unk"{% endif %}>
+    <td data-l="Vendor"><a href="/finance">{{ r.vendor }}</a></td>
+    <td data-l="Item">{{ r.item }}</td>
+    <td data-l="Price">{% if r.price is none %}<span class="none-v">price unknown</span>{% else %}${{ '%.2f'|format(r.price) }}{{ ' / ' ~ r.cadence if r.cadence != 'once' else ' once' }}{% endif %}</td>
+    <td data-l="Since">{{ r.since.isoformat() if r.since else '–' }}</td>
+    <td data-l="Next renewal">{{ r.renews or '–' }}</td>
+    <td data-l="A month" class="r">{% if r.month is none %}–{% else %}${{ '%.2f'|format(r.month) }}{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="none-v">No subscriptions in the ledger.</td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr class="u-total"><td colspan="5">Total a month{% if subscriptions.unknown %} <small>+ {{ subscriptions.unknown }} price unknown</small>{% endif %}</td><td class="r">${{ '%.2f'|format(subscriptions.total) }}</td></tr></tfoot>
+</table>
+{% endcall %}
+
+{% if ok and activity %}
+{% call sec("Activity today", "The day is the exporter's day.") %}
+<div class="kpis u-act">
+  {{ kpi("Antigravity runs", "{:,}".format(activity.runs), "today") }}
+  {{ kpi("Qwen fallbacks", "{:,}".format(activity.fallbacks), "today") }}
+  {{ kpi("Antigravity tokens", "{:,}".format(activity.tokens), "today") }}
+  {% if activity.claude_usd is not none %}{{ kpi("Claude metered", "$" ~ "%.2f"|format(activity.claude_usd), "in the current 7-day window", href="/finance") }}{% endif %}
+</div>
+{% endcall %}
+{% endif %}
+
+<p class="foot u-links">{% if grafana_url %}<a href="{{ grafana_url }}">Same numbers in Grafana</a> · {% endif %}<a href="/calendar">Resets on the Calendar</a></p>
+</div>

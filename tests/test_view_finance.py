@@ -12,7 +12,8 @@ from taskdesk.config import Settings
 from taskdesk.db import Database, Filters
 from taskdesk.views.finance import list_href
 
-VIEWS = (("/finance", "Spend", 1593), ("/finance/risk", "Risk", 1594), ("/finance/paths", "Paths", 1595))
+VIEWS = (("/finance", "Spend", 1593), ("/finance/risk", "Risk", 1594), ("/finance/paths", "Paths", 1595),
+         ("/finance/usage", "Usage", 1796))
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ def test_routes_render_with_active_switcher_link(client, db, path, name, task):
     assert "This view is being built" not in html  # all three views are built (tasks 1593-1595)
     current = re.findall(r'<a href="([^"]+)" data-label="(\w+)" aria-current="page"', html)
     assert current == [(path, name)]
-    assert len(re.findall(r'data-label="', html)) == 3
+    assert len(re.findall(r'data-label="', html)) == 4
     assert f"finance_{name.lower()}.css" in html
 
 

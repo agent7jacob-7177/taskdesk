@@ -1,0 +1,51 @@
+/* Finance, Usage (task 1796): classes start with u-; tokens only; thresholds as the Grafana bands. */
+.u-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.u-tiles.u-one { grid-template-columns: minmax(0, 1fr); max-width: 260px; margin-top: 10px; }
+.u-act { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi .kv.u-done, .kpi.u-done .kv { color: var(--done); }
+.kpi.u-needs .kv { color: var(--needs); }
+.kpi.u-prob .kv { color: var(--prob); }
+.kpi.u-stale .kv { color: var(--mut); }
+.kpi .ks { overflow-wrap: anywhere; }
+
+.u-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.u-card { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.u-card h3 { font-size: var(--fs-md); margin: 0; overflow-wrap: anywhere; }
+.u-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.u-lab { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); color: var(--mut); flex-wrap: wrap; }
+.u-barline { display: flex; align-items: center; gap: 8px; }
+.u-bar { flex: 1 1 auto; height: 8px; border-radius: var(--r-pill); background: var(--bd); overflow: hidden; min-width: 0; }
+.u-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--mut); }
+.u-bar i.u-done { background: var(--done); }
+.u-bar i.u-needs { background: var(--needs); }
+.u-bar i.u-prob { background: var(--prob); }
+.u-bar i.u-stale { background: var(--mut); }
+.u-pct { font: 600 var(--fs-sm) var(--font-mono); min-width: 3.4em; text-align: right; }
+.u-pct.u-done { color: var(--done); }
+.u-pct.u-needs { color: var(--needs); }
+.u-pct.u-prob { color: var(--prob); }
+.u-pct.u-stale { color: var(--mut); }
+.u-reset, .u-note, .u-foot { color: var(--mut); font-size: var(--fs-sm); margin: 0; overflow-wrap: anywhere; }
+.u-foot { margin-top: auto; }
+.u-card.u-stale .u-foot { color: var(--needs); }
+
+.u-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+.u-tbl th { text-align: left; color: var(--mut); font-weight: 500; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .6px; padding: 6px 10px; border-bottom: 1px solid var(--bd); }
+.u-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--bd); }
+.u-tbl .r { text-align: right; font-family: var(--font-mono); }
+.u-tbl tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--bd); }
+.u-tbl tfoot small { font-weight: 400; color: var(--mut); }
+.u-links { margin-top: 20px; }
+
+@media (max-width: 1100px) { .u-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .u-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 719.98px) {
+  .u-cards { grid-template-columns: minmax(0, 1fr); }
+  .u-tiles, .u-act { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .u-tbl, .u-tbl tbody, .u-tbl tfoot, .u-tbl tr { display: block; }
+  .u-tbl thead { display: none; }
+  .u-tbl tbody tr, .u-tbl tfoot tr { padding: 10px 12px; margin-bottom: 8px; background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg); }
+  .u-tbl td { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+  .u-tbl td[data-l]::before { content: attr(data-l); color: var(--mut); font-size: var(--fs-xs); text-align: left; flex: none; }
+  .u-tbl tfoot td { border: 0; }
+  .u-tbl tfoot td:first-child { text-align: left; }
+}

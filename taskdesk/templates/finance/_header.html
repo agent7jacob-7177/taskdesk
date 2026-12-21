@@ -27,7 +27,7 @@
   </details>
   {% endif %}
   <nav class="gviews fviews" aria-label="Finance view">
-    {% for key, href, label in [("spend", "/finance", "Spend"), ("risk", "/finance/risk", "Risk"), ("paths", "/finance/paths", "Paths")] %}
+    {% for key, href, label in [("spend", "/finance", "Spend"), ("risk", "/finance/risk", "Risk"), ("paths", "/finance/paths", "Paths"), ("usage", "/finance/usage", "Usage")] %}
     <a href="{{ href }}{{ '?project=' ~ sel|join(',')|urlencode if sel }}" data-label="{{ label }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
