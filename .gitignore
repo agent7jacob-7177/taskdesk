@@ -6,3 +6,6 @@ __pycache__/
 *.egg-info/
 test-results/
 playwright-report/
+_site/
+docs/guide/shots/
+docs/guide/schema-reference.md
