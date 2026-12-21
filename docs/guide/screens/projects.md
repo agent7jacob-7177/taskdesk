@@ -19,19 +19,19 @@ current task distribution across board columns.
 
 - A header bar with the page title "Projects" and a search box that links to
   `/list` with the entered query.
-- A row of summary tiles (`<ul class="ptiles">`): "N waiting on you" (tasks in
-  the `needs owner` state), "N in progress", "N ready to start" (queued, not
-  started), "N on hold", and "N done in 7 days".
+- A row of summary tiles across all projects: "waiting on you" (the board's Needs
+  you column), "in progress", "ready to start" (the To do column), "on hold", and
+  "done in 7 days".
 - A grid of project cards. Each card shows:
   - The project name (short name when available, full name below) and a link to
     the project page (`/project/{key}`).
   - A progress ring with the percentage of tasks done.
   - Counts for done, in progress, and open tasks.
   - A list of phases, each with a progress bar showing done and in-progress
-    shares, and the fraction done/total. Each phase row links to the board
+    shares, and the fraction done/total. Each named phase links to the board
     filtered by that project and phase.
-- An empty state when there are no projects, or "No tasks yet" when a project
-  has no tasks.
+- "No projects yet" when there are no projects, or "No tasks yet" on a card
+  whose project has no tasks.
 
 **What you can do.** Click a project card to open the project page. Click a phase
 row to open the board filtered to that project and phase. Use the search box to
@@ -101,24 +101,25 @@ project or a specific task.
 
 **What you see.**
 
-- A write box with a textarea, an "Add note" or "Add comment" button, and a
-  hint that the main agent reads new notes about 10 minutes after you stop
-  writing.
+- A write box with a textarea, an "Add note" (project) or "Add comment" (task)
+  button, and a hint that the main agent reads new notes about 10 minutes after
+  you stop writing.
 - Open notes listed in order, oldest first. Each note shows the author, time,
   and body as plain text with line breaks preserved.
-- An agent question (created by an agent with `kind='ask'`) appears at the top
-  of the open list with an amber "agent asks" block and an answer box. The
-  owner's answer becomes their own open note.
+- An agent question appears at the top of the open list with a "(agent) asks"
+  block and an Answer box. The owner's answer goes back to the agent as the
+  owner's own note.
+- When an agent asks about one of the owner's notes instead, that note shows the
+  question and an "Edit to answer" button: the edited note is the answer.
 - A collapsed Ingested tray (summary "Ingested (N)") showing previously ingested
   notes with their outcome, who ingested them, when, and chips for any tasks
   created or changed by the ingestion. Each tray item has a "Read again" button
   that restores it to open.
 
 **What you can do.** Write a new note or comment. Edit or delete your own open
-notes and comments. Answer agent questions by editing the question note. Restore
-ingested notes with "Read again". The agent side is not in this repo, so the
-main agent reads new notes and comments about 10 minutes after the newest one
-was written, acts on them, and marks each one ingested with a one-line outcome.
+notes and comments (an answer note can be edited but not deleted). Answer agent
+questions in the Answer box (`POST /note/{id}/answer`). Restore ingested notes
+with "Read again". The agent that reads the notes is not part of this repo.
 
 **Data.** Reads `NotesStore.thread(project=key)` or `NotesStore.thread(
 task_id=id)` which returns open items (state open or question, oldest first) and
@@ -135,12 +136,13 @@ Route `/wiki` · template `taskdesk/templates/wiki/page.html` · view
 
 **What you see.**
 
-- A header bar with the title "Wiki", a subtitle "notes, read only", and a
-  search box that links to `/wiki/search`.
+- A header bar with the title "Wiki", the subtitle "notes · read only", and a
+  search box that opens `/wiki/search`.
 - A breadcrumb trail showing the current folder path.
-- When a wiki folder is configured (`TASKDESK_WIKI_DIR`), the index page shows
-  `index.md` (or the folder's `README.md`), a listing of markdown pages and
-  subfolders, and a toggle to show or hide archive and raw source folders.
+- When a wiki folder is configured (`TASKDESK_WIKI_DIR`), `/wiki` shows its
+  `index.md`; without one it shows the top folder. A folder page shows the
+  folder's `README.md`, a listing of markdown pages and subfolders, and a chip to
+  show or hide the archive and raw source folders.
 - When a wiki page is open, its rendered markdown content with a metadata line
   (Status, Updated, Keywords) when the file includes a metadata block.
 - A search results page listing files by title, path, and a text snippet, with
@@ -165,7 +167,8 @@ other sites become plain links so reading a page loads nothing from the internet
 Pages over 2 MB are not shown.
 
 **What you can do.** Click links to navigate to other pages. Use the breadcrumb
-to go up folders. Pages over 2 MB are not shown.
+to go up folders. Images and PDFs inside the folder are served by
+`/wiki-file/{path}`; a link the app cannot serve becomes plain text.
 
 ![Wiki search results page](../shots/wiki-search.png)
 
@@ -176,15 +179,15 @@ Route `/wiki/search?q=<term>` · template `taskdesk/templates/wiki/search.html`
 that answered (QMD or file scan). Each result shows the page title, path, and a
 snippet.
 
-**What you can do.** Click results to open the page. Adjust `?all=1` to include
-hidden folders. On failure, `wiki.scan()` does a case-insensitive substring
-search across all visible markdown files, returning at most 50 results.
+**What you can do.** Click results to open the page. The "Include archive and
+raw sources" chip adds `?all=1`. When no QMD server answers, `wiki.scan()`
+searches the visible markdown files for the text and returns at most 50 results.
 
 ## Signing in
 
 ![The login page with a password field and sign-in button](../shots/login.png)
 
-Route `/login` (GET), `/logout` (POST) · template
+Route `/login` (GET, POST), `/logout` (POST) · template
 `taskdesk/templates/login.html` · view `taskdesk/auth.py`
 
 **Purpose.** Authenticate the owner so they can access the task interface.
@@ -204,7 +207,7 @@ loopback addresses are signed in automatically without a password. A normal
 signed session is minted and the cookie is set, so CSRF works as before.
 `GET /login` redirects to the home page, and the Sign out button is hidden. Any
 other address still gets the password login page. When open LAN mode is off
-(`TASKDESK_OPEN_LAN=0` or unset), every request requires the password.
+(`TASKDESK_OPEN_LAN=0`), every request requires the password.
 
 **Lockout.** Five wrong passwords lock login for five minutes. The lockout state
 is stored in `TASKDESK_CONFIG_DIR/lockout.json`.
