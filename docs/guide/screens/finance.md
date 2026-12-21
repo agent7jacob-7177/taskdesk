@@ -44,7 +44,8 @@ ledger.
 - **Projects table**: for each project, the month total, the to-date total, the per-row
   cost, the share of the to-date total, the committed expected cost (average and P90
   from 1,000 simulations), and the cash charged to it. A "No project" row appears when
-  some rows have no project. The totals row sums everything; the simulated-together row
+  some rows have no project, and a "Shared" row carries the cash not charged to one
+  project (subscription, power). The totals row sums the averages; the simulated-together row
   gives P50 and P90 for the whole portfolio.
 
 - **Lanes table**: the same columns as the projects table, but grouped by lane (way of
@@ -53,15 +54,16 @@ ledger.
 
 - **Cash ledger**: every cost and revenue item in the ledger, with its basis (how the
   monthly amount is calculated), the monthly figure, the confidence tag, and the source
-  note. Hardware shows "import pending" until the owner confirms the purchases.
+  note. The hardware line shows no amount and says the
+  home-lab purchases are not imported yet, until the owner confirms them.
 
 **What you can do.** Every dollar figure and count is a link to `/list` with filters
 that reproduce exactly that number. The project dropdown filters all three views. The
 UI is read-only: no button changes a task. The owner writes notes and comments, and the
 agents make the changes.
 
-**Data.** Reads `fin_task_facts` (the SQL view), `fin_ledger`, and `fin_ledger_events`
-through `FinanceStore`. The ledger is whole and not split by the project selection. The
+**Data.** Reads `fin_task_facts` (the SQL view) and `fin_ledger` through `FinanceStore`.
+The ledger is whole and not split by the project selection. The
 metered period is `cost_usd` on done rows dated by `done_at` in Eastern time.
 
 **On a phone.** The daily charts are replaced by simple percentage bars.
@@ -144,7 +146,7 @@ owner can pick which paths to follow.
 
 - **Numbered suggestions**: cards for each suggestion, showing its number and key, the
   title, the explanation text, the expected saving, the confidence level (high, medium,
-  or none), and the number of rows affected. Each card shows how to apply it: comment
+  or low), and the number of rows affected. Each card shows how to apply it: comment
   `apply N` (or `apply N: M` for a re-size) in the comment thread of the task that owns
   the Finance page. That thread is shown at the end of the page and links to the task. The
   agents then make the change through their ingest job; nothing else applies a suggestion.
@@ -158,17 +160,18 @@ owner can pick which paths to follow.
      priorities on open rows.
   4. **Review**: rows that carry no VERDICT line and cannot be counted. No automatic
      action.
-  5. **Resize**: done rows that cost more than their size's P90. The apply text names
-     the size.
+  5. **Resize**: done rows that cost more than their size's P90. The owner gives the size in the comment
+     (`apply N: M`).
 
-  Confidence is high when every cell used has 50 or more done rows, medium when 20 or
-  more, and none otherwise. Moving an M or L row down the ladder lowers confidence by
-  one step (selection bias: local lanes got the small, well-specified rows).
+  A route suggestion has high confidence when every cell used has 50 or more done rows and
+  medium when 20 or more; with less evidence the row gets no suggestion. Moving an M or L
+  row down the ladder lowers confidence by one step (selection bias: local lanes got the
+  small, well-specified rows). Order cards are low confidence; the other kinds are medium.
 
 - **Practice scorecard**: a table with five rows evaluating current practices:
   Local first for XS and S, Opus only for L or with a reason, agent review of every
   PR, plan first, and row sizing. Each row shows what the data says, a verdict
-  (keep/tune/unknown), and how to apply the suggestion by number.
+  (keep, tune, or not measurable), and how to apply the suggestion by number.
 
 - **Subscription**: Max 5x against Max 20x. Shows the number of windows that hit the
   cap, hours at 100%, the current window's risk, the monthly cost of 20x, and the
