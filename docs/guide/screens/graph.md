@@ -3,8 +3,9 @@
 The Graph tab shows two things. "Tasks this week" is a Sankey chart of every task worked on in the last 7 days, showing
 where they came from and where they ended up. The other views track the main agent's work: the Heartbeat rail ("now"),
 swimlanes ("lanes"), a 24-hour dial ("clock") with its wall view, and a bow-tie of the last 7 days ("week"). The app's
-root page `/` and the logo open the "now" view. Every count and every chart part links to `/list` with the same filters,
-so the list shows exactly those tasks. Live parts refresh on the minute.
+root page `/` and the logo open the "now" view. On "Tasks this week" every count and every chart part links to `/list`
+with the same filters, so the list shows exactly those tasks; on the other views a task's mark opens the task itself.
+Live parts refresh on the minute.
 
 ## Tasks this week
 
@@ -57,8 +58,8 @@ single timeline. The owner opens this to track the flow of work right now.
   title, and status. The first 8 rows show; the rest are hidden behind "Show all".
 - A collector freshness line in the header. It turns red after 5 minutes without a heartbeat.
 
-**What you can do.** Hovering an arc highlights it and shows a tooltip with the task ID, lane, direction, and
-title. Clicking an arc opens the task. On touch devices, the first tap picks the arc and the second opens it.
+**What you can do.** Pointing near an arc makes the nearest task arc glow and shows a small tooltip above the main
+agent's line with the task ID, lane, time and title. Clicking an arc opens the task. On touch devices, the first tap picks the arc and the second opens it.
 The task list rows also open the task, and hovering a row lights its arc. The block reloads itself every 60 seconds.
 
 **Data.** `agent_flow_events` for arrivals and scheduled runs, `agent_flow_items` for hand-offs, and
@@ -82,8 +83,8 @@ opens this to track which destinations are active right now.
 
 - Input rows at the top: "You · desktop/TUI", "chat", "Task Desk", and "peer agents", with dots for arrivals
   and a count.
-- A scheduled runs row with ticks for each scheduled agent run (tall ticks for agent runs, short for no-model
-  scripts).
+- A "Scheduled runs" row with a tick for each scheduled agent run. No-model script checks are not drawn; the
+  footnote gives their count.
 - The main agent's heartbeat line below the input rows.
 - One swimlane per destination that had work. Each hand-off is a bar from out to back. Bars packed into rows
   never overlap. Still-out bars are dashed and end in a ring at the "now" line. Bars that went out before the
@@ -118,13 +119,14 @@ rhythm. The dial also has a 1-hour face (`?window=1h`).
 - Rim ticks (24-hour face) or diamonds (1-hour face): scheduled agent runs.
 - Hatched sectors: hours with no input from the owner (24-hour face only).
 - Tracks inside the dial: one per destination that had work. Coloured bands show out-to-back flow. A thin line
-  to the hand shows work still out. A dotted ring in the gap shows work still out from before the window.
+  to the hand shows work still out. A dotted ring in the gap shows work still out from before the window. On the
+  1-hour face a lane that was idle this hour keeps its place, empty.
 - A centre disc: the main agent's label, the in/out counts, and the scheduled runs count.
 - A side panel with the key (outer rings and tracks), and "Rhythm" stats: first message today, busiest hour,
   quiet hours, and the longest loop still open.
 - A breathing ring just inside the centre disc, filling over the refresh period.
 
-**What you can do.** Hover a track to see its name and count. Click a band to open the task. A 24 h / 1 h switch
+**What you can do.** Hover a track to see its name, or a band to see its task. Click a band to open the task. A 24 h / 1 h switch
 (left of the view switcher) toggles between the two faces. A "Wall view" link opens the full-screen wall view.
 The block reloads itself every 60 seconds.
 
@@ -151,11 +153,11 @@ page without app chrome, dark by default unless `?theme=light|auto`.
 - Top-left corner: the main agent's name, the window ("last 24 hours" or "last hour"), and the date.
 - Top-right corner: the current time, ticking.
 - Bottom-left corner: in, handed out, back, and still out counts.
-- Bottom-right corner: scheduled runs, quiet hours (or older still out on the 1-hour face), busiest hour
-  (24-hour face), and collector freshness.
+- Bottom-right corner: scheduled runs, then on the 24-hour face quiet hours and the busiest hour, or on the 1-hour
+  face the older work still out and the time of the owner's last input; last, the collector freshness.
 
-**What you can do.** A 24 h / 1 h switch and a full-screen button sit at the top. The page hides the pointer
-and button after 3 seconds without input. It shifts a few pixels every 5 minutes against screen burn-in, and
+**What you can do.** A 24 h / 1 h switch and a full-screen button sit at the top. The page hides the pointer,
+the button and the 24 h / 1 h switch after 3 seconds without input; the F key also toggles full screen. It shifts a few pixels every 5 minutes against screen burn-in, and
 reloads every 6 hours after checking that the server is healthy.
 
 **Data.** Same as the clock view: `agent_flow_events`, `agent_flow_items`, and `agent_heartbeats`. The dial
