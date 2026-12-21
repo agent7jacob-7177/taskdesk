@@ -186,3 +186,22 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 ### Task 1798
 - `/api/usage` computes the subscriptions total itself from `FinanceStore.ledger()`; task 1796's view has its own copy.
   Task 1800 moves both onto one helper (one rule, one place).
+### Task 1796
+- Border token: the contract says `--line`; the token set has `--bd` (and no `--line`), so cards, bar tracks and table
+  rules use `--bd`.
+- `grafana_url` is not in `context(...)`: it has no settings access, and `page_context` already puts `grafana_url`
+  (with the standby fallback, task 565) into every page, so the Links line reads that.
+- Smoke: no other finance path was listed in `deploy/smoke.sh`, so `/finance/usage` is added to the page list on its
+  own (title "Finance"). `tests/test_view_finance.py` now expects four switcher links and lists Usage.
+- The Claude metered-dollars tile is left out when the weekly reset is unknown. Actions bars show "resets <month
+  start>" for the end of the billing month.
+- The `usage.py` "Actions stale" comment now says 4 h.
+
+### Task 1796 review
+- Resets more than 6 days out read "Fri 1 Jan" (a bare weekday read as this week); Actions storage has no reset line
+  (it is a level, not a monthly counter).
+- Read ages over 2 h read "1 h 19 min ago" style; dates in the subscriptions table are "1 Dec 2026" in both columns;
+  a `once` row says "once, spread over N months" and renews "one-time".
+- Section names: "At a glance" (was "Tiles"), "Activity" with one line saying which counts are today and which are the
+  7-day window. Column "Per month", total "Total per month".
+- Phone: the Finance switcher is one row of four (`finance.css`).
