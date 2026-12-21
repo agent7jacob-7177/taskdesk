@@ -26,6 +26,8 @@ RELATIONS = """
 SELECT c.oid, c.relname, obj_description(c.oid, 'pg_class')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = %s AND c.relkind = ANY(%s::"char"[])
+  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
+                  AND d.deptype = 'e')
 ORDER BY c.relname"""
 
 FUNCTIONS = """
@@ -104,16 +106,26 @@ def _grants(cur, schema: str) -> list[str]:
         if not cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone():
             continue
 
-        def rel_with(priv: str, role: str = role) -> list[str]:
-            return [name for oid, name, _c in rels
-                    if cur.execute("SELECT has_table_privilege(%s, %s::oid, %s)", (role, oid, priv)).fetchone()[0]]
+        def rel_with(priv: str, col_priv: str, role: str = role) -> list[str]:
+            # Whole-table grants by name; grants on some columns only are marked "(some columns)".
+            found = []
+            for oid, name, _c in rels:
+                if cur.execute("SELECT has_table_privilege(%s, %s::oid, %s)", (role, oid, priv)).fetchone()[0]:
+                    found.append(name)
+                elif cur.execute("SELECT has_any_column_privilege(%s, %s::oid, %s)",
+                                 (role, oid, col_priv)).fetchone()[0]:
+                    found.append(f"{name} (some columns)")
+            return found
 
-        execs = sorted({row[1] for row in funcs
-                        if cur.execute("SELECT has_function_privilege(%s, %s::oid, 'EXECUTE')",
-                                       (role, row[0])).fetchone()[0]})
+        # Overloaded functions are listed with their arguments, so each grant names one function.
+        overloaded = {n for n in (row[1] for row in funcs) if sum(1 for r in funcs if r[1] == n) > 1}
+        execs = sorted(f"{row[1]}({row[2]})" if row[1] in overloaded else row[1] for row in funcs
+                       if cur.execute("SELECT has_function_privilege(%s, %s::oid, 'EXECUTE')",
+                                      (role, row[0])).fetchone()[0])
         out += [f"### {role}", ""]
-        out.append("- SELECT: " + (", ".join(rel_with("SELECT")) or "none"))
-        out.append("- INSERT, UPDATE or DELETE: " + (", ".join(rel_with("INSERT,UPDATE,DELETE")) or "none"))
+        out.append("- SELECT: " + (", ".join(rel_with("SELECT", "SELECT")) or "none"))
+        writes = rel_with("INSERT,UPDATE,DELETE", "INSERT,UPDATE")
+        out.append("- INSERT, UPDATE or DELETE: " + (", ".join(writes) or "none"))
         out.append("- EXECUTE: " + (", ".join(execs) or "none"))
         out.append("")
     return out

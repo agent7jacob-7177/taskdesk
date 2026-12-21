@@ -36,6 +36,38 @@ def test_schema_doc_sections(tmp_path, db):
             assert line.endswith(" |"), line
 
 
+def _section(text, title):
+    start = text.index(f"\n## {title}\n")
+    nxt = text.find("\n## ", start + 1)
+    return text[start:nxt if nxt != -1 else len(text)]
+
+
+def test_schema_doc_views_section(tmp_path, db):
+    views = _section(_run(tmp_path), "Views")
+    assert "\n### agent_task_board\n" in views
+    assert re.search(r"^Columns: .*\bid \(bigint\)", views, re.M), "view columns listed with types"
+    # Tables do not leak into the views section
+    assert "\n### agent_tasks\n" not in views
+
+
+def test_schema_doc_roles_and_grants(tmp_path, db):
+    text = _run(tmp_path)
+    grants = _section(text, "Roles and grants")
+    assert "\n### agent_workers\n" in grants
+    block = grants.split("\n### agent_workers\n", 1)[1].split("\n### ", 1)[0]
+    select = next(line for line in block.splitlines() if line.startswith("- SELECT: "))
+    assert "agent_tasks" in select.removeprefix("- SELECT: ").split(", ")
+    assert any(line.startswith("- EXECUTE: ") and "task_claim" in line for line in block.splitlines())
+    # Overloaded functions are named with their arguments in every EXECUTE list
+    funcs = _section(text, "Functions")
+    names = [m.group(1) for m in re.finditer(r"^\| (\w+)\(", funcs, re.M)]
+    overloaded = {n for n in names if names.count(n) > 1}
+    for line in grants.splitlines():
+        if line.startswith("- EXECUTE: ") and line != "- EXECUTE: none":
+            for entry in re.split(r", (?![^()]*\))", line.removeprefix("- EXECUTE: ")):
+                assert entry.split("(")[0] not in overloaded or "(" in entry, entry
+
+
 def test_schema_doc_deterministic(tmp_path, db):
     assert _run(tmp_path, "a.md") == _run(tmp_path, "b.md")
 
