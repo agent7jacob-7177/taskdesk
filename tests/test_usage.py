@@ -418,3 +418,139 @@ def test_actions_stale_only_after_four_hours():
     old = usage.usage(now=read + timedelta(hours=5), fetch=Fetch())
     assert [a.stale for a in fresh.allowances if a.key == "actions"] == [False]
     assert [a.stale for a in old.allowances if a.key == "actions"] == [True]
+
+
+# ---- History (task 1797) ----
+
+RANGE_CLAUDE = _load_fixture("range_claude")
+# Responses per HISTORY_SERIES query. The computed series come back without a metric name, as from Prometheus.
+RANGE_BY_QUERY = dict(zip([q for _, q in usage.HISTORY_SERIES],
+                          ["range_claude5h", "range_claude7d", "range_gemini_used", "range_claudegpt_used",
+                           "range_actions_pct"], strict=True))
+
+
+class HistoryFetch:
+    """Fetch that returns range fixture data for history queries."""
+
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def __call__(self, url: str) -> dict:
+        u = urlparse(url)
+        q = parse_qs(u.query)
+        query = q["query"][0] if "query" in q else ""
+        self.calls.append(query)
+        if query in RANGE_BY_QUERY:
+            return _load_fixture(RANGE_BY_QUERY[query])
+        return {"status": "success", "data": {"resultType": "matrix", "result": []}}
+
+
+class HistoryPrometheusDown:
+    """Fetch that raises on any query."""
+
+    def __init__(self):
+        pass
+
+    def __call__(self, url: str) -> dict:
+        raise OSError("Prometheus unreachable")
+
+
+def test_history_returns_series():
+    """history() returns a dict with expected series keys."""
+    result = usage.history(now=NOW, fetch=HistoryFetch())
+    assert "Claude 5 h" in result
+    assert "Claude weekly" in result
+    assert "Gemini weekly" in result
+    assert "Claude/GPT weekly" in result
+    assert "Actions minutes" in result
+
+
+def test_history_claude_values():
+    """Claude series values come directly from the range response."""
+    result = usage.history(now=NOW, fetch=HistoryFetch())
+    pts = result["Claude 5 h"]
+    assert len(pts) == 5
+    assert pts[0][1] == 10.2
+    assert pts[-1][1] == 15.6
+    weekly = result["Claude weekly"]
+    assert weekly[0][1] == 74.8
+    assert weekly[-1][1] == 75.4
+
+
+def test_history_gemini_computed():
+    """Gemini weekly: used = 100 - remaining."""
+    result = usage.history(now=NOW, fetch=HistoryFetch())
+    pts = result["Gemini weekly"]
+    assert pts[0][1] == 65.0   # 100 - 35
+    assert pts[-1][1] == 58.0  # 100 - 42
+
+
+def test_history_claudegpt_computed():
+    """Claude/GPT weekly: used = 100 - remaining."""
+    result = usage.history(now=NOW, fetch=HistoryFetch())
+    pts = result["Claude/GPT weekly"]
+    assert pts[0][1] == 45.0   # 100 - 55
+    assert pts[-1][1] == 35.0  # 100 - 65
+
+
+def test_history_actions_computed():
+    """Actions minutes %: 100 * used / quota."""
+    result = usage.history(now=NOW, fetch=HistoryFetch())
+    pts = result["Actions minutes"]
+    assert len(pts) == 5
+    # 100 * 1381 / 2000 = 69.05
+    assert pts[0][1] == pytest.approx(69.05)
+    assert pts[-1][1] == pytest.approx(71.0)  # 100 * 1420 / 2000
+
+
+def test_history_timestamps():
+    """History points have correct datetime values from the fixture."""
+    result = usage.history(now=NOW, fetch=HistoryFetch())
+    pts = result["Claude 5 h"]
+    # Fixture timestamps: 1797869534 and 1797873134 (5 points, 1h apart)
+    assert pts[0][0] == datetime(2026, 12, 21, 16, 12, 14, tzinfo=UTC)
+    assert pts[-1][0] == datetime(2026, 12, 21, 17, 12, 14, tzinfo=UTC)
+
+
+def test_history_empty_on_failure():
+    """When Prometheus fails, history returns {}."""
+    result = usage.history(now=NOW, fetch=HistoryPrometheusDown())
+    assert result == {}
+
+
+def test_history_partial_failure():
+    """When some series fail, they are left out but others remain."""
+    class PartialFetch:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, url: str) -> dict:
+            u = urlparse(url)
+            q = parse_qs(u.query)
+            query = q["query"][0] if "query" in q else ""
+            self.calls.append(query)
+            if query.startswith('claude_max_utilization_percent'):
+                return RANGE_CLAUDE
+            if "antigravity_allowance_remaining_percent" in query:
+                raise OSError("partial failure")
+            return {"status": "success", "data": {"resultType": "matrix", "result": []}}
+
+    result = usage.history(now=NOW, fetch=PartialFetch())
+    assert "Claude 5 h" in result
+    assert "Claude weekly" in result
+    assert "Gemini weekly" not in result
+    assert "Claude/GPT weekly" not in result
+
+
+def test_history_empty_response():
+    """Empty Prometheus response returns {}."""
+    class EmptyFetch:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, url: str) -> dict:
+            self.calls.append(urlparse(url).query)
+            return {"status": "success", "data": {"resultType": "matrix", "result": []}}
+
+    result = usage.history(now=NOW, fetch=EmptyFetch())
+    assert result == {}

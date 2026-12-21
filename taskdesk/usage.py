@@ -287,3 +287,35 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         today={"runs": int(today_runs), "fallbacks": int(today_fallbacks), "tokens": int(today_tokens)},
         read=now,
     )
+
+
+
+HISTORY_SERIES = (  # (series name, PromQL giving % used)
+    ("Claude 5 h", 'claude_max_utilization_percent{window="5h"}'),
+    ("Claude weekly", 'claude_max_utilization_percent{window="7d"}'),
+    ("Gemini weekly", '100 - antigravity_allowance_remaining_percent{pool="gemini",window="weekly"}'),
+    ("Claude/GPT weekly", '100 - antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"}'),
+    ("Actions minutes",
+     "100 * github_actions_private_quota_minutes_used / github_actions_private_quota_minutes"),
+)
+
+
+def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[datetime, float]]]:
+    """% used over the last 7 days per window, every 15 min (task 1797), in HISTORY_SERIES order.
+
+    One range query per series. Never raises: a failing or empty series is left out; all failing gives {}.
+    When Prometheus still holds an old label set, the series with the most points wins.
+    """
+    now = now or datetime.now(UTC)
+    params = {"start": int((now - timedelta(days=7)).timestamp()), "end": int(now.timestamp()), "step": 900}
+    out: dict[str, list[tuple[datetime, float]]] = {}
+    for name, query in HISTORY_SERIES:
+        try:
+            result = quota._get("/api/v1/query_range", {"query": query, **params}, fetch)["data"]["result"]
+        except Exception:  # noqa: BLE001, S112 - one missing series must not hide the others
+            continue
+        best = max(result, key=lambda r: len(r.get("values", [])), default=None)
+        pts = [(datetime.fromtimestamp(float(ts), UTC), float(v)) for ts, v in (best or {}).get("values", [])]
+        if pts:
+            out[name] = pts
+    return out

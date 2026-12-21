@@ -205,3 +205,10 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 - Section names: "At a glance" (was "Tiles"), "Activity" with one line saying which counts are today and which are the
   7-day window. Column "Per month", total "Total per month".
 - Phone: the Finance switcher is one row of four (`finance.css`).
+
+### Task 1797
+- Prometheus does the arithmetic: Antigravity used is `100 - remaining` and Actions minutes % is
+  `100 * used / quota` in the range query itself (`usage.HISTORY_SERIES`), so the series line up on Prometheus'
+  own 15-minute steps. One query per series; a failing one is left out.
+- The chart geometry (x by time over the 7 days, Eastern day ticks, end labels pushed 14 px apart) is computed in
+  `finance_usage.history_chart`; the template only draws it.

@@ -1,6 +1,7 @@
 """Finance > Usage view (task 1796): the page, the empty state, subscriptions, thresholds, access."""
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -56,6 +57,20 @@ def ledger(db, vendor, item, amount, cadence="month", category="subscription", s
 def use(monkeypatch, fetch):
     real = usage.usage
     monkeypatch.setattr(usage, "usage", lambda now=None, fetch_=None: real(NOW, fetch))
+
+
+def fixed_history():
+    """Two series over the last 7 days, the second ending close to the first (labels must be pushed apart)."""
+    pts = [(NOW - timedelta(hours=h), 70.0 + h / 100) for h in range(168, -1, -1)]
+    near = [(t, v + 1) for t, v in pts]
+    return {"Claude weekly": pts, "Gemini weekly": near}
+
+
+def use_history(monkeypatch, fetch, hist):
+    """Monkeypatch usage() with *fetch* and history() with a fixed result."""
+    real_usage = usage.usage
+    monkeypatch.setattr(usage, "usage", lambda now=None, fetch_=None: real_usage(NOW, fetch))
+    monkeypatch.setattr(usage, "history", lambda now=None, fetch_=None: hist)
 
 
 def test_page_renders_with_readings(client, db, monkeypatch):
@@ -139,3 +154,46 @@ def test_lan_open_and_public_redirects(data, tmp_path, monkeypatch):
     assert TestClient(app, client=LAN).get("/finance/usage", follow_redirects=False).status_code == 200
     resp = TestClient(app, client=PUBLIC).get("/finance/usage", follow_redirects=False)
     assert resp.status_code == 303 and resp.headers["location"].startswith("/login")
+
+
+def _load_fixture(name: str) -> dict:
+    path = Path(__file__).parent / "fixtures" / "usage" / f"{name}.json"
+    import json
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_history_section_renders(client, db, monkeypatch):
+    """History section renders with SVG and phone bars when history data is available."""
+    use_history(monkeypatch, Fetch(), fixed_history())
+    html = client.get("/finance/usage").text
+    assert "Last 7 days" in html
+    assert "% used per window, every 15 minutes." in html
+    assert 'class="chart desk-only u-hist-svg"' in html
+    assert '<polyline' in html
+    assert '<ul class="u-hist-bars phone-only">' in html
+
+
+def test_history_hidden_on_prometheus_down(client, db, monkeypatch):
+    """History section is hidden when Prometheus is down."""
+    use(monkeypatch, PrometheusDownFetch())
+    html = client.get("/finance/usage").text
+    assert "Last 7 days" not in html
+    assert 'class="chart desk-only u-hist-svg"' not in html
+
+
+def test_history_chart_geometry():
+    """x follows time over the 7 days, y is 0-100 %, day ticks are Eastern midnights, end labels >= 14 px apart."""
+    from taskdesk.views.flow import local_tz
+    chart = finance_usage.history_chart(fixed_history(), NOW, local_tz())
+    first = chart["lines"][0]["points"].split()
+    assert float(first[0].split(",")[0]) == pytest.approx(chart["left"])
+    assert float(first[-1].split(",")[0]) == pytest.approx(chart["right"])
+    assert 6 <= len(chart["ticks"]) <= 7
+    ys = sorted(ln["label_y"] for ln in chart["lines"])
+    assert ys[1] - ys[0] >= finance_usage.LABEL_GAP
+    assert [ln["colour"] for ln in chart["lines"]] == ["var(--pcs-0)", "var(--pcs-1)"]
+
+
+def test_history_chart_none_without_series():
+    from taskdesk.views.flow import local_tz
+    assert finance_usage.history_chart({}, NOW, local_tz()) is None
