@@ -220,8 +220,8 @@ def test_fresh_build_creates_everything(scratch, capsys):
     assert cfg == [f"search_path={schema}"]
     # the dashboard state reads the registry
     conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
-    conn.execute("INSERT INTO agent_tasks (title, brief, assignee, created_by, status) "
-                 "VALUES ('t', 'b', 'owner', 'owner', 'queued')")
+    conn.execute("INSERT INTO agent_tasks (title, brief, assignee, created_by, status, size) "
+                 "VALUES ('t', 'b', 'owner', 'owner', 'queued', 'S')")
     assert conn.execute("SELECT state FROM agent_task_dash").fetchone()[0] == "needs owner"
 
 

@@ -35,7 +35,7 @@ def handoffs(reg: Registry) -> dict[str, str]:
 COLUMNS = (("id", "ID"), ("state", "Status"), (None, "Due"), ("title", "Title"), ("project", "Project"),
            ("phase", "Phase"), ("assignee", "Assignee"), (None, "Size"), ("updated_at", "Updated"))
 DUES = ("overdue", "7d")
-SIZES = ("XS", "S", "M", "L")
+SIZES = ("XS", "S", "M", "L", "XL")
 _ALL_ROWS = 100_000  # per open state: far above what the table holds
 _MAX_PAGE = 10**9  # keeps the offset inside a bigint
 

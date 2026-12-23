@@ -135,7 +135,7 @@ def test_context_numbers(world, readings):
     assert opus["n"] == 10 and opus["thin"] is False
     assert cells["Claude Code Sonnet", "M"]["thin"] is True and cells["Claude Code Sonnet", "M"]["n"] == 2
     assert cells["Local Qwen", "M"]["empty"] and cells["Local Qwen", "M"]["n"] == 0
-    assert len(c["manual"]["table"]) == 24 and len(c["manual"]["grid"]) == 6
+    assert len(c["manual"]["table"]) == 30 and len(c["manual"]["grid"]) == 6
     q = c["quota"]
     assert q["ok"] and q["pct"] == 36.0 and q["risk"].fan
     assert q["chart"]["points"] and q["chart"]["marks"] is not None

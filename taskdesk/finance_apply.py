@@ -25,7 +25,7 @@ from taskdesk.fin_db import FinanceStore
 from taskdesk.notes_db import NotesStore
 
 DEFAULT_DSN = "service=agent_db"  # the main agent's role; never taskdesk_app
-SIZES = ("XS", "S", "M", "L")
+SIZES = ("XS", "S", "M", "L", "XL")
 SHOWN = 8  # row ids named in the paragraph
 STARTED_STATUS = ("running", "claimed")
 # 'order' raises rows inside the dispatcher's normal scale (claims go by priority DESC; open rows use 0-4, and 4 is
@@ -185,7 +185,7 @@ def run(db: Database, target: str, value: str | None = None, apply: bool = False
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m taskdesk.finance_apply", description=__doc__.split("\n\n")[0])
     ap.add_argument("target", help="suggestion number or key, as on the Finance Paths page")
-    ap.add_argument("value", nargs="?", help="for a re-size: the size the owner chose (XS, S, M or L)")
+    ap.add_argument("value", nargs="?", help="for a re-size: the size the owner chose (XS, S, M, L or XL)")
     ap.add_argument("--apply", action="store_true", help="make the change (default: a dry run)")
     ap.add_argument("--dsn", default=DEFAULT_DSN, help="libpq connection string (default: the main agent's role)")
     args = ap.parse_args(argv)

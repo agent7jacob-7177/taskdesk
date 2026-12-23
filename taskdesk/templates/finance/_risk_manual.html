@@ -7,7 +7,7 @@
 
 {% call sec("Rate manual", "What a row costs and how often it works, by lane and size. This is the table the other numbers are built on." ~ (" Fleet-wide: a rate needs every done row, so the project selection does not change it." if subset else "")) %}
 <div class="heat">
-<div class="hg hh"><span></span>{% for s in ("XS", "S", "M", "L") %}<span>{{ s }}</span>{% endfor %}</div>
+<div class="hg hh"><span></span>{% for s in ("XS", "S", "M", "L", "XL") %}<span>{{ s }}</span>{% endfor %}</div>
 {% for row in manual.grid %}
 <div class="hg"><span class="hl">{{ pill_lane(row.lane, row.colour) }}</span>
 {% for c in row.cells %}
@@ -35,6 +35,6 @@
 {% endfor %}
 </tbody>
 <tfoot><tr><td data-th="Lane"><b>Done rows</b></td><td></td><td class="r" data-th="Rows"><b>{{ manual.sized }}</b> sized</td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tfoot></table></div>
-<p class="foot">{{ manual.sized }} of the {% if manual.done_href %}<a class="num" href="{{ manual.done_href }}">{{ manual.done }}</a>{% else %}{{ manual.done }}{% endif %} done rows have a size XS to L; {{ manual.unsized }} have none, of which {{ manual.unsized_other }} are on no named lane. Rows per lane add up to the {{ manual.done }}: {{ manual.by_lane|join(" + ") }}.</p>
+<p class="foot">{{ manual.sized }} of the {% if manual.done_href %}<a class="num" href="{{ manual.done_href }}">{{ manual.done }}</a>{% else %}{{ manual.done }}{% endif %} done rows have a size XS to XL; {{ manual.unsized }} have none, of which {{ manual.unsized_other }} are on no named lane. Rows per lane add up to the {{ manual.done }}: {{ manual.by_lane|join(" + ") }}.</p>
 {% endcall %}
 {% endcall %}

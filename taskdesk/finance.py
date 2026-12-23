@@ -22,7 +22,8 @@ from typing import Any
 
 from taskdesk.registry import Registry
 
-SIZES = ("XS", "S", "M", "L")
+SIZES = ("XS", "S", "M", "L", "XL")
+ROUTABLE_SIZES = ("XS", "S", "M", "L")  # XL is split into child tasks first, never routed
 NO_OTHER = "Other"  # the catch-all lane's name when the registry has none (an empty registry)
 
 
@@ -435,7 +436,7 @@ def route(row: Row, rates: Mapping[RateKey, Rate], lanes: Lanes) -> dict | None:
     Keys: id, size, likely_lane, target (slug), target_lane, target_name, kind ('ladder' | 'lane'), cost,
     expected_likely, saving, confidence, likely_n, target_n, likely_first_pass, target_first_pass."""
     size, likely = row.get("size"), row.get("likely_lane")
-    if size not in SIZES or row.get("main_work") or row.get("routable") is False:
+    if size not in ROUTABLE_SIZES or row.get("main_work") or row.get("routable") is False:
         return None
     lrate = _rate(rates, likely, size)
     if lrate is None or lrate.cost_used is None or not lrate.measured and likely in lanes.unmeasured:

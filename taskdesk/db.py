@@ -95,7 +95,7 @@ class Filters:
     # Finance drill-downs (task 1592): each one is a clause on fin_task_facts.
     lane: str | None = None  # the lane the row ran in (f.lane)
     likely: str | None = None  # the lane it would likely run in (f.likely_lane)
-    size: str | None = None  # XS, S, M or L
+    size: str | None = None  # XS, S, M, L or XL
     costed: bool = False  # a recorded cost above $0
     routable: bool = False  # open, sized, not main work
     done_month: str | None = None  # YYYY-MM: finished in this Eastern month, by done time

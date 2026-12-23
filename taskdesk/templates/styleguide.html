@@ -104,7 +104,7 @@
   {{ field("Brief", "brief", brief, kind="textarea", hint="markdown", mono=True) }}
   <div class="row2">
     <div class="fld"><span class="lbl">Kind</span>{{ segmented("kind", ["task", "admin", "epic"], "task", label="Kind") }}</div>
-    <div class="fld"><span class="lbl">Size</span>{{ segmented("size", ["XS", "S", "M", "L"], "S", label="Size") }}</div>
+    <div class="fld"><span class="lbl">Size</span>{{ segmented("size", ["XS", "S", "M", "L", "XL"], "S", label="Size") }}</div>
   </div>
   <div class="row" style="margin-top: 14px">{{ toggle("Starts on hold until #281 is done", "hold", checked=True) }}{{ toggle("Force release", "force") }}</div>
   <div class="row"><span class="lab">backup <b>×</b></span><span class="lab add">+ add</span></div>

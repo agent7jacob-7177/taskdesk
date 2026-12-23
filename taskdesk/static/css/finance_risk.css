@@ -8,7 +8,7 @@
 
 /* heat grid */
 .heat { display: flex; flex-direction: column; gap: 6px; }
-.hg { display: grid; grid-template-columns: 190px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+.hg { display: grid; grid-template-columns: 190px repeat(5, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
 .hh span { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .6px; color: var(--mut); padding: 0 4px; }
 .hl { display: flex; align-items: center; font-size: var(--fs-md); min-width: 0; }
 .hc { background: color-mix(in srgb, var(--acc) calc(var(--lv) * .35), var(--surf)); border: 1px solid var(--bd); border-radius: var(--r-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -62,7 +62,7 @@
 .p90-l::before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--c); border-radius: 2px; margin-right: 6px; }
 
 /* sizing */
-.szwrap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.szwrap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .sz { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-xl); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .size-tag { align-self: flex-start; font: 600 var(--fs-xs) var(--font-mono); padding: 1px 7px; border-radius: var(--r-xs); background: var(--surf3); }
 .szb { display: grid; grid-template-columns: 34px 1fr; gap: 4px 8px; align-items: center; font-size: var(--fs-sm); color: var(--mut); }

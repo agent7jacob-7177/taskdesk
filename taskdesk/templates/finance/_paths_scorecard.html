@@ -31,7 +31,7 @@
 <td data-th="Verdict">{{ verdict(r.verdict) }}</td>
 <td class="wrap" data-th="How to apply"><span class="wt">link work rows to their plan (parent) so this can be read</span></td>
 {% else %}
-<td data-th="Practice">Row sizing (XS/S/M/L)</td>
+<td data-th="Practice">Row sizing (XS to XL)</td>
 <td class="wrap" data-th="What the data says"><span class="wt">{% for z in r.sizes %}{{ lnk(z.href, z.n) }} {{ z.size }}{{ " and " if not loop.last }}{% endfor %} done rows; averages {% for z in r.sizes %}{{ money(z.avg) }}{{ " and " if not loop.last }}{% endfor %}. {{ r.far }} of the {{ r.costed }} done rows with a cost are above their size’s cost P90.</span></td>
 <td data-th="Verdict">{{ verdict(r.verdict) }}</td>
 <td class="wrap" data-th="How to apply"><span class="wt">{{ nums(r.apply, "no row is above its size’s P90") }}{% if r.apply %} to review the far-off rows{% endif %}</span></td>

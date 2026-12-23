@@ -219,7 +219,7 @@ def test_chip_shows_and_removes_only_its_filter(client, rows, query, label, name
     assert other in href.replace("%20", "+")  # the other filter stays
 
 
-@pytest.mark.parametrize("query", ["lane=foo", "likely=bar", "size=XL", "done_month=2026-13", "done_month=2026-1",
+@pytest.mark.parametrize("query", ["lane=foo", "likely=bar", "size=XXL", "done_month=2026-13", "done_month=2026-1",
                                    "done_month=abcd-ef", "costed=yes", "routable=0", "timed=yes", "has_cost=0",
                                    "done_after=soon", "done_before=2026-13-45"])
 def test_bad_values_are_dropped(client, rows, query):

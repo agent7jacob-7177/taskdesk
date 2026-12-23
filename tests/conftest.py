@@ -78,14 +78,25 @@ def schema():
 
 @pytest.fixture
 def db(schema):
-    """A connection into the throwaway schema with empty task tables."""
+    """A connection into the throwaway schema with empty task tables.
+
+    The size trigger of 037 (task 2161) is off here: most tests build bare rows and are about something else.
+    tests/test_task_sizes.py turns it on with the size_guard fixture."""
     conn = _connect()
+    conn.execute("ALTER TABLE agent_tasks DISABLE TRIGGER agent_tasks_size_guard")
     conn.execute(
         "TRUNCATE agent_notes, agent_project_events, agent_task_deps, "
         "agent_task_events, agent_tasks, agent_projects CASCADE"
     )
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def size_guard(db):
+    """Turn the size trigger on for one test (the db fixture switches it off again for the next)."""
+    db.execute("ALTER TABLE agent_tasks ENABLE TRIGGER agent_tasks_size_guard")
+    return db
 
 
 @pytest.fixture
