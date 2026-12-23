@@ -1,6 +1,7 @@
-"""038_agent_task_runs.sql (task 2171): run_begin / run_end, NULL for unknown, shared quota, rework, grants, re-apply."""
+"""038_agent_task_runs.sql (task 2171): run_begin / run_end, NULL for unknown, shared quota, rework, grants."""
 import json
 
+import psycopg
 import pytest
 
 from tests.conftest import SQL_DIR
@@ -11,11 +12,12 @@ MIGRATION = (SQL_DIR / "038_agent_task_runs.sql").read_text()
 def task(db, **cols):
     cols = {"created_by": "o", "assignee": "a", "title": "t", "brief": "b", **cols}
     names = ", ".join(cols)
-    return db.execute(f"INSERT INTO agent_tasks ({names}) VALUES ({', '.join(['%s'] * len(cols))}) RETURNING id",
+    marks = ", ".join(["%s"] * len(cols))
+    return db.execute(f"INSERT INTO agent_tasks ({names}) VALUES ({marks}) RETURNING id",  # noqa: S608 fixed names
                       [json.dumps(v) if isinstance(v, dict) else v for v in cols.values()]).fetchone()["id"]
 
 
-def begin(db, tid, worker="Claude Code Sonnet", machine="agent07", facts=None):
+def begin(db, tid, worker="Claude Code Sonnet", machine="alpha", facts=None):
     return db.execute("SELECT run_begin(%s, 'me', %s, %s, %s::jsonb) AS id",
                       (tid, worker, machine, json.dumps(facts or {}))).fetchone()["id"]
 
@@ -32,7 +34,7 @@ def row(db, run):
 def test_bare_run_leaves_everything_unknown_null(db):
     run = begin(db, task(db))
     r = row(db, run)
-    assert r["worker"] == "Claude Code Sonnet" and r["machine"] == "agent07" and r["ended_at"] is None
+    assert r["worker"] == "Claude Code Sonnet" and r["machine"] == "alpha" and r["ended_at"] is None
     for col in ("worker_reason", "load_cpu_pct", "load_mem_pct", "load_gpu_pct", "other_work", "suggested_model",
                 "suggested_thinking", "used_model", "used_thinking", "tokens_input", "quota_pool", "quota_before",
                 "quota_after", "quota_shared", "rework", "rework_kind", "result"):
@@ -51,7 +53,8 @@ def test_full_row(db):
     end(db, run, "done", {"tokens_input": 10, "tokens_output": 20, "tokens_cache_read": 30, "tokens_cache_write": 40,
                           "quota_after": {"claude_max": 43.0}})
     r = row(db, run)
-    assert r["worker_reason"] == "size M" and float(r["load_cpu_pct"]) == 12.5 and r["other_work"] == ["emulator", "gradle"]
+    assert r["worker_reason"] == "size M" and float(r["load_cpu_pct"]) == 12.5
+    assert r["other_work"] == ["emulator", "gradle"]
     assert (r["tokens_input"], r["tokens_output"], r["tokens_cache_read"], r["tokens_cache_write"]) == (10, 20, 30, 40)
     assert r["quota_before"] == {"claude_max": 41.0} and r["quota_after"] == {"claude_max": 43.0}
     assert r["quota_shared"] is False
@@ -105,7 +108,7 @@ def test_overlap_marks_the_run_that_ended_first(db):
 
 def test_other_pool_or_no_pool_is_not_shared(db):
     a = begin(db, task(db), facts={"quota_pool": "claude_max"})
-    b = begin(db, task(db), facts={"quota_pool": "gemini_agent007"})
+    b = begin(db, task(db), facts={"quota_pool": "gemini_beta"})
     c = begin(db, task(db))
     for run in (a, b, c):
         end(db, run)
@@ -166,9 +169,9 @@ def test_next_run_refreshes_earlier_runs(db):
 
 def test_negative_tokens_and_bad_percent_are_refused(db):
     run = begin(db, task(db))
-    with pytest.raises(Exception):
+    with pytest.raises(psycopg.errors.CheckViolation):
         end(db, run, facts={"tokens_input": -1})
-    with pytest.raises(Exception):
+    with pytest.raises(psycopg.errors.CheckViolation):
         begin(db, task(db), facts={"load_cpu_pct": 140})
 
 
@@ -196,7 +199,25 @@ def test_migration_applies_twice(db):
 
 
 def test_run_end_can_correct_worker_and_pool(db):
-    run = begin(db, task(db), worker="Gemini (Antigravity) on agent007", facts={"quota_pool": "gemini_agent007"})
-    end(db, run, "done", {"worker": "local Qwen on agent007", "quota_pool": None})
+    run = begin(db, task(db), worker="Gemini (Antigravity) on beta", facts={"quota_pool": "gemini_beta"})
+    end(db, run, "done", {"worker": "local Qwen on beta", "quota_pool": None})
     r = row(db, run)
-    assert r["worker"] == "local Qwen on agent007" and r["quota_pool"] is None and r["quota_shared"] is None
+    assert r["worker"] == "local Qwen on beta" and r["quota_pool"] is None and r["quota_shared"] is None
+
+
+def test_the_end_of_a_review_run_marks_the_parents_runs(db):
+    tid = task(db)
+    run = begin(db, tid)
+    end(db, run)
+    review = task(db, parent_id=tid)
+    rrun = begin(db, review)
+    db.execute("UPDATE agent_tasks SET result = 'Reviewed PR 1: VERDICT CHANGES. Two issues.' WHERE id = %s", (review,))
+    end(db, rrun)
+    assert row(db, run)["rework_kind"] == "changes_requested" and row(db, rrun)["rework"] is False
+
+
+def test_the_functions_are_closed_to_public(db):
+    rows = db.execute("SELECT proname FROM pg_proc p WHERE pronamespace = current_schema()::regnamespace::oid "
+                      "AND proname LIKE 'run\\_%%' AND EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, "
+                      "acldefault('f', p.proowner))) a WHERE a.grantee = 0)").fetchall()
+    assert rows == []

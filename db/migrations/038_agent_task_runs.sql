@@ -1,6 +1,6 @@
 -- 038_agent_task_runs.sql (task 2171): one row per run of a task, written by run_begin / run_end.
 -- A run is one attempt by one worker on one machine. Unknown values stay NULL: nothing is guessed or defaulted.
--- Writers (code7): the dispatcher, the Antigravity worker, run_cc.sh and run_cc_agent7.sh, through `agent-task run-begin|run-end`.
+-- Writers (code7): the dispatcher, the Antigravity worker, the Claude Code launch scripts, through `agent-task run-begin|run-end`.
 -- Safe to apply twice.
 
 CREATE TABLE IF NOT EXISTS agent_task_runs (
@@ -61,7 +61,7 @@ CREATE OR REPLACE FUNCTION run_rework_kind(p_task bigint, p_attempt integer) RET
     AS $$
   SELECT CASE
     WHEN EXISTS (SELECT 1 FROM agent_tasks c
-                  WHERE c.parent_id = p_task AND c.result ~* '(^|\n)\s*VERDICT\s*:\s*CHANGES') THEN 'changes_requested'
+                  WHERE c.parent_id = p_task AND c.result ~* '\mVERDICT\s*:?\s*CHANGES\M') THEN 'changes_requested'
     WHEN (SELECT t.progress->>'escalated_from' ~ '^[0-9]{1,18}$' FROM agent_tasks t WHERE t.id = p_task) THEN 'escalated'
     WHEN coalesce(p_attempt, 0) > 1 THEN 'retry'
   END
@@ -153,6 +153,8 @@ BEGIN
        AND o.started_at < v_end AND coalesce(o.ended_at, v_end) > r.started_at
        AND o.quota_shared IS DISTINCT FROM true;
   END IF;
+  -- this run may be the review of its parent task: its verdict decides whether the parent's runs needed rework
+  PERFORM run_rework_refresh(t.parent_id) FROM agent_tasks t WHERE t.id = r.task_id AND t.parent_id IS NOT NULL;
   RETURN true;
 END $$;
 
@@ -175,6 +177,9 @@ BEGIN
   END LOOP;
   RETURN n;
 END $$;
+
+REVOKE ALL ON FUNCTION run_begin(bigint, text, text, text, jsonb), run_end(bigint, text, text, jsonb),
+  run_rework_refresh(bigint), run_rework_kind(bigint, integer) FROM PUBLIC;
 
 -- Writers use the functions; the table is read-only to everyone else. A role that does not exist is skipped.
 DO $$
