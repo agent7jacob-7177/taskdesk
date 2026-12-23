@@ -66,12 +66,12 @@ COMMENT ON COLUMN agent_tasks.suggested_model IS 'Suggested model (agent_models.
 COMMENT ON COLUMN agent_tasks.suggested_thinking IS 'Suggested thinking level: none, low, medium, high or xhigh.';
 COMMENT ON COLUMN agent_tasks.suggested_default IS 'true while both values came from the defaults (size and labels); false for a deliberate choice or no values.';
 
--- Is this row for a person or a gate? From the registry, never from names.
+-- Does no worker run this row: a person's, a gate or an epic? People come from the registry, never from names.
 CREATE OR REPLACE FUNCTION task_row_is_unworked(p_kind text, p_assignee text) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path FROM CURRENT
     AS $$
-  SELECT p_kind = 'gate'
+  SELECT p_kind IN ('gate', 'epic')
       OR EXISTS (SELECT 1 FROM entity_agents a WHERE a.key = p_assignee AND (a.kind = 'human' OR a.person_key IS NOT NULL))
       OR EXISTS (SELECT 1 FROM entity_people e WHERE e.key = p_assignee)
 $$;
@@ -120,7 +120,7 @@ BEGIN
 
   IF task_row_is_unworked(NEW.kind, NEW.assignee) THEN
     IF v_explicit AND (v_ins OR NEW.suggested_model IS NOT NULL OR NEW.suggested_thinking IS NOT NULL) THEN
-      RAISE EXCEPTION 'a row for a person or a gate has no suggested model or thinking level'
+      RAISE EXCEPTION 'a row for a person or a gate, or an epic, has no suggested model or thinking level'
         USING ERRCODE = 'check_violation';
     END IF;
     NEW.suggested_model := NULL; NEW.suggested_thinking := NULL; NEW.suggested_default := false;
@@ -136,7 +136,9 @@ BEGIN
     v_recompute := NOT v_explicit AND NOT v_ins
       AND (NEW.suggested_default
            OR (NEW.suggested_model IS NULL AND NEW.suggested_thinking IS NULL
-               AND (OLD.size IS NULL OR task_row_is_unworked(OLD.kind, OLD.assignee)))
+               -- it had no default before (no size, XL, a person's row); rows from before this migration stay empty
+               AND ((SELECT m.model FROM task_model_default(OLD.size, OLD.labels) m) IS NULL
+                    OR task_row_is_unworked(OLD.kind, OLD.assignee)))
           )
       AND (NEW.size IS DISTINCT FROM OLD.size OR NEW.labels IS DISTINCT FROM OLD.labels
            OR NEW.kind IS DISTINCT FROM OLD.kind OR NEW.assignee IS DISTINCT FROM OLD.assignee);
@@ -403,9 +405,9 @@ BEGIN
   IF n.result_url IS DISTINCT FROM o.result_url THEN
     lines := lines || ('result_url: ' || coalesce(o.result_url, 'null') || ' -> ' || coalesce(n.result_url, 'null')); END IF;
   IF n.suggested_model IS DISTINCT FROM o.suggested_model THEN
-    lines := lines || ('suggested_model: ' || coalesce(o.suggested_model, 'null') || ' -> ' || coalesce(n.suggested_model, 'null')); END IF;
+    lines := lines || ('suggested_model: ' || coalesce(o.suggested_model, 'null') || ' -> ' || coalesce(n.suggested_model, 'default')); END IF;
   IF n.suggested_thinking IS DISTINCT FROM o.suggested_thinking THEN
-    lines := lines || ('suggested_thinking: ' || coalesce(o.suggested_thinking, 'null') || ' -> ' || coalesce(n.suggested_thinking, 'null')); END IF;
+    lines := lines || ('suggested_thinking: ' || coalesce(o.suggested_thinking, 'null') || ' -> ' || coalesce(n.suggested_thinking, 'default')); END IF;
   brief_changed := n.brief IS DISTINCT FROM o.brief;
 
   IF cardinality(lines) = 0 AND NOT brief_changed THEN

@@ -167,3 +167,35 @@ def test_claim_returns_the_values_and_run_begin_records_them(db):
     run = db.execute("SELECT run_begin(%s, 'me', 'w', 'alpha') AS id", (tid,)).fetchone()["id"]
     r = db.execute("SELECT suggested_model, suggested_thinking FROM agent_task_runs WHERE id = %s", (run,)).fetchone()
     assert r == {"suggested_model": "sonnet", "suggested_thinking": "medium"}
+
+
+@pytest.mark.parametrize("size,want", [("S", ("local", "low")), ("L", ("opus", "high"))])
+def test_xl_cut_down_to_a_smaller_size_gets_the_defaults(db, size, want):
+    tid = plan(db, size="XL")
+    db.execute("UPDATE agent_tasks SET size = %s WHERE id = %s", (size, tid))
+    assert row(db, tid) == {"m": want[0], "th": want[1], "d": True}
+
+
+def test_a_sized_epic_gets_nothing_until_it_becomes_a_task(db):
+    tid = plan(db, kind="epic", size="M")
+    assert row(db, tid) == {"m": None, "th": None, "d": False}
+    db.execute("UPDATE agent_tasks SET kind = 'task' WHERE id = %s", (tid,))
+    assert row(db, tid) == {"m": "sonnet", "th": "medium", "d": True}
+
+
+def test_old_rows_stay_empty_when_the_size_changes(db):
+    db.execute("ALTER TABLE agent_tasks DISABLE TRIGGER agent_tasks_suggested")
+    tid = plan(db, size="M")
+    db.execute("ALTER TABLE agent_tasks ENABLE TRIGGER agent_tasks_suggested")
+    db.execute("UPDATE agent_tasks SET size = 'S' WHERE id = %s", (tid,))
+    assert row(db, tid) == {"m": None, "th": None, "d": False}
+
+
+def test_putting_the_defaults_back_is_logged_as_such(db):
+    tid = plan(db, size="S", model="opus", thinking="high")
+    db.execute("SELECT task_edit(%s, 'owner', '{\"suggested_model\": null, \"suggested_thinking\": null}'::jsonb)",
+               (tid,))
+    assert row(db, tid) == {"m": "local", "th": "low", "d": True}
+    d = db.execute("SELECT detail FROM agent_task_events WHERE task_id = %s AND kind = 'edited'",
+                   (tid,)).fetchone()["detail"]
+    assert "suggested_model: opus -> default" in d and "null" not in d
