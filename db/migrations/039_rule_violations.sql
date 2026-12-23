@@ -28,7 +28,9 @@ WITH since AS (
             FROM entity_settings s WHERE s.key = 'rules_since') AS d
 ),
 t AS (
-  SELECT x.*,
+  -- named columns, never x.*: the view would depend on every column of agent_tasks and block dropping any of them
+  SELECT x.id, x.kind, x.status, x.project, x.title, x.assignee, x.worker, x.size, x.progress, x.result_url,
+         x.created_at, x.updated_at, x.started_at,
          (x.status NOT IN ('done', 'cancelled')) AS is_open,
          (x.status = 'done' AND x.created_at >= (SELECT d FROM since LIMIT 1)) AS done_in_scope
     FROM agent_tasks x
