@@ -137,7 +137,7 @@ CREATE TABLE entity_fin_lanes (
   main_work      boolean NOT NULL DEFAULT false,   -- the main agent's own work: never routable
   is_other       boolean NOT NULL DEFAULT false,   -- the catch-all lane; exactly one
   ladder_step    smallint,                 -- 1, 2, 3 = the cheapest-first escalation ladder
-  default_sizes  text[] NOT NULL DEFAULT '{}',     -- sizes routed here when nothing else says (XS, S, M, L)
+  default_sizes  text[] NOT NULL DEFAULT '{}',     -- sizes routed here when nothing else says (XS, S, M, L; XL is never routed)
   text_words     text[] NOT NULL DEFAULT '{}'      -- words in a lane hint or a lane:<x> label that mean this lane
 );
 CREATE UNIQUE INDEX entity_fin_lanes_one_other ON entity_fin_lanes ((true)) WHERE is_other;

@@ -86,7 +86,7 @@ check.
 
 **What you see.**
 
-- **Rate manual**: a heat map grid with lanes as rows and sizes (XS, S, M, L) as
+- **Rate manual**: a heat map grid with lanes as rows and sizes (XS, S, M, L, XL) as
   columns. Each cell shows the average cost per row, the first-pass percentage, the
   chance of rework, and the number of done rows. A full rate table below gives the same
   data in tabular form with P90 cost and median time. Main-agent lanes show "not
@@ -140,7 +140,7 @@ owner can pick which paths to follow.
 - **Summary KPIs**: the number of open routable rows, how many have a suggestion, the
   expected total saving, and the monthly revenue.
 
-- **The ladder, per size**: for each size (XS, S, M, L), the three-rung ladder (Local
+- **The ladder, per size**: for each size (XS, S, M, L, XL), the three-rung ladder (Local
   Qwen, Claude Code Sonnet, Claude Code Opus). Each rung shows the first-pass rate, the
   average cost, the number of done rows, the share of rows that reach it, and the share
   that finish there. The head shows the cheapest qualifying path. A step with under 20

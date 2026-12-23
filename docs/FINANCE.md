@@ -60,7 +60,7 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
 | Term | Rule |
 |---|---|
 | Done row | `kind = 'task'` and `status = 'done'` |
-| Open row | `kind = 'task'`, `status` in queued, hold, running, claimed, blocked, failed, and `assignee <> <owner key>`. Sized = size in XS, S, M, L |
+| Open row | `kind = 'task'`, `status` in queued, hold, running, claimed, blocked, failed, and `assignee <> <owner key>`. Sized = size in XS, S, M, L, XL (XL is never routable) |
 | Lane | From `worker`: `Claude Code Opus`, `Claude Code Sonnet`, `Local Qwen` (`local Qwen on *`), `Gemini (Antigravity)` (`Gemini*`), `main agent (Opus)`, `main agent subagent (Opus)`; anything else (Haiku, script, the owner, none) is `Other / unattributed` |
 | Start / done time | `started_at`, else the first claimed/started/running event / the last `done` event while the row is done. Hours to done = done minus start, when both exist and done > start |
 | Trouble | Any `failed`, `requeued` or `blocked` event on the row |

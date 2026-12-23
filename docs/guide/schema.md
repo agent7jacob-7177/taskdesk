@@ -69,7 +69,7 @@ on planned starts, due dates and the scheduled-jobs mirror.
 | Function | What it does |
 | --- | --- |
 | `task_plan(...)` | Create a task with full fields (project, phase, kind, labels, parent, dependencies, hold) |
-| `task_enqueue(...)` | Create a simple task (assignee, title, brief, workdir, github_ref, priority, max_attempts) |
+| `task_enqueue(...)` | Create a simple task (assignee, title, brief, workdir, github_ref, priority, max_attempts, needs, size). A task or admin row needs a size (XS, S, M, L or XL) |
 | `task_claim(agent, claimer)` | A dispatcher claims a queued task |
 | `task_start(id, claimer)` | Transition a claimed task to running |
 | `task_work_start(id, actor[, worker])` | Mark a queued task as running |

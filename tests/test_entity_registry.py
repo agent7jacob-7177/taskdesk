@@ -9,6 +9,9 @@ from tests.conftest import SEED_FILES, SQL_DIR
 
 BASELINE = (SQL_DIR / "000_baseline.sql").read_text()
 GRANTS = BASELINE[BASELINE.index("-- Grants (task 1656)"):]  # the grant blocks at the end of the baseline
+# 037 (task 2161) replaced the 8-argument task_enqueue; grant the one that exists now.
+GRANTS = GRANTS.replace("task_enqueue(text,text,text,text,text,text,integer,integer)",
+                        "task_enqueue(text,text,text,text,text,text,integer,integer,text[],text)")
 
 
 def one(db, query, *params):
