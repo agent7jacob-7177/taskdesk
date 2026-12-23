@@ -97,3 +97,10 @@ def test_dsn():
 def _no_grafana_probe(monkeypatch):
     """Pages would probe the real Grafana for the link fallback (task 565); tests that need it opt back in."""
     monkeypatch.setenv("TASKDESK_GRAFANA_FALLBACK_URL", "")
+
+
+@pytest.fixture(autouse=True)
+def _app_uses_the_test_database(monkeypatch):
+    """create_app() without its own DSN would open service=agent_db, which CI's user cannot reach: each request then
+    waits out the pool's 30 s timeout twice, 8 minutes per run in all (task 1708)."""
+    monkeypatch.setenv("TASKDESK_DSN", DSN)
