@@ -211,6 +211,12 @@ def test_r7_open_xl_with_children_passes(rv):
     assert hits(rv, "R7") == []
 
 
+def test_r7_split_xl_closed_after_its_parts_passes(rv):
+    t = task(rv, size="XL", status="done", started=NEW, worker=None)
+    task(rv, size="S", status="done", parent=t, worker=None)
+    assert hits(rv, "R7") == []
+
+
 def test_r7_started_xl_fails_even_with_children(rv):
     t = task(rv, size="XL", status="running", worker=None)
     task(rv, size="S", status="queued", parent=t, worker=None)

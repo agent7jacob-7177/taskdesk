@@ -8,7 +8,8 @@
 --   R4  active project with no row in agent_project_repos.
 --   R5  active project with no row in agent_project_sponsors.
 --   R6  assignee or worker not registered (entity_agents, entity_people, entity_workers).
---   R7  XL task (kind task) that is started or done, or is open with no child tasks.
+--   R7  XL task (kind task) that is being worked on, or has no child tasks (open, started or done). A split XL row may
+--       be closed once its parts are done: that is no violation.
 --
 -- R1, R2 and R6 (for done rows) count only tasks created on or after the date in entity_settings key rules_since
 -- (YYYY-MM-DD). With the key missing or not a date they report no done rows: the rules have not been rolled out.
@@ -97,7 +98,7 @@ SELECT 'R7', 'task', t.id::text, t.project, t.title,
             THEN t.created_at ELSE t.updated_at END
   FROM t
  WHERE t.kind = 'task' AND t.size = 'XL' AND t.status <> 'cancelled'
-   AND (t.status = 'done' OR t.status IN ('claimed', 'running') OR t.started_at IS NOT NULL
+   AND (t.status IN ('claimed', 'running')
         OR NOT EXISTS (SELECT 1 FROM agent_tasks c WHERE c.parent_id = t.id));
 
 COMMENT ON VIEW rule_violations IS
