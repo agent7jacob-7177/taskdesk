@@ -7,12 +7,12 @@ ZENSICAL_VERSION=0.1.7
 
 # HOOK 1 (row T6): the schema reference, written to docs/guide/schema-reference.md.
 if [ -f scripts/schema_doc.py ] && [ -n "${SITE_DSN:-}" ]; then
-    uv run python scripts/schema_doc.py
+    uv run python scripts/schema_doc.py --dsn "$SITE_DSN" --out docs/guide/schema-reference.md
 fi
 
 # HOOK 2 (row T3): the screenshots, written to docs/guide/shots/.
 if [ -f scripts/site_shots.py ] && [ -n "${SITE_DSN:-}" ]; then
-    uv run python scripts/site_shots.py
+    uv run python scripts/site_shots.py --dsn "$SITE_DSN" --out docs/guide/shots
 fi
 
 rm -rf _site

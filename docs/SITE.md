@@ -129,7 +129,8 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
 - Build: `bash scripts/site_build.sh` writes `_site/`. On a fresh clone it needs only uv.
 - Preview: `bash scripts/site_build.sh && python3 -m http.server -d _site 8000`.
 - Hooks in `site_build.sh`: `scripts/schema_doc.py` (row T6) and `scripts/site_shots.py` (row T3) run only when the
-  script exists and `SITE_DSN` is set.
+  script exists and `SITE_DSN` (a libpq connection string) is set. Both are called as
+  `<script> --dsn "$SITE_DSN" --out <path>`.
 - Workflow `.github/workflows/pages.yml`: `build` on pull requests, on main (path filtered) and on manual dispatch;
   on main or dispatch it uploads the Pages artifact. `deploy` runs only on main or dispatch and only when the repo
   variable `PAGES_DEPLOY` is `true`; only that job has `pages: write` and `id-token: write`.
