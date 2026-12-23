@@ -11,7 +11,10 @@ BASELINE = (SQL_DIR / "000_baseline.sql").read_text()
 GRANTS = BASELINE[BASELINE.index("-- Grants (task 1656)"):]  # the grant blocks at the end of the baseline
 # 037 (task 2161) replaced the 8-argument task_enqueue; grant the one that exists now.
 GRANTS = GRANTS.replace("task_enqueue(text,text,text,text,text,text,integer,integer)",
-                        "task_enqueue(text,text,text,text,text,text,integer,integer,text[],text)")
+                        "task_enqueue(text,text,text,text,text,text,integer,integer,text[],text,text,text)")
+# 040 (task 2177) replaced the 16-argument task_plan the same way.
+_PLAN = "task_plan(text,text,text,text,text,text,text,text[],text,bigint,bigint[],boolean,text,text,integer,integer"
+GRANTS = GRANTS.replace(_PLAN + ")", _PLAN + ",text[],text,text)")
 
 
 def one(db, query, *params):

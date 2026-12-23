@@ -484,3 +484,12 @@ def test_read_is_retried_once_when_the_connection_dies(data):
     with pytest.raises(psycopg.OperationalError):
         data._read(lambda conn: work(conn, 2))
     assert len(calls) == 2
+
+
+def test_create_passes_model_and_thinking(data, db):
+    tid = data.create({"title": "t", "assignee": "worker", "size": "S", "model": "haiku", "thinking": "high"})
+    row = db.execute("SELECT suggested_model, suggested_thinking, suggested_default FROM agent_tasks WHERE id = %s",
+                     (tid,)).fetchone()
+    assert row == {"suggested_model": "haiku", "suggested_thinking": "high", "suggested_default": False}
+    assert data.edit(tid, {"suggested_thinking": "low"}, None) == "ok"
+    assert data.edit(tid, {"suggested_model": "nope"}, None) == "invalid:suggested_model"

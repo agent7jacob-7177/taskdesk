@@ -39,6 +39,8 @@
       {% call prop("Kind") %}{{ task.kind }}{% endcall %}
       {% call prop("Priority") %}{{ task.priority }}{% endcall %}
       {% call prop("Size") %}{% if task.size %}{{ size_badge(task.size) }}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
+      {% call prop("Model") %}{% if task.suggested_model %}<span class="mono">{{ task.suggested_model }}</span>{% if task.suggested_default %} <em class="mut" title="From the defaults for the size and labels">default</em>{% endif %}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
+      {% call prop("Thinking") %}{% if task.suggested_thinking %}<span class="mono">{{ task.suggested_thinking }}</span>{% if task.suggested_default %} <em class="mut" title="From the defaults for the size and labels">default</em>{% endif %}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
       {% call prop("Phase") %}{% if task.phase %}{{ task.phase }}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
       {% call prop("Labels") %}{% for l in task.labels or [] %}<span class="lab">{{ l }}</span>{% else %}<em class="none">none</em>{% endfor %}{% endcall %}
       {% call prop("Repo") %}{% if task.github_ref %}<span class="mono wrap">{{ task.github_ref }}</span>{% else %}<em class="none">none</em>{% endif %}{% endcall %}

@@ -168,12 +168,13 @@ def test_fields_grid(client, data, db):
     page = panel(client, task_id)
     grid = section(page, f"fields-{task_id}")
     values = dict(re.findall(r'<div class="f"><span>([^<]+)</span><div>(.*?)</div></div>', grid, re.S))
-    assert list(values) == ["Assignee", "Kind", "Priority", "Size", "Phase", "Labels", "Repo", "Created", "Updated",
-                            "Worker", "Cost"]
+    assert list(values) == ["Assignee", "Kind", "Priority", "Size", "Model", "Thinking", "Phase", "Labels", "Repo",
+                            "Created", "Updated", "Worker", "Cost"]
     assert "owner" in values["Assignee"] and 'class="av' in values["Assignee"]
     assert values["Kind"] == "admin" and values["Priority"] == "5"
     assert '<span class="sz"' in values["Size"]
     assert values["Phase"] == "2 Watch"
+    assert "none" in values["Model"] and "none" in values["Thinking"]  # the owner is a person: no suggestion
     assert re.findall(r'<span class="lab">([^<]+)</span>', values["Labels"]) == ["backup", "db"]
     assert "owner/repo#20" in values["Repo"]
     assert short_time(datetime(2026, 12, 1, 22, 1, tzinfo=UTC)) in values["Created"]
@@ -181,10 +182,23 @@ def test_fields_grid(client, data, db):
     assert 'class="proj"' in page and "Ops" in page  # project pill
 
 
+def test_suggested_model_and_thinking_are_shown_and_marked_default(client, data):
+    def values(task_id):
+        grid = section(panel(client, task_id), f"fields-{task_id}")
+        return dict(re.findall(r'<div class="f"><span>([^<]+)</span><div>(.*?)</div></div>', grid, re.S))
+
+    default = values(make(data, size="M"))
+    assert "sonnet" in default["Model"] and "medium" in default["Thinking"]
+    assert "default" in default["Model"] and "default" in default["Thinking"]
+    chosen = values(make(data, size="M", model="opus", thinking="high"))
+    assert "opus" in chosen["Model"] and "high" in chosen["Thinking"]
+    assert "default" not in chosen["Model"] and "default" not in chosen["Thinking"]
+
+
 def test_empty_fields_show_none_and_no_worker_or_cost(client, data):
     task_id = make(data)
     grid = section(panel(client, task_id), f"fields-{task_id}")
-    assert grid.count('<em class="none">none</em>') == 4  # size, phase, labels, repo
+    assert grid.count('<em class="none">none</em>') == 6  # size, model, thinking, phase, labels, repo
     assert "Worker" not in grid and "Cost" not in grid
 
 
