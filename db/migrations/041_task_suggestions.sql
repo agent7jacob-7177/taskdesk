@@ -89,6 +89,8 @@ DECLARE
 BEGIN
   FOREACH r IN ARRAY ARRAY['agents', 'agent_workers', 'taskdesk_app', 'grafana_ro', 'agent_inbox'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      -- default privileges may have handed out more than reading
+      EXECUTE format('REVOKE ALL ON TABLE suggestion_models, task_suggestions, suggestion_results FROM %I', r);
       EXECUTE format('GRANT SELECT ON TABLE suggestion_models, task_suggestions, suggestion_results TO %I', r);
     ELSE
       RAISE NOTICE 'role % does not exist; grant skipped', r;
