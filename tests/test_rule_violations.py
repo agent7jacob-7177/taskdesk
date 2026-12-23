@@ -235,3 +235,11 @@ def test_clean_data_has_no_violations(rv):
     task(rv, worker=LOCAL)
     task(rv, status="queued", worker=None)
     assert rv.execute("SELECT count(*) AS n FROM rule_violations").fetchone()["n"] == 0
+
+
+def test_the_view_does_not_block_dropping_unrelated_columns(rv):
+    rows = rv.execute("SELECT DISTINCT a.attname FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid "
+                      "JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid "
+                      "WHERE r.ev_class = 'rule_violations'::regclass "
+                      "AND d.refobjid = 'agent_tasks'::regclass").fetchall()
+    assert not {r["attname"] for r in rows} & {"needs", "brief", "labels", "workdir"}
