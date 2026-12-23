@@ -1,0 +1,61 @@
+site_name: Task Desk
+site_description: Documentation of Task Desk, a web UI for an agent task queue in PostgreSQL
+site_url: https://agent7jacob-7177.github.io/taskdesk/
+# No repo_url: the theme's header would fetch stars and forks from api.github.com in the browser. The repository
+# is linked as the last nav entry instead.
+docs_dir: docs
+site_dir: _site
+use_directory_urls: true
+
+exclude_docs: |
+  ATTACHMENTS_PLAN.md
+  SITE.md
+  USAGE.md
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  font: false
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+  features:
+    - navigation.sections
+    - search.highlight
+
+plugins:
+  - search
+
+nav:
+  - Home: index.md
+  - Setup: guide/setup.md
+  - Database:
+      - Overview: guide/schema.md
+      - Reference: guide/schema-reference.md
+  - Screens:
+      - Tasks: guide/screens/tasks.md
+      - Projects and notes: guide/screens/projects.md
+      - Graph: guide/screens/graph.md
+      - Calendar and Scheduled: guide/screens/calendar.md
+      - Finance: guide/screens/finance.md
+  - Reference:
+      - Architecture: ARCHITECTURE.md
+      - Design system: DESIGN_SYSTEM.md
+      - Entities: ENTITIES.md
+      - Scheduled items: SCHEDULED.md
+      - Calendar: CALENDAR.md
+      - Finance: FINANCE.md
+  - Source code: https://github.com/agent7jacob-7177/taskdesk
