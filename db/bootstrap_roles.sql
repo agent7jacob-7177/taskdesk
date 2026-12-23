@@ -57,7 +57,7 @@ BEGIN
     task_heartbeat(bigint, text, jsonb),
     task_crashed(bigint, text, text),
     task_finish(bigint, text, text, text, text, text),
-    task_enqueue(text, text, text, text, text, text, integer, integer, text[], text),
+    task_enqueue(text, text, text, text, text, text, integer, integer, text[], text, text, text),
     task_reap(),
     task_cost(bigint, text, numeric, text),
     note_add(text, text, text, bigint),

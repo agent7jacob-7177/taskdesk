@@ -7,3 +7,4 @@
 037_task_sizes.sql
 038_agent_task_runs.sql
 039_rule_violations.sql
+040_suggested_model.sql

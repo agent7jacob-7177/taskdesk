@@ -77,8 +77,7 @@ def test_unknown_task_is_refused(db):
         begin(db, 999999)
 
 
-def test_suggested_columns_are_read_when_the_task_row_has_them(db):
-    db.execute("ALTER TABLE agent_tasks ADD COLUMN suggested_model text, ADD COLUMN suggested_thinking text")
+def test_suggested_columns_are_read_from_the_task_row(db):
     tid = task(db, suggested_model="sonnet", suggested_thinking="medium")
     r = row(db, begin(db, tid))
     assert (r["suggested_model"], r["suggested_thinking"]) == ("sonnet", "medium")

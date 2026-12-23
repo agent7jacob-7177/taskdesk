@@ -64,6 +64,8 @@ CREATE_ARGS = {
     "github_ref": "text",
     "priority": "int",
     "max_attempts": "int",
+    "model": "text",  # suggested model and thinking level (task 2177)
+    "thinking": "text",
 }
 
 _ROW_SELECT = sql.SQL(
