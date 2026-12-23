@@ -245,6 +245,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /login`, `POST /login`, `POST /logout` | auth | |
 | `GET /healthz` | auth | `200 {"ok": true}` when the database answers, else `503` |
 | `GET /api/summary` | summary | JSON for desktop clients (task 1746): `{"needs_you": <int, the nav badge count>, "questions": [{"id", "task_id", "project", "first_line", "url"}] (open agent questions, newest first, max 20), "build": <40-char sha or "unknown">, "server_time": <ISO 8601 UTC>}`; behind the login like every page |
+|| `GET /api/usage` | usage_api | JSON for desktop clients (task 1798): `{ok: bool, read: string, allowances: array, today: object, subscriptions_month_usd: number, subscriptions_unknown: number, url: string}`; behind the login like every page |
 
 The only POSTs left are `/login`, `/logout` and the notes routes (see Phase 6).
 

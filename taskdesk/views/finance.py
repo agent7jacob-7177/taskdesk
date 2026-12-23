@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
-from taskdesk import deps, finance, finance_paths, finance_risk, finance_spend
+from taskdesk import deps, finance, finance_paths, finance_risk, finance_spend, finance_usage
 from taskdesk.db import Database, Filters, project_keys
 from taskdesk.fin_db import FinanceStore
 from taskdesk.registry import Registry
@@ -24,6 +24,7 @@ VIEWS = {
     "spend": ("/finance", finance_spend, 1593),
     "risk": ("/finance/risk", finance_risk, 1594),
     "paths": ("/finance/paths", finance_paths, 1595),
+    "usage": ("/finance/usage", finance_usage, 1796),
 }
 _FILTER_NAMES = frozenset(Filters.__dataclass_fields__)
 Db = Annotated[Database, Depends(deps.get_db)]
@@ -92,3 +93,8 @@ def finance_risk_page(request: Request, db: Db, reg: Reg):
 @router.get("/finance/paths", response_class=HTMLResponse)
 def finance_paths_page(request: Request, db: Db, reg: Reg):
     return _page(request, db, reg, "paths")
+
+
+@router.get("/finance/usage", response_class=HTMLResponse)
+def finance_usage_page(request: Request, db: Db, reg: Reg):
+    return _page(request, db, reg, "usage")

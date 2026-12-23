@@ -5,6 +5,8 @@ metered usage that until now were only on the Grafana dashboard. The plan was ap
 a fourth Finance view next to Spend, Risk and Paths. Read this page before working on any of tasks 1795-1800. Where a
 brief and this page differ, this page wins. If something here is impossible, stop and say so in your result.
 
+**Status:** built and live (tasks 1794-1800, 2026-12-21).
+
 **Decisions:**
 - **D1:** a Finance view, `/finance/usage`, not a tab of its own.
 - **D2:** the history chart covers the last 7 days.
@@ -39,7 +41,7 @@ per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-line
 2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
    GitHub Actions (private repos). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
    at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
-   Mon 09:12" (stale = older than 15 min, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
+   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
    reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
    "overage $0.00" from `github_actions_net_usd`. A provider with no series shows the empty state "No reading".
 3. **History** (task 1797): % used over the last 7 days, one SVG at full content width; series Claude 5 h, Claude
@@ -176,3 +178,40 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 
 ## Built differently / gaps
 (Workers add a section per task here.)
+
+### Task 1795
+- Actions is stale only after 4 h, not 15 min: its collector runs every 3 h (`ACTIONS_STALE_DELTA`). Claude and
+  Antigravity keep the 15 min rule.
+- `usage()` reads one metric per request (19 instant queries, cached 60 s by `quota._get`); a cold read took 0.02 s on
+  the home network.
+
+### Task 1796
+- Border token: the contract says `--line`; the token set has `--bd` (and no `--line`), so cards, bar tracks and table
+  rules use `--bd`.
+- `grafana_url` is not in `context(...)`: it has no settings access, and `page_context` already puts `grafana_url`
+  (with the standby fallback, task 565) into every page, so the Links line reads that.
+- Smoke: no other finance path was listed in `deploy/smoke.sh`, so `/finance/usage` is added to the page list on its
+  own (title "Finance"). `tests/test_view_finance.py` now expects four switcher links and lists Usage.
+- The Claude metered-dollars tile is left out when the weekly reset is unknown. Actions bars show "resets <month
+  start>" for the end of the billing month.
+- The `usage.py` "Actions stale" comment now says 4 h.
+
+### Task 1796 review
+- Resets more than 6 days out read "Fri 1 Jan" (a bare weekday read as this week); Actions storage has no reset line
+  (it is a level, not a monthly counter).
+- Read ages over 2 h read "1 h 19 min ago" style; dates in the subscriptions table are "1 Dec 2026" in both columns;
+  a `once` row says "once, spread over N months" and renews "one-time".
+- Section names: "At a glance" (was "Tiles"), "Activity" with one line saying which counts are today and which are the
+  7-day window. Column "Per month", total "Total per month".
+- Phone: the Finance switcher is one row of four (`finance.css`).
+
+### Task 1797
+- Prometheus does the arithmetic: Antigravity used is `100 - remaining` and Actions minutes % is
+  `100 * used / quota` in the range query itself (`usage.HISTORY_SERIES`), so the series line up on Prometheus'
+  own 15-minute steps. One query per series; a failing one is left out.
+- The chart geometry (x by time over the 7 days, Eastern day ticks, end labels pushed 14 px apart) is computed in
+  `finance_usage.history_chart`; the template only draws it.
+
+### Task 1800
+- The subscriptions rows and total come from one helper, `finance_usage.subscriptions(store, today)`, used by the
+  view and by `GET /api/usage`.
