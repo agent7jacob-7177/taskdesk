@@ -1,6 +1,7 @@
 -- 037_task_sizes.sql (task 2161): every task or admin row has a size, XS to XL.
 -- (1) CHECK: size is XS, S, M, L, XL or NULL.
--- (2) Trigger: a new row of kind task or admin needs a size, and a size cannot be cleared. Epics and gates need
+-- (2) Trigger: a new row of kind task or admin needs a size, and a size cannot be cleared; an epic or gate
+--     that becomes a task or admin row needs one too. Epics and gates need
 --     none (they group or wait; they are not work). No NOT NULL: old closed rows without a size stay editable.
 -- (3) task_enqueue gets p_size. The 8- and 9-argument overloads are dropped so one function remains and a call
 --     with fewer arguments can never be ambiguous.
@@ -28,13 +29,16 @@ BEGIN
     END IF;
   ELSIF NEW.size IS NULL AND OLD.size IS NOT NULL THEN
     RAISE EXCEPTION 'task %: a size cannot be cleared', OLD.id USING ERRCODE = 'check_violation';
+  ELSIF NEW.size IS NULL AND NEW.kind IN ('task', 'admin') AND OLD.kind NOT IN ('task', 'admin') THEN
+    RAISE EXCEPTION 'task %: becoming a % row needs a size: XS, S, M, L or XL', OLD.id, NEW.kind
+      USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS agent_tasks_size_guard ON agent_tasks;
 CREATE TRIGGER agent_tasks_size_guard
-  BEFORE INSERT OR UPDATE OF size ON agent_tasks
+  BEFORE INSERT OR UPDATE OF size, kind ON agent_tasks
   FOR EACH ROW
   EXECUTE FUNCTION agent_tasks_size_guard();
 

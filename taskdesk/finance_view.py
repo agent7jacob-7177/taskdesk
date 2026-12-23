@@ -7,7 +7,7 @@ import calendar
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 
-from taskdesk.finance import Lanes
+from taskdesk.finance import ROUTABLE_SIZES, Lanes
 
 # Lanes use the colour slot of their registry row (entity_fin_lanes.colour_slot, tokens only); cash items use
 # --pc-3, so no lane takes slot 3. A lane the registry does not know is slot 7, like Other.
@@ -191,7 +191,7 @@ def how_context(all_done: list[dict], facts: list[dict], n_routable: int, commit
         "n_timed": sum(1 for r in all_done
                        if r["first_start_at"] and r["done_at"] and r["done_at"] > r["first_start_at"]),
         "n_routable": n_routable, "committed_sum": committed_sum,
-        "n_main": sum(1 for r in facts if r["is_open"] and r["size"] and not r["routable"]),
+        "n_main": sum(1 for r in facts if r["is_open"] and r["size"] in ROUTABLE_SIZES and not r["routable"]),
         "n_unsized": sum(1 for r in facts if r["is_open"] and not r["size"]),
         "month": month, "kwh": kwh,
     }

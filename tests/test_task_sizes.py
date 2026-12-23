@@ -98,3 +98,10 @@ def test_xl_row_is_never_claimed(size_guard):
     ok = plan(size_guard, "task", "S", "small")
     assert size_guard.execute("SELECT id FROM task_claim('alpha', 'c1')").fetchone()["id"] == ok
     assert size_guard.execute("SELECT status FROM agent_tasks WHERE id = %s", (xl,)).fetchone()["status"] == "queued"
+
+
+def test_an_epic_cannot_become_an_unsized_task(size_guard):
+    tid = plan(size_guard, "epic", None, "group")
+    with pytest.raises(psycopg.errors.CheckViolation, match="needs a size"):
+        size_guard.execute("UPDATE agent_tasks SET kind = 'task' WHERE id = %s", (tid,))
+    size_guard.execute("UPDATE agent_tasks SET kind = 'task', size = 'S' WHERE id = %s", (tid,))

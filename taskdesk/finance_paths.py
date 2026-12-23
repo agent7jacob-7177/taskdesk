@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 
 from taskdesk import fin_db, finance, quota
 from taskdesk import finance_view as fv
-from taskdesk.finance import K
+from taskdesk.finance import ROUTABLE_SIZES, K
 from taskdesk.finance_risk import _colour_of, _lane, _Links, _quota
 from taskdesk.views.flow import local_tz
 
@@ -154,7 +154,8 @@ def _routes(p: Paths) -> list[dict]:
 def _summary(links, p: Paths, routes: list[dict], keep) -> dict:
     saving = sum(r["saving"] for r in routes)
     high = sum(1 for r in routes if r["confidence"] == "high")
-    n_main = sum(1 for r in p.facts if r["is_open"] and r["size"] and not r["routable"] and keep(r["project"]))
+    n_main = sum(1 for r in p.facts
+                 if r["is_open"] and r["size"] in ROUTABLE_SIZES and not r["routable"] and keep(r["project"]))
     n_unsized = sum(1 for r in p.facts if r["is_open"] and not r["size"] and keep(r["project"]))
     avg = sum(_expected(r, p.rates) for r in p.routable)
     return {"routed": len(p.routable), "routed_href": links.href(len(p.routable), fleet=False, routable=True),
