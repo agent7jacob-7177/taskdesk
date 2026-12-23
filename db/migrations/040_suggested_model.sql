@@ -442,7 +442,10 @@ DECLARE
 BEGIN
   FOREACH r IN ARRAY ARRAY['agents', 'agent_workers', 'taskdesk_app', 'grafana_ro', 'agent_inbox'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      -- default privileges of the site may have handed out more: readers only read
+      EXECUTE format('REVOKE ALL ON TABLE agent_models, task_model_defaults, task_kind_labels FROM %I', r);
       EXECUTE format('GRANT SELECT ON TABLE agent_models, task_model_defaults, task_kind_labels TO %I', r);
+      EXECUTE format('REVOKE ALL ON FUNCTION task_row_is_unworked(text, text), task_model_default(text, text[]), agent_tasks_suggested() FROM %I', r);
     ELSE
       RAISE NOTICE 'role % does not exist; grant skipped', r;
     END IF;
