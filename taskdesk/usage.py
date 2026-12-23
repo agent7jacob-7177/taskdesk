@@ -80,6 +80,7 @@ class Allowance:
     read_at: datetime | None = None
     stale: bool = False
     note: str = ""
+    account: str = ""  # GitHub account of an Actions card, when the exporter names it
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,42 @@ class Usage:
     allowances: list[Allowance]
     today: dict[str, int]
     read: datetime
+
+
+def _by_owner(raw: list[dict]) -> dict[str, float]:
+    """{account: value} by the series' owner label. An exporter without the label gives {"": value}; once labelled
+    series exist, a leftover series without the label is ignored."""
+    out = {r["metric"].get("owner", ""): float(r["value"][1]) for r in raw}
+    if len(out) > 1:
+        out.pop("", None)
+    return out
+
+
+def _actions_cards(raws: dict[str, list[dict]], last_success_raw: list[dict], now: datetime) -> list[Allowance]:
+    """One "GitHub Actions" card per account: every account has its own monthly quota."""
+    by = {name: _by_owner(raw) for name, raw in raws.items()}
+    read_at = datetime.fromtimestamp(float(last_success_raw[0]["value"][1]), UTC) if last_success_raw else None
+    cards = []
+    for owner in sorted(set(by["used"]) | set(by["gb"]), key=str.casefold) or [""]:
+        v = {name: values.get(owner) for name, values in by.items()}
+        windows = []
+        if v["used"] is not None and v["quota"]:
+            windows.append(Window(label="Minutes", used_pct=100 * v["used"] / v["quota"],
+                                  detail=f"{int(v['used']):,} of {int(v['quota']):,} min"))
+        if v["gb"] is not None and v["gb_quota"]:
+            windows.append(Window(label="Storage", used_pct=100 * v["gb"] / v["gb_quota"],
+                                  detail=f"{v['gb']:.2f} of {v['gb_quota']:.2f} GB"))
+        notes = []
+        if v["elapsed"] is not None and v["total"]:
+            notes.append(f"month: {round(100 * v['elapsed'] / v['total'])}% gone")
+        notes.append(f"overage ${v['usd'] or 0:.2f}")
+        cards.append(Allowance(
+            key=f"actions:{owner}" if owner else "actions",
+            name=f"GitHub Actions: {owner}" if owner else "GitHub Actions (private repos)",
+            windows=windows, read_at=read_at,
+            stale=not windows or (read_at is not None and now - read_at > ACTIONS_STALE_DELTA),
+            note=" · ".join(notes), account=owner))
+    return cards
 
 
 def usage(now: datetime | None = None, fetch=None) -> Usage:
@@ -167,16 +204,6 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
     today_fallbacks = sum(float(r["value"][1]) for r in fallbacks_raw)
     today_tokens = sum(float(r["value"][1]) for r in tokens_raw)
 
-    # --- Parse Actions ---
-    minutes_used = float(actions_minutes_used_raw[0]["value"][1]) if actions_minutes_used_raw else None
-    minutes_quota = float(actions_minutes_raw[0]["value"][1]) if actions_minutes_raw else None
-    storage_used = float(actions_storage_raw[0]["value"][1]) if actions_storage_raw else None
-    storage_quota = float(actions_storage_quota_raw[0]["value"][1]) if actions_storage_quota_raw else None
-    hours_elapsed = float(actions_hours_elapsed_raw[0]["value"][1]) if actions_hours_elapsed_raw else None
-    hours_total = float(actions_hours_total_raw[0]["value"][1]) if actions_hours_total_raw else None
-    net_usd = float(actions_net_usd_raw[0]["value"][1]) if actions_net_usd_raw else 0.0
-    actions_last_success = float(actions_last_success_raw[0]["value"][1]) if actions_last_success_raw else None
-
     # --- Build Allowances ---
     allowances = []
 
@@ -226,54 +253,13 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
             )
         )
 
-    # 3. GitHub Actions
-    actions_windows = []
-    if minutes_used is not None and minutes_quota is not None:
-        pct_min = (minutes_used / minutes_quota) * 100
-        detail_min = f"{int(minutes_used):,} of {int(minutes_quota):,} min"
-        actions_windows.append(
-            Window(label="Minutes", used_pct=pct_min, detail=detail_min)
-        )
-    if storage_used is not None and storage_quota is not None:
-        pct_stor = (storage_used / storage_quota) * 100
-        detail_stor = f"{storage_used:.2f} of {storage_quota:.2f} GB"
-        actions_windows.append(
-            Window(label="Storage", used_pct=pct_stor, detail=detail_stor)
-        )
-
-    # Actions note: month % gone and overage
-    note_parts = []
-    if hours_elapsed is not None and hours_total is not None and hours_total > 0:
-        month_pct = round((hours_elapsed / hours_total) * 100)
-        note_parts.append(f"month: {month_pct}% gone")
-    if net_usd is not None:
-        note_parts.append(f"overage ${net_usd:.2f}")
-    actions_note = " · ".join(note_parts) if note_parts else ""
-
-    # Actions read_at from last_success or scrape_ts
-    actions_read_at = None
-    if actions_last_success:
-        actions_read_at = datetime.fromtimestamp(actions_last_success, UTC)
-    elif scrape_ts:
-        actions_read_at = datetime.fromtimestamp(scrape_ts, UTC)
-
-    # Actions stale: no data or read older than ACTIONS_STALE_DELTA (4 h)
-    actions_stale = False
-    if minutes_used is None and storage_used is None:
-        actions_stale = True
-    elif actions_read_at and (now - actions_read_at) > ACTIONS_STALE_DELTA:
-        actions_stale = True
-
-    allowances.append(
-        Allowance(
-            key="actions",
-            name="GitHub Actions (private repos)",
-            windows=actions_windows,
-            read_at=actions_read_at,
-            stale=actions_stale,
-            note=actions_note,
-        )
-    )
+    # 3. GitHub Actions, one card per account
+    allowances.extend(_actions_cards({
+        "used": actions_minutes_used_raw, "quota": actions_minutes_raw,
+        "gb": actions_storage_raw, "gb_quota": actions_storage_quota_raw,
+        "elapsed": actions_hours_elapsed_raw, "total": actions_hours_total_raw,
+        "usd": actions_net_usd_raw,
+    }, actions_last_success_raw, now))
 
     # --- Stale for Claude and Antigravity cards (read older than 15 min) ---
     for i, allowance in enumerate(allowances):
@@ -305,6 +291,7 @@ def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[dat
 
     One range query per series. Never raises: a failing or empty series is left out; all failing gives {}.
     When Prometheus still holds an old label set, the series with the most points wins.
+    A series with an owner label (GitHub Actions) gives one line per account.
     """
     now = now or datetime.now(UTC)
     params = {"start": int((now - timedelta(days=7)).timestamp()), "end": int(now.timestamp()), "step": 900}
@@ -314,8 +301,13 @@ def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[dat
             result = quota._get("/api/v1/query_range", {"query": query, **params}, fetch)["data"]["result"]
         except Exception:  # noqa: BLE001, S112 - one missing series must not hide the others
             continue
-        best = max(result, key=lambda r: len(r.get("values", [])), default=None)
-        pts = [(datetime.fromtimestamp(float(ts), UTC), float(v)) for ts, v in (best or {}).get("values", [])]
-        if pts:
-            out[name] = pts
+        owners = {r.get("metric", {}).get("owner", "") for r in result}
+        if len(owners) > 1:
+            owners.discard("")  # left over from before the exporter named the account
+        for owner in sorted(owners, key=str.casefold):
+            same = [r for r in result if r.get("metric", {}).get("owner", "") == owner]
+            best = max(same, key=lambda r: len(r.get("values", [])))
+            pts = [(datetime.fromtimestamp(float(ts), UTC), float(v)) for ts, v in best.get("values", [])]
+            if pts:
+                out[f"Actions, {owner}" if owner else name] = pts
     return out

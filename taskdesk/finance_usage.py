@@ -54,7 +54,7 @@ def _pct(x: float | None) -> str:
 def _card(a, now: datetime, tz, month_end: datetime) -> dict:
     bars = []
     for w in a.windows:
-        reset = w.resets_at or (month_end if a.key == "actions" and w.label != "Storage" else None)
+        reset = w.resets_at or (month_end if a.key.startswith("actions") and w.label != "Storage" else None)
         text = fmt_reset(reset, now, tz)
         bars.append({"label": w.label, "pct": w.used_pct, "text": _pct(w.used_pct),
                      "width": 0 if w.used_pct is None else max(0, min(100, w.used_pct)),
@@ -132,12 +132,21 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
         return {"label": label, "text": _pct(pct), "tone": tone(pct, stale),
                 "sub": sub if sub is not None else (f"resets {reset}" if reset else "no reading")}
 
+    def fullest(label):
+        """(card, window) of the GitHub account closest to its limit, and " · account" when there are several."""
+        found = [(a, w) for a in allow.values() if a.key.startswith("actions") for w in a.windows if w.label == label]
+        if not found:
+            return "actions", "no reading", ""
+        a, w = max(found, key=lambda aw: aw[1].used_pct)
+        return a.key, w.detail, f" · {a.account}" if len(found) > 1 else ""
+
     left = (month_end.date() - today).days
+    min_key, _detail, min_who = fullest("Minutes")
+    gb_key, gb_detail, gb_who = fullest("Storage")
     tiles = [tile("Claude weekly", "claude", "Weekly"), tile("Claude 5 h", "claude", "5 h"),
              tile("Gemini weekly", "gemini", "Weekly"),
-             tile("Actions minutes", "actions", "Minutes", f"{left} days left in the month"),
-             tile("Actions storage", "actions", "Storage", (window("actions", "Storage")[1] or
-                                                           usage_mod.Window("", None, None)).detail or "no reading")]
+             tile("Actions minutes", min_key, "Minutes", f"{left} days left in the month{min_who}"),
+             tile("Actions storage", gb_key, "Storage", f"{gb_detail}{gb_who}")]
     unknown = f", {subs['unknown']} price unknown" if subs["unknown"] else ""
     sub_tile = {"label": "Subscriptions", "text": f"${subs['total']:,.2f}", "tone": "", "sub": f"a month{unknown}"}
 
@@ -158,7 +167,7 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
 
 
 CHART_W, CHART_H = 1000, 260
-CHART_ML, CHART_MR, CHART_MT, CHART_MB = 44, 150, 12, 28
+CHART_ML, CHART_MR, CHART_MT, CHART_MB = 44, 200, 12, 28
 LABEL_GAP = 14  # end labels at least this far apart (px) so they never overlap
 
 
@@ -187,6 +196,10 @@ def history_chart(series: dict, now: datetime, tz) -> dict | None:
         if prev is not None and ln["label_y"] < prev + LABEL_GAP:
             ln["label_y"] = prev + LABEL_GAP
         prev = ln["label_y"]
+    low = CHART_H - 4
+    for ln in sorted(lines, key=lambda ln: -ln["label_y"]):  # and back up when that ran past the bottom edge
+        ln["label_y"] = min(ln["label_y"], low)
+        low = ln["label_y"] - LABEL_GAP
     day = start.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
     ticks = []
     while day < now:
