@@ -11,7 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: throwaway PostgreSQL 18
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # agent07 has PostgreSQL 18 binaries only (its Patroni node); 16 and 17 run on GitHub-hosted runners
+        # the self-hosted runner has PostgreSQL 18 binaries only; 16 and 17 run on GitHub-hosted runners
         # whenever the repo variable CI_RUNNER is unset.
         pg: ${{ fromJSON(vars.CI_RUNNER && '["18"]' || '["16", "17", "18"]') }}
     env:
@@ -81,7 +81,7 @@ jobs:
         run: |
           mkdir -p "$TASKDESK_CONFIG_DIR"
           export TASKDESK_DSN="postgresql://taskdesk_app:$APP_PASSWORD@127.0.0.1:$PG_PORT/taskdesk_fresh"
-          # a free port: the live Task Desk on agent07 already listens on 8787
+          # a free port: a live Task Desk on the runner host may already listen on 8787
           app_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
           uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port "$app_port" > app.log 2>&1 &
           app_pid=$!

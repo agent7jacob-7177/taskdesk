@@ -39,7 +39,7 @@ per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-line
    used, Actions storage used, Subscriptions per month. Each tile: value as `73%` (coloured by threshold), one line
    under it ("resets Thu 14:00", "16 days left in the month", "$108.33 a month, 1 price unknown").
 2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
-   GitHub Actions (private repos). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
+   GitHub Actions (one card per GitHub account, since each has its own quota). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
    at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
    Mon 09:12" (stale = older than 15 min, Actions older than 4 h, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
    reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
@@ -82,10 +82,10 @@ Prometheus keeps old label sets for some metrics: per provider and window, keep 
 | `antigravity_runs_today` | `agent`, `kind`, `status` | runs today; sum all |
 | `antigravity_fallbacks_today` | `agent`, `kind`, `reason` | fallbacks to local Qwen today; sum all |
 | `antigravity_tokens_today` | `agent`, `kind`, `direction` | tokens today; sum all |
-| `github_actions_private_quota_minutes_used` / `github_actions_private_quota_minutes` | - | minutes used / included this month |
-| `github_actions_private_storage_gb` / `github_actions_private_storage_quota_gb` | - | storage used / included |
-| `github_actions_month_hours_elapsed` / `github_actions_month_hours_total` | - | how much of the billing month has gone |
-| `github_actions_net_usd` | - | overage billed this month |
+| `github_actions_private_quota_minutes_used` / `github_actions_private_quota_minutes` | `owner` (GitHub account; optional) | minutes used / included this month |
+| `github_actions_private_storage_gb` / `github_actions_private_storage_quota_gb` | `owner` | storage used / included |
+| `github_actions_month_hours_elapsed` / `github_actions_month_hours_total` | `owner` | how much of the billing month has gone |
+| `github_actions_net_usd` | `owner` | overage billed this month |
 | `github_actions_usage_last_success_timestamp_seconds` | - | last good read, unix s |
 
 Recorded response (instant query, labels replaced by placeholders; the real one also carries `host`, `instance`,
@@ -215,3 +215,9 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 ### Task 1800
 - The subscriptions rows and total come from one helper, `finance_usage.subscriptions(store, today)`, used by the
   view and by `GET /api/usage`.
+
+### Task 2143
+- The Actions exporter labels its series with `owner`, the GitHub account. Each account gets its own card (key
+  `actions:<owner>`) and history line (`Actions, <owner>`), in name order. Without the label there is one card with
+  key `actions`, as before; an unlabelled series next to labelled ones is a leftover and is ignored.
+- The two Actions tiles show the account closest to its limit and name it.
