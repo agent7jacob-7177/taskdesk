@@ -151,6 +151,7 @@ BEGIN
     UPDATE agent_task_runs o SET quota_shared = true
      WHERE o.quota_pool = r.quota_pool AND o.id <> r.id
        AND o.started_at < v_end AND coalesce(o.ended_at, v_end) > r.started_at
+       AND (o.ended_at IS NOT NULL OR o.started_at > v_end - interval '1 day')
        AND o.quota_shared IS DISTINCT FROM true;
   END IF;
   -- this run may be the review of its parent task: its verdict decides whether the parent's runs needed rework

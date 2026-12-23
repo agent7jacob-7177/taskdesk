@@ -122,6 +122,10 @@ def test_stale_open_run_is_not_overlap(db):
     new = begin(db, task(db), facts=pool)
     end(db, new)
     assert row(db, new)["quota_shared"] is False
+    # a real overlap marks the two live runs, not the stale one
+    b, c = begin(db, task(db), facts=pool), begin(db, task(db), facts=pool)
+    end(db, b)
+    assert row(db, c)["quota_shared"] is True and row(db, old)["quota_shared"] is None
 
 
 def test_rework_attempt_over_one_is_retry(db):
