@@ -162,6 +162,8 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
 - Quota and power readings come from a stub Prometheus inside the script: invented round numbers for the demo hosts
   `omega` and `demo-gpu-01`. The queries of `taskdesk/quota.py` are answered; the further ones of the Finance Usage
   view are not (it has no shot).
+- Fonts: CI installs Noto Sans and DejaVu Sans Mono, the first choices of `static/css/tokens.css`. Without them the
+  text is wider and labels are clipped, locally too.
 - The demo wiki is a temporary copy of the site's pages, with their screenshot images taken out.
 - `login` comes from a second app process without open LAN mode (with it, `/login` redirects).
 - Before each picture the page's HTML, and again the rendered page, go through `scripts/privacy_check.py text`.

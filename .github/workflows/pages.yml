@@ -61,6 +61,8 @@ jobs:
         run: |
           version=$(sed -n 's/^PLAYWRIGHT_VERSION=//p' scripts/site_build.sh)
           uv run --with "playwright==$version" playwright install --with-deps chromium
+      # the fonts the app asks for first (static/css/tokens.css); the runner's fallback is wider and clips labels
+      - run: sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-dejavu-mono
       - run: bash scripts/site_build.sh
         env:
           SITE_DSN: postgresql://ci_admin:ci-only-admin-password@127.0.0.1:5432/taskdesk_site
