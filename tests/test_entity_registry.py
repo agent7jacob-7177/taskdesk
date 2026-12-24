@@ -110,7 +110,8 @@ def test_entity_hosts_grants(db, schema):
     db.execute((SQL_DIR / "042_entity_hosts.sql").read_text())
     for role in ("taskdesk_app", "grafana_ro", "agents", "agent_inbox", "agent_workers"):
         if one(db, "SELECT 1 AS ok FROM pg_roles WHERE rolname = %s", role):
-            assert one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", role, f"{schema}.entity_hosts")["ok"], role
+            row = one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", role, f"{schema}.entity_hosts")
+            assert row["ok"], role
 
 
 def test_registry_is_readable_by_the_view_readers(db, schema):
