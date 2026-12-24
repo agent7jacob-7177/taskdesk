@@ -106,14 +106,11 @@ def test_example_seed_is_idempotent(db):
 
 
 def test_entity_hosts_grants(db, schema):
-    """All reader roles can SELECT entity_hosts (granted by 042, not in baseline)."""
-    # Don't run GRANTS here: the baseline grants (GRANTS constant) don't include
-    # entity_hosts, and running them would revoke the 042 grants.
+    # As below: in CI the schema is older than the roles, so run the (repeatable) migration again, then check.
+    db.execute((SQL_DIR / "042_entity_hosts.sql").read_text())
     for role in ("taskdesk_app", "grafana_ro", "agents", "agent_inbox", "agent_workers"):
-        if not db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchall():
-            continue
-        ok = one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", role, f"{schema}.entity_hosts")["ok"]
-        assert ok, role
+        if one(db, "SELECT 1 AS ok FROM pg_roles WHERE rolname = %s", role):
+            assert one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", role, f"{schema}.entity_hosts")["ok"], role
 
 
 def test_registry_is_readable_by_the_view_readers(db, schema):
