@@ -120,7 +120,8 @@ def test_r9_passes(rv, kwargs):  # noqa: F811
 def test_r10_fails(rv, status, age, beat, days):  # noqa: F811
     t = aged(rv, age, beat=beat, status=status, created=OLD)  # open work: no rules_since
     rows = hits(rv, "R10")
-    what = "no update or heartbeat" if status in ("running", "claimed") else "not updated"
+    what = ("no update, heartbeat or comment" if status in ("running", "claimed")
+            else "no update or comment")
     assert [(r["subject_id"], r["detail"]) for r in rows] == [(str(t), f"{status}, {what} for {days} day(s)")]
 
 
@@ -134,6 +135,20 @@ def test_r10_fails(rv, status, age, beat, days):  # noqa: F811
 def test_r10_passes(rv, status, age, beat, kind):  # noqa: F811
     aged(rv, age, beat=beat, status=status, kind=kind)
     assert hits(rv, "R10") == []
+
+
+@pytest.mark.parametrize("status, age, comments, listed", [
+    ("running", "9 days", ["8 days", "23 hours"], False), ("running", "9 days", ["25 hours"], True),
+    ("failed", "9 days", ["71 hours"], False), ("blocked", "9 days", ["73 hours"], True),
+])
+def test_r10_counts_a_comment_as_a_change(rv, status, age, comments, listed):  # noqa: F811
+    t = aged(rv, age, status=status)
+    other = aged(rv, "1 hour", status="running")
+    for c in comments:
+        rv.execute("INSERT INTO agent_notes (task_id, body, created_by, created_at) "
+                   "VALUES (%s, 'still going', 'alpha', now() - %s::interval)", (t, c))
+    rv.execute("INSERT INTO agent_notes (task_id, body, created_by) VALUES (%s, 'another task', 'alpha')", (other,))
+    assert ids(rv, "R10") == ([str(t)] if listed else [])
 
 
 def test_r10_needs_no_rules_since(rv):  # noqa: F811
