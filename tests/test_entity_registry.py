@@ -105,6 +105,17 @@ def test_example_seed_is_idempotent(db):
     assert one(db, "SELECT (SELECT count(*) FROM entity_workers) w, (SELECT count(*) FROM entity_agents) a") == before
 
 
+def test_entity_hosts_grants(db, schema):
+    """All reader roles can SELECT entity_hosts (granted by 042, not in baseline)."""
+    # Don't run GRANTS here: the baseline grants (GRANTS constant) don't include
+    # entity_hosts, and running them would revoke the 042 grants.
+    for role in ("taskdesk_app", "grafana_ro", "agents", "agent_inbox", "agent_workers"):
+        if not db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchall():
+            continue
+        ok = one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", role, f"{schema}.entity_hosts")["ok"]
+        assert ok, role
+
+
 def test_registry_is_readable_by_the_view_readers(db, schema):
     # The baseline grants to the roles that exist when it runs. In CI the session schema is built before an earlier
     # test creates the roles (the fresh build in test_db_apply), so run its grant blocks again (idempotent), then check.
@@ -205,3 +216,108 @@ def test_registry_reads_in_the_finance_facts(db):
     assert one(db, "SELECT likely_lane FROM fin_task_facts WHERE id = %s", xs)["likely_lane"] == "Local Qwen"
     mine = new_task(db, assignee="owner")
     assert not one(db, "SELECT is_open FROM fin_task_facts WHERE id = %s", mine)["is_open"]
+
+
+# ── entity_hosts and entity_agents.runs_on / program (task 2307) ─────────────
+
+
+def test_entity_hosts_table_exists(db):
+    """The entity_hosts table exists with the expected columns."""
+    cols = [r["attname"] for r in db.execute(
+        "SELECT attname FROM pg_catalog.pg_attribute "
+        "WHERE attrelid = 'entity_hosts'::regclass "
+        "AND attnum > 0 AND NOT attisdropped "
+        "ORDER BY attnum"
+    ).fetchall()]
+    assert cols == ["key", "label", "os", "role", "power", "sort"]
+
+
+def test_entity_hosts_example_seed(db):
+    """The example seed inserts three demo hosts."""
+    rows = db.execute("SELECT key FROM entity_hosts ORDER BY key").fetchall()
+    assert [r["key"] for r in rows] == ["demo-compute-01", "demo-gpu-01", "demo-nfs-01"]
+
+
+def test_host_without_agent(db):
+    """A host can exist without any agent running on it."""
+    db.execute(
+        "INSERT INTO entity_hosts (key, label, os) VALUES ('standalone', 'standalone', 'linux')"
+    )
+    row = one(db, "SELECT key FROM entity_hosts WHERE key = 'standalone'")
+    assert row["key"] == "standalone"
+    # No agent references it (runs_on is nullable, FK only goes one way)
+    assert one(db, "SELECT count(*) AS c FROM entity_agents WHERE runs_on = 'standalone'")["c"] == 0
+    # Clean up
+    db.execute("DELETE FROM entity_hosts WHERE key = 'standalone'")
+
+
+def test_agent_on_a_host(db):
+    """An agent can reference a host via runs_on."""
+    db.execute(
+        "INSERT INTO entity_agents "
+        "(key, label, kind, runs_on, program) VALUES ('test-agent', 'test-agent', 'agent', 'demo-gpu-01', 'hermes')"
+    )
+    row = one(db, "SELECT runs_on, program FROM entity_agents WHERE key = 'test-agent'")
+    assert row == {"runs_on": "demo-gpu-01", "program": "hermes"}
+    # Clean up
+    db.execute("DELETE FROM entity_agents WHERE key = 'test-agent'")
+
+
+def test_two_agents_on_one_host(db):
+    """Two agents can share the same host."""
+    db.execute(
+        "INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('agent-a', 'agent-a', 'agent', 'demo-gpu-01')"
+    )
+    db.execute(
+        "INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('agent-b', 'agent-b', 'agent', 'demo-gpu-01')"
+    )
+    count = one(db, "SELECT count(*) AS c FROM entity_agents WHERE runs_on = 'demo-gpu-01'")["c"]
+    assert count == 2
+    # Clean up
+    db.execute("DELETE FROM entity_agents WHERE key IN ('agent-a', 'agent-b')")
+
+
+def test_unknown_host_refused(db):
+    """Inserting an agent with a runs_on that references a non-existent host is refused."""
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        db.execute(
+            "INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('bad', 'bad', 'agent', 'nowhere')"
+        )
+
+
+def test_bad_power_value_refused(db):
+    """A power value not in ('always_on', 'on_demand') is refused."""
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.execute(
+            "INSERT INTO entity_hosts (key, label, os, power) VALUES ('bad-power', 'bad', 'linux', 'always_off')"
+        )
+
+
+def test_bad_role_value_refused(db):
+    """A role value not in the CHECK list is refused."""
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.execute(
+            "INSERT INTO entity_hosts (key, label, os, role) VALUES ('bad-role', 'bad', 'linux', 'invalid')"
+        )
+
+
+def test_entity_hosts_seed_is_idempotent(db):
+    """Re-running the seed does not change row counts."""
+    before = one(db, "SELECT count(*) AS c FROM entity_hosts")["c"]
+    for path in SEED_FILES:
+        db.execute(path.read_text())
+    assert one(db, "SELECT count(*) AS c FROM entity_hosts")["c"] == before
+
+
+def test_entity_hosts_runs_on_cascade_sets_null(db):
+    """When a host is deleted, the FK sets runs_on to NULL (ON DELETE SET NULL)."""
+    db.execute(
+        "INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('cascader', 'c', 'agent', 'demo-gpu-01')"
+    )
+    with db.transaction():
+        db.execute("DELETE FROM entity_hosts WHERE key = 'demo-gpu-01'")
+        assert one(db, "SELECT runs_on FROM entity_agents WHERE key = 'cascader'")["runs_on"] is None
+        raise psycopg.Rollback()
+    assert one(db, "SELECT runs_on FROM entity_agents WHERE key = 'cascader'")["runs_on"] == "demo-gpu-01"
+    # Clean up
+    db.execute("DELETE FROM entity_agents WHERE key = 'cascader'")

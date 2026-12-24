@@ -9,3 +9,4 @@
 039_rule_violations.sql
 040_suggested_model.sql
 041_task_suggestions.sql
+042_entity_hosts.sql

@@ -106,9 +106,21 @@ CREATE TABLE entity_agents (
   on_calendar    boolean NOT NULL DEFAULT false,  -- a lane on the calendar timeline
   sort           integer NOT NULL DEFAULT 100,    -- lane order (calendar, filters, assignee pickers)
   colour_slot    smallint NOT NULL DEFAULT 7 CHECK (colour_slot BETWEEN 0 AND 7),
+  runs_on        text REFERENCES entity_hosts(key), -- the host the agent runs on (nullable)
+  program        text,                          -- the program running the agent (e.g. 'hermes')
   CHECK (kind <> 'human' OR person_key IS NOT NULL)
 );
 CREATE UNIQUE INDEX entity_agents_one_main ON entity_agents ((true)) WHERE is_main;
+
+-- Machines: physical or virtual hosts that agents run on.
+CREATE TABLE entity_hosts (
+  key     text PRIMARY KEY,              -- machine identifier (lowercase, no real names)
+  label   text NOT NULL,                 -- display label (e.g. 'demo-gpu-01')
+  os      text NOT NULL,                 -- 'linux', 'freebsd', etc.
+  role    text NOT NULL DEFAULT 'compute' CHECK (role IN ('compute', 'storage', 'network', 'gpu', 'monitor')),
+  power   text NOT NULL DEFAULT 'on_demand' CHECK (power IN ('always_on', 'on_demand')),
+  sort    integer NOT NULL DEFAULT 100     -- host order
+);
 
 -- Graph tab lanes (agent_flow_events.lane): where work comes in from and goes out to.
 CREATE TABLE entity_flow_lanes (
@@ -186,6 +198,9 @@ Notes:
 - **Keys = stored values.** Every key equals a value already in `agent_tasks.assignee`, `agent_tasks.worker`,
   `agent_flow_events.lane`, `chat_messages.receiver` or `resources.host`. The live fill only inserts registry rows
   and changes no existing row.
+- **Hosts and agent placement.** `entity_hosts` holds machines; `entity_agents.runs_on` references a host key
+  (nullable). `entity_agents.program` records the program running the agent (e.g. `'hermes'`). Both are addition
+  only: existing rows are unaffected. An agent without a host row has `runs_on IS NULL`.
 
 ---
 
