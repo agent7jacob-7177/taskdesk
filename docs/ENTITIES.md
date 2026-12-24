@@ -204,7 +204,7 @@ CREATE TABLE task_pull_requests (
   merged_at  timestamptz,
   checked_at timestamptz NOT NULL DEFAULT now()
 );
--- View rule_violations (migrations 039, 046), one row per violation of a working-model rule: rule, subject_type,
+-- View rule_violations (migrations 039, 046, 047), one row per violation of a working-model rule: rule, subject_type,
 -- subject_id, project, title, detail, since.
 --   R1  a done task by a Claude worker records a lane_reason or escalated_from
 --   R2  a done task has a result_url or a no_url reason
@@ -216,8 +216,8 @@ CREATE TABLE task_pull_requests (
 --   R8  a finished task's pull request is merged: not OPEN or CLOSED in task_pull_requests 24 hours after the task
 --       finished, unless progress.not_merged holds a reason. A URL without a row is never a violation.
 --   R9  an app release (label app-release, kind task or admin) names its passed regression run in progress.regression
---   R10 nothing sits unnoticed: a running or claimed task has an update or heartbeat within 24 hours; a failed or
---       blocked task is updated within 3 days
+--   R10 nothing sits unnoticed: a running or claimed task has an update, heartbeat or comment within 24 hours; a
+--       failed or blocked task has an update or comment within 3 days (047)
 -- R1, R2, R8, R9 and done rows of R6 count only tasks created on or after entity_settings rules_since.
 
 -- Agent skills and toolsets (task 2315, migration 045), written by a daily read-only collector: names and versions
