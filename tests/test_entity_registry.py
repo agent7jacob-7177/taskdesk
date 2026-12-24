@@ -312,3 +312,96 @@ def test_host_in_use_cannot_be_deleted(db):
                    "VALUES ('tenant', 't', 'agent', 'demo-gpu-01')")
         with pytest.raises(psycopg.errors.ForeignKeyViolation), db.transaction():
             db.execute("DELETE FROM entity_hosts WHERE key = 'demo-gpu-01'")
+
+
+# ── agent_model_access (task 2308) ──────────────────────────────────────────
+
+
+def test_agent_model_access_table_exists(db):
+    """The agent_model_access table has the expected columns."""
+    cols = [r["attname"] for r in db.execute(
+        "SELECT attname FROM pg_catalog.pg_attribute "
+        "WHERE attrelid = 'agent_model_access'::regclass "
+        "AND attnum > 0 AND NOT attisdropped "
+        "ORDER BY attnum"
+    ).fetchall()]
+    assert cols == ["agent", "model", "via", "model_name", "is_default"]
+
+
+def test_agent_with_local_and_cloud_model(db):
+    """An agent can have a local model and a cloud model via different via values."""
+    db.execute(
+        "INSERT INTO agent_model_access (agent, model, via, model_name, is_default) "
+        "VALUES ('delta', 'opus', 'Claude Code', 'claude-opus-4-20250514', false)"
+    )
+    db.execute(
+        "INSERT INTO agent_model_access (agent, model, via, model_name, is_default) "
+        "VALUES ('delta', 'gemini', 'Antigravity', 'gemini-2.0-flash', true)"
+    )
+    rows = db.execute(
+        "SELECT model, via, is_default FROM agent_model_access "
+        "WHERE agent = 'delta' ORDER BY via"
+    ).fetchall()
+    assert len(rows) == 2
+    assert rows[0] == {"model": "gemini", "via": "Antigravity", "is_default": True}
+    assert rows[1] == {"model": "opus", "via": "Claude Code", "is_default": False}
+    db.execute("DELETE FROM agent_model_access WHERE agent = 'delta'")
+
+
+def test_second_default_refused(db):
+    """Only one default is allowed per agent; a second default is refused."""
+    db.execute(
+        "INSERT INTO agent_model_access (agent, model, via, model_name, is_default) "
+        "VALUES ('delta', 'opus', 'Claude Code', 'claude-opus-4', true)"
+    )
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        db.execute(
+            "INSERT INTO agent_model_access (agent, model, via, model_name, is_default) "
+            "VALUES ('delta', 'gemini', 'Antigravity', 'gemini-2.0-flash', true)"
+        )
+    db.execute("DELETE FROM agent_model_access WHERE agent = 'delta'")
+
+
+def test_unknown_agent_refused(db):
+    """Inserting a row with an unknown agent is refused by FK."""
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        db.execute(
+            "INSERT INTO agent_model_access (agent, model, via) "
+            "VALUES ('nowhere', 'opus', 'Claude Code')"
+        )
+
+
+def test_unknown_model_refused(db):
+    """Inserting a row with an unknown model is refused by FK."""
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        db.execute(
+            "INSERT INTO agent_model_access (agent, model, via) "
+            "VALUES ('beta', 'gpt', 'local')"
+        )
+
+
+def test_model_access_seed_is_idempotent(db):
+    """Re-running the seed does not change row counts."""
+    before = db.execute("SELECT count(*) AS c FROM agent_model_access").fetchone()["c"]
+    for path in SEED_FILES:
+        db.execute(path.read_text())
+    after = db.execute("SELECT count(*) AS c FROM agent_model_access").fetchone()["c"]
+    assert after == before
+
+
+def test_model_access_migration_applies_twice(db):
+    """The migration is safe to apply twice."""
+    before = db.execute("SELECT count(*) AS c FROM agent_model_access").fetchone()["c"]
+    db.execute((SQL_DIR / "043_model_access.sql").read_text())
+    assert db.execute("SELECT count(*) AS c FROM agent_model_access").fetchone()["c"] == before
+
+
+def test_model_access_grants(db, schema):
+    # As with entity_hosts_grants: in CI the schema is built before roles exist,
+    # so re-run the migration's grants, then check.
+    db.execute((SQL_DIR / "043_model_access.sql").read_text())
+    for role in ("taskdesk_app", "grafana_ro", "agents", "agent_inbox", "agent_workers"):
+        if one(db, "SELECT 1 AS ok FROM pg_roles WHERE rolname = %s", role):
+            ok = one(db, "SELECT has_table_privilege(%s, %s, 'SELECT') AS ok",
+                     role, f"{schema}.agent_model_access")["ok"]
+            assert ok, role

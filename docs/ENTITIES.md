@@ -177,6 +177,17 @@ CREATE TABLE entity_quota_providers (
   label  text NOT NULL,                    -- 'Claude Max'
   sort   integer NOT NULL DEFAULT 100
 );
+
+-- Agent model access (task 2308): how an agent reaches a model.
+CREATE TABLE agent_model_access (
+  agent      text NOT NULL REFERENCES entity_agents(key) ON UPDATE CASCADE,
+  model      text NOT NULL REFERENCES agent_models(key) ON UPDATE CASCADE,
+  via        text NOT NULL,               -- how the agent reaches the model: 'local', 'Claude Code', 'Antigravity', …
+  model_name text,                        -- exact model string; may be empty
+  is_default boolean NOT NULL DEFAULT false, -- at most one default per agent
+  PRIMARY KEY (agent, model, via)
+);
+CREATE UNIQUE INDEX agent_model_access_one_default ON agent_model_access (agent) INCLUDE (is_default) WHERE is_default;
 ```
 
 (The sketch lists `entity_fin_lanes` before `entity_quota_providers` for reading. The migration creates them in
