@@ -151,6 +151,8 @@ The browser walks in `tests/e2e/` are not part of the gate; see [tests/e2e/READM
 
 More:
 
+- **[Documentation site](https://agent7jacob-7177.github.io/taskdesk/):** intro, setup, database overview and every
+  screen with pictures from demo data ([docs/SITE.md](docs/SITE.md): how it is built).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the contract for everyone working on the code: stack, files and
   owners, settings, routes, SQL functions.
 - [docs/ENTITIES.md](docs/ENTITIES.md): the entity registry design.

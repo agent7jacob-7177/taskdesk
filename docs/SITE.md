@@ -137,7 +137,8 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
 - Theme: Material look of Zensical, light and dark with a toggle (default: system), search on, `font: false`; logo
   and favicon `docs/assets/logo.svg` (a copy of `taskdesk/static/img/logo.svg`).
 - Excluded from the build: `ATTACHMENTS_PLAN.md`, `SITE.md`, and `USAGE.md` (it is not in the contract nav).
-- Missing nav pages and images are warnings (14 at the time of writing). The publish row turns on strict mode.
+- With `SITE_DSN` set the build is strict: a broken link or a missing picture fails it. Without it, the generated
+  pages and pictures are missing and only warned about.
 
 ## What was built (row T3)
 
@@ -172,7 +173,6 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
   `full_page`, which makes the window as tall as the page so that the sidebar reaches the bottom.
 
 ## Built differently / gaps
-
 
 - No `repo_url`: with it, the theme's header fetches stars and forks from api.github.com in the browser, which breaks
   "no external requests". The repository is the last nav entry ("Source code") instead.

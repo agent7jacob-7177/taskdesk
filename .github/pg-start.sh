@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start a throwaway PostgreSQL for one CI job and export its DSNs to $GITHUB_ENV.
-# Self-hosted runner (agent07, user ghrunner, no Docker, no sudo): a temporary cluster from the host's
+# Self-hosted runner (no Docker, no sudo): a temporary cluster from the host's
 # /usr/lib/postgresql/<v>/bin on a free port, data and socket under $RUNNER_TEMP. The host's own
 # PostgreSQL on 5432 (Patroni) and the live Task Desk on 8787 are never touched.
 # GitHub-hosted runner (no host binaries for that version): the postgres:<v> image, as before.
