@@ -7,6 +7,4 @@ INSERT INTO agent_model_access (agent, model, via, model_name, is_default) VALUE
   ('alpha', 'opus',   'Claude Code', 'claude-opus-4-20250514', true),
   ('beta',  'gemini', 'Antigravity', 'gemini-2.0-flash',   true),
   ('gamma', 'local',  'local',     'qwen3.5-32b',        true)
-ON CONFLICT (agent, model, via) DO UPDATE SET
-    model_name  = EXCLUDED.model_name,
-    is_default  = EXCLUDED.is_default;
+ON CONFLICT DO NOTHING;

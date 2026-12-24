@@ -383,6 +383,7 @@ def test_unknown_model_refused(db):
 def test_model_access_seed_is_idempotent(db):
     """Re-running the seed does not change row counts."""
     before = db.execute("SELECT count(*) AS c FROM agent_model_access").fetchone()["c"]
+    assert before == 4
     for path in SEED_FILES:
         db.execute(path.read_text())
     after = db.execute("SELECT count(*) AS c FROM agent_model_access").fetchone()["c"]
