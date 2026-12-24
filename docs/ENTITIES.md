@@ -188,6 +188,13 @@ CREATE TABLE agent_model_access (
   PRIMARY KEY (agent, model, via)
 );
 CREATE UNIQUE INDEX agent_model_access_one_default ON agent_model_access (agent) WHERE is_default;
+
+-- Task evidence (task 2312, migration 044): a view, one row per finished task (status done, kind task).
+-- id, project, title, worker, size, finished (= updated_at), evidence, detail, in_scope.
+-- evidence, from result_url and progress.no_url: 'pull request' (GitHub /pull/N), 'commit', 'test run', 'page'
+-- (any other http(s) link), 'file' (a path), 'none, with reason', 'unknown'. A link wins over a reason.
+-- detail: the link, path or reason. in_scope: rule R2 applies (entity_settings rules_since), so
+-- "unknown and in_scope" lists the R2 rows of rule_violations.
 ```
 
 (The sketch lists `entity_fin_lanes` before `entity_quota_providers` for reading. The migration creates them in
