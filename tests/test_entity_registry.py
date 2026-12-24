@@ -241,7 +241,7 @@ def test_entity_hosts_example_seed(db):
 def test_host_without_agent(db):
     """A host can exist without any agent running on it."""
     db.execute(
-        "INSERT INTO entity_hosts (key, label, os) VALUES ('standalone', 'standalone', 'linux')"
+        "INSERT INTO entity_hosts (key, label, os, role) VALUES ('standalone', 'standalone', 'linux', 'web server')"
     )
     row = one(db, "SELECT key FROM entity_hosts WHERE key = 'standalone'")
     assert row["key"] == "standalone"
@@ -289,16 +289,14 @@ def test_bad_power_value_refused(db):
     """A power value not in ('always_on', 'on_demand') is refused."""
     with pytest.raises(psycopg.errors.CheckViolation):
         db.execute(
-            "INSERT INTO entity_hosts (key, label, os, power) VALUES ('bad-power', 'bad', 'linux', 'always_off')"
+            "INSERT INTO entity_hosts (key, label, os, role, power) VALUES ('bad-power', 'bad', 'linux', 'web server', 'always_off')"
         )
 
 
-def test_bad_role_value_refused(db):
-    """A role value not in the CHECK list is refused."""
-    with pytest.raises(psycopg.errors.CheckViolation):
-        db.execute(
-            "INSERT INTO entity_hosts (key, label, os, role) VALUES ('bad-role', 'bad', 'linux', 'invalid')"
-        )
+def test_hosts_migration_applies_twice(db):
+    before = one(db, "SELECT count(*) AS c FROM entity_hosts")["c"]
+    db.execute((SQL_DIR / "042_entity_hosts.sql").read_text())
+    assert one(db, "SELECT count(*) AS c FROM entity_hosts")["c"] == before
 
 
 def test_entity_hosts_seed_is_idempotent(db):
@@ -309,15 +307,8 @@ def test_entity_hosts_seed_is_idempotent(db):
     assert one(db, "SELECT count(*) AS c FROM entity_hosts")["c"] == before
 
 
-def test_entity_hosts_runs_on_cascade_sets_null(db):
-    """When a host is deleted, the FK sets runs_on to NULL (ON DELETE SET NULL)."""
-    db.execute(
-        "INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('cascader', 'c', 'agent', 'demo-gpu-01')"
-    )
-    with db.transaction():
-        db.execute("DELETE FROM entity_hosts WHERE key = 'demo-gpu-01'")
-        assert one(db, "SELECT runs_on FROM entity_agents WHERE key = 'cascader'")["runs_on"] is None
-        raise psycopg.Rollback()
-    assert one(db, "SELECT runs_on FROM entity_agents WHERE key = 'cascader'")["runs_on"] == "demo-gpu-01"
-    # Clean up
-    db.execute("DELETE FROM entity_agents WHERE key = 'cascader'")
+def test_host_in_use_cannot_be_deleted(db):
+    with db.transaction(force_rollback=True):
+        db.execute("INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('tenant', 't', 'agent', 'demo-gpu-01')")
+        with pytest.raises(psycopg.errors.ForeignKeyViolation), db.transaction():
+            db.execute("DELETE FROM entity_hosts WHERE key = 'demo-gpu-01'")

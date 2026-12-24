@@ -1,88 +1,34 @@
--- 042_entity_hosts.sql (task 2307): entity_hosts table, nullable runs_on and program on entity_agents,
--- example seed, grants, and docs/ENTITIES.md update. Safe to apply twice.
+-- 042_entity_hosts.sql (task 2307): machines get a table of their own, and an agent says where it runs and with what.
+-- Additions only: entity_agents keeps its rows, kinds and host_key. Safe to apply twice.
 
--- table: entity_hosts
-CREATE TABLE entity_hosts (
-    key     text PRIMARY KEY,              -- machine identifier (lowercase, no real names)
-    label   text NOT NULL,                 -- display label (e.g. 'demo-gpu-01')
-    os      text NOT NULL,                 -- 'linux', 'freebsd', etc.
-    role    text NOT NULL DEFAULT 'compute' CHECK (role IN ('compute', 'storage', 'network', 'gpu', 'monitor')),
-    power   text NOT NULL DEFAULT 'on_demand' CHECK (power IN ('always_on', 'on_demand')),
-    sort    integer NOT NULL DEFAULT 100     -- host order
+CREATE TABLE IF NOT EXISTS entity_hosts (
+    key   text PRIMARY KEY CHECK (key ~ '^[a-z][a-z0-9_-]*$'),
+    label text NOT NULL,
+    os    text NOT NULL,
+    role  text NOT NULL,                      -- what the machine is for, in a few words
+    power text NOT NULL DEFAULT 'always_on' CHECK (power IN ('always_on', 'on_demand')),
+    sort  integer NOT NULL DEFAULT 100
 );
 
-COMMENT ON TABLE entity_hosts IS 'Entity registry: physical or virtual machines (keys = entity_agents.runs_on values).';
+COMMENT ON TABLE entity_hosts IS 'Machines, with or without an agent (entity_agents.runs_on). No addresses.';
 
--- Add nullable columns to entity_agents if they don't exist yet.
--- runs_on: FK to entity_hosts.key (agent's host)
--- program: text (e.g. 'hermes', 'agent-task')
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
-                   WHERE attrelid = 'entity_agents'::regclass
-                     AND attname = 'runs_on' AND NOT attisdropped) THEN
-        ALTER TABLE entity_agents ADD COLUMN runs_on text REFERENCES entity_hosts(key) ON DELETE SET NULL;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
-                   WHERE attrelid = 'entity_agents'::regclass
-                     AND attname = 'program' AND NOT attisdropped) THEN
-        ALTER TABLE entity_agents ADD COLUMN program text;
-    END IF;
-END $$;
+ALTER TABLE entity_agents
+    ADD COLUMN IF NOT EXISTS runs_on text REFERENCES entity_hosts(key) ON UPDATE CASCADE,
+    ADD COLUMN IF NOT EXISTS program text;
 
--- Grants for entity_hosts: same read-only access as other entity_* tables.
--- These are separate DO blocks so they survive the baseline GRANTS re-execution
--- (which revokes ALL ON ALL TABLES and re-grants only baseline tables).
+COMMENT ON COLUMN entity_agents.runs_on IS 'The machine this agent runs on (entity_hosts.key).';
+COMMENT ON COLUMN entity_agents.program IS 'The agent program, for example hermes.';
+
+-- Same SELECT grants as entity_agents; a role that does not exist is skipped.
 DO $$
+DECLARE
+  r text;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agents') THEN
-        RAISE NOTICE '042_entity_hosts: role agents does not exist, its grants are skipped';
+  FOREACH r IN ARRAY ARRAY['agents', 'agent_workers', 'taskdesk_app', 'grafana_ro', 'agent_inbox'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('GRANT SELECT ON TABLE entity_hosts TO %I', r);
     ELSE
-        EXECUTE format('GRANT SELECT ON TABLE %I.%I TO agents', current_schema(), 'entity_hosts');
+      RAISE NOTICE 'role % does not exist; grant skipped', r;
     END IF;
-END $$;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_workers') THEN
-        RAISE NOTICE '042_entity_hosts: role agent_workers does not exist, its grants are skipped';
-    ELSE
-        EXECUTE format('GRANT SELECT ON TABLE %I.%I TO agent_workers', current_schema(), 'entity_hosts');
-    END IF;
-END $$;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lease_users') THEN
-        RAISE NOTICE '042_entity_hosts: role lease_users does not exist, its grants are skipped';
-    ELSE
-        EXECUTE format('GRANT SELECT ON TABLE %I.%I TO lease_users', current_schema(), 'entity_hosts');
-    END IF;
-END $$;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'taskdesk_app') THEN
-        RAISE NOTICE '042_entity_hosts: role taskdesk_app does not exist, its grants are skipped';
-    ELSE
-        EXECUTE format('GRANT SELECT ON TABLE %I.%I TO taskdesk_app', current_schema(), 'entity_hosts');
-    END IF;
-END $$;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
-        RAISE NOTICE '042_entity_hosts: role grafana_ro does not exist, its grants are skipped';
-    ELSE
-        EXECUTE format('GRANT SELECT ON TABLE %I.%I TO grafana_ro', current_schema(), 'entity_hosts');
-    END IF;
-END $$;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_inbox') THEN
-        RAISE NOTICE '042_entity_hosts: role agent_inbox does not exist, its grants are skipped';
-    ELSE
-        EXECUTE format('GRANT SELECT ON TABLE %I.%I TO agent_inbox', current_schema(), 'entity_hosts');
-    END IF;
+  END LOOP;
 END $$;

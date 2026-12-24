@@ -112,14 +112,14 @@ CREATE TABLE entity_agents (
 );
 CREATE UNIQUE INDEX entity_agents_one_main ON entity_agents ((true)) WHERE is_main;
 
--- Machines: physical or virtual hosts that agents run on.
+-- Machines, with or without an agent (migration 042). No addresses.
 CREATE TABLE entity_hosts (
-  key     text PRIMARY KEY,              -- machine identifier (lowercase, no real names)
-  label   text NOT NULL,                 -- display label (e.g. 'demo-gpu-01')
-  os      text NOT NULL,                 -- 'linux', 'freebsd', etc.
-  role    text NOT NULL DEFAULT 'compute' CHECK (role IN ('compute', 'storage', 'network', 'gpu', 'monitor')),
-  power   text NOT NULL DEFAULT 'on_demand' CHECK (power IN ('always_on', 'on_demand')),
-  sort    integer NOT NULL DEFAULT 100     -- host order
+  key     text PRIMARY KEY CHECK (key ~ '^[a-z][a-z0-9_-]*$'),
+  label   text NOT NULL,
+  os      text NOT NULL,
+  role    text NOT NULL,                   -- what the machine is for, in a few words
+  power   text NOT NULL DEFAULT 'always_on' CHECK (power IN ('always_on', 'on_demand')),
+  sort    integer NOT NULL DEFAULT 100
 );
 
 -- Graph tab lanes (agent_flow_events.lane): where work comes in from and goes out to.
