@@ -121,6 +121,10 @@ def test_nothing_is_dated_in_the_future(demo):
         assert late == 0, f"{table}.{column}"
 
 
+def test_no_task_sits_unnoticed(demo):
+    assert demo.execute("SELECT subject_id, detail FROM rule_violations WHERE rule = 'R10'").fetchall() == []
+
+
 def test_anchors_resolve(demo):
     assert set(ANCHORS) == {"task", "question task", "project", "job", "attachment"}
 
