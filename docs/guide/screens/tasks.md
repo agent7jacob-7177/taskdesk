@@ -167,7 +167,7 @@ Notes heading.
 
 ## Attachments
 
-![An attachment viewer showing an image thumbnail and a text file preview](../shots/attachment.png)
+![The Attachments section of a task with a markdown file open in the viewer](../shots/attachment.png)
 
 Routes `/task/{id}/attachments` and `/attachment/{id}/view` ·
 template `taskdesk/templates/task/_attachments.html` ·

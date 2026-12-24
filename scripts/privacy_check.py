@@ -6,6 +6,7 @@ usage:
   scan_public.py tree REPO [REV]        the tree of REV (default HEAD) exactly as committed
   scan_public.py history REPO           every blob reachable from any ref, plus gitleaks over all history
   scan_public.py range REPO SHA         blobs of SHA that no remote-tracking ref has yet (the pre-push hook)
+  scan_public.py text                   the text on standard input (secrets excepted: gitleaks reads trees)
   scan_public.py selftest               plant known strings in a scratch repo and check each is caught
   options: --allow-binary GLOB (repeatable); the scanned tree's .privacy-binaries file adds more globs
            --denylist FILE   the denylist (default: denylist.txt next to this script; missing = error, exit 2)
@@ -192,6 +193,15 @@ def run(mode, repo, rev, globs, deny):
     return 1 if hits else 0
 
 
+def run_text(text, deny):
+    hits = []
+    scan_text("stdin", text, deny, hits)
+    for p, n, check, m in sorted(set(hits)):
+        print(f"{p}:{n}: [{check}] {m}")
+    print(f"scan_public text: {'hits' if hits else 'clean'}" + ("" if deny else " (denylist off)"))
+    return 1 if hits else 0
+
+
 def selftest():
     """Plant known strings in a scratch repo and check each is caught, with and without a denylist."""
     word = "zanzibarquux"
@@ -222,6 +232,13 @@ def selftest():
         sh("git", "add", "-A")
         sh("git", "commit", "-qm", "t")
         out, off = scan("--denylist", str(deny)), scan("--no-denylist")
+
+        def scan_stdin(text):
+            return subprocess.run([sys.executable, __file__, "text", "--denylist", str(deny)], input=text,
+                                  capture_output=True, text=True, check=False)
+
+        bad = scan_stdin(f"<p>{word}</p>\n<p>10.1.2.3</p>\n")  # privacy: allow
+        good = scan_stdin("<p>alpha on omega</p>\n")
     want = ["a.txt:1: [denylist]", "b.md:1: [ip] 10.1.2.3", "b.md:1: [home] /home/alice",  # privacy: allow
             "b.md:1: [email] bob@mail.test.org", "d.png:0: [binary]",  # privacy: allow
             "lnk:1: [home] /home/alice"]  # privacy: allow
@@ -230,6 +247,10 @@ def selftest():
     extra = [line for line in out.stdout.splitlines() if line.startswith(("c.md", "img/"))]
     if "[denylist]" in off.stdout:
         extra.append("--no-denylist still reported a denylist hit")
+    missing += [f"text: {w}" for w in ("stdin:1: [denylist]", "stdin:2: [ip] 10.1.2.3")  # privacy: allow
+                if w not in bad.stdout]
+    if bad.returncode != 1 or good.returncode != 0:
+        extra.append(f"text exit codes {bad.returncode}, {good.returncode}")
     ok = out.returncode == 1 and off.returncode == 1 and not missing and not extra
     print("selftest", "ok" if ok else f"FAILED missing={missing} extra={extra}\n{out.stdout}{out.stderr}")
     return 0 if ok else 1
@@ -249,6 +270,8 @@ def main(argv):
             rest.append(a)
     if rest[:1] == ["selftest"]:
         return selftest()
+    if rest == ["text"]:
+        return run_text(sys.stdin.read(), load_denylist(deny_path) if use_deny else [])
     if len(rest) < 2 or rest[0] not in ("tree", "history", "range") or (rest[0] == "range" and len(rest) < 3):
         print(__doc__, file=sys.stderr)
         return 2
