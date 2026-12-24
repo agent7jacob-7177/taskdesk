@@ -22,5 +22,9 @@ if [ -n "${SITE_DSN:-}" ]; then
     fi
 fi
 
+# Strict (a broken link or a missing picture fails the build) whenever the generated pages and pictures are there.
+strict=()
+[ -n "${SITE_DSN:-}" ] && strict=(--strict)
+
 rm -rf _site
-uv run --no-project --with "zensical==${ZENSICAL_VERSION}" zensical build --clean
+uv run --no-project --with "zensical==${ZENSICAL_VERSION}" zensical build --clean "${strict[@]}"

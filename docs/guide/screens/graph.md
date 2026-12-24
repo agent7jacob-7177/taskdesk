@@ -59,8 +59,9 @@ single timeline. The owner opens this to track the flow of work right now.
 - A collector freshness line in the header. It turns red after 5 minutes without a heartbeat.
 
 **What you can do.** Pointing near an arc makes the nearest task arc glow and shows a small tooltip above the main
-agent's line with the task ID, lane, time and title. Clicking an arc opens the task. On touch devices, the first tap picks the arc and the second opens it.
-The task list rows also open the task, and hovering a row lights its arc. The block reloads itself every 60 seconds.
+agent's line with the task ID, lane, time and title. Clicking an arc opens the task. On touch devices, the first tap
+picks the arc and the second opens it. The task list rows also open the task, and hovering a row lights its arc. The
+block reloads itself every 60 seconds.
 
 **Data.** `agent_flow_events` for arrivals and scheduled runs, `agent_flow_items` for hand-offs, and
 `agent_heartbeats` for the collector's heartbeat. Reads are in `FlowStore` (`events`, `items`, `collector`,
@@ -126,8 +127,8 @@ rhythm. The dial also has a 1-hour face (`?window=1h`).
   quiet hours, and the longest loop still open.
 - A breathing ring just inside the centre disc, filling over the refresh period.
 
-**What you can do.** Hover a track to see its name, or a band to see its task. Click a band to open the task. A 24 h / 1 h switch
-(left of the view switcher) toggles between the two faces. A "Wall view" link opens the full-screen wall view.
+**What you can do.** Hover a track to see its name, or a band to see its task. Click a band to open the task. A 24 h / 1
+h switch (left of the view switcher) toggles between the two faces. A "Wall view" link opens the full-screen wall view.
 The block reloads itself every 60 seconds.
 
 **Data.** `agent_flow_events` for arrivals and scheduled runs, `agent_flow_items` for hand-offs, and
@@ -156,9 +157,9 @@ page without app chrome, dark by default unless `?theme=light|auto`.
 - Bottom-right corner: scheduled runs, then on the 24-hour face quiet hours and the busiest hour, or on the 1-hour
   face the older work still out and the time of the owner's last input; last, the collector freshness.
 
-**What you can do.** A 24 h / 1 h switch and a full-screen button sit at the top. The page hides the pointer,
-the button and the 24 h / 1 h switch after 3 seconds without input; the F key also toggles full screen. It shifts a few pixels every 5 minutes against screen burn-in, and
-reloads every 6 hours after checking that the server is healthy.
+**What you can do.** A 24 h / 1 h switch and a full-screen button sit at the top. The page hides the pointer, the button
+and the 24 h / 1 h switch after 3 seconds without input; the F key also toggles full screen. It shifts a few pixels
+every 5 minutes against screen burn-in, and reloads every 6 hours after checking that the server is healthy.
 
 **Data.** Same as the clock view: `agent_flow_events`, `agent_flow_items`, and `agent_heartbeats`. The dial
 is the template `graph/_clock_dial.html` shared with `/graph/clock`.
