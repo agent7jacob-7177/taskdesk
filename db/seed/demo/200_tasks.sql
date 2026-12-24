@@ -380,7 +380,9 @@ BEGIN
     v_id := pg_temp.demo_plan(r.agent, r.title, r.project, r.phase, r.size);
     PERFORM task_work_start(v_id, r.agent, r.worker);
     PERFORM task_finish(v_id, r.agent, r.state, NULL, NULL, r.note);
-    PERFORM pg_temp.demo_times(v_id, ARRAY[v_started - interval '5 hours', v_started, v_started + interval '35 minutes']);
+    PERFORM pg_temp.demo_times(v_id, ARRAY[v_started - interval '5 hours', v_started, 
+      -- the long-open row was marked blocked two days in: under 3 days ago, so R10 of rule_violations does not list it
+      v_started + CASE WHEN r.hours_ago > 72 THEN interval '48 hours' ELSE interval '35 minutes' END]);
     UPDATE agent_tasks SET started_at = v_started, progress = jsonb_build_object('lane_reason', 'size ' || r.size)
      WHERE id = v_id;
   END LOOP;
