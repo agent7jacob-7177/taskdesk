@@ -289,7 +289,8 @@ def test_bad_power_value_refused(db):
     """A power value not in ('always_on', 'on_demand') is refused."""
     with pytest.raises(psycopg.errors.CheckViolation):
         db.execute(
-            "INSERT INTO entity_hosts (key, label, os, role, power) VALUES ('bad-power', 'bad', 'linux', 'web server', 'always_off')"
+            "INSERT INTO entity_hosts (key, label, os, role, power) "
+            "VALUES ('bad-power', 'bad', 'linux', 'web server', 'always_off')"
         )
 
 
@@ -309,6 +310,7 @@ def test_entity_hosts_seed_is_idempotent(db):
 
 def test_host_in_use_cannot_be_deleted(db):
     with db.transaction(force_rollback=True):
-        db.execute("INSERT INTO entity_agents (key, label, kind, runs_on) VALUES ('tenant', 't', 'agent', 'demo-gpu-01')")
+        db.execute("INSERT INTO entity_agents (key, label, kind, runs_on) "
+                   "VALUES ('tenant', 't', 'agent', 'demo-gpu-01')")
         with pytest.raises(psycopg.errors.ForeignKeyViolation), db.transaction():
             db.execute("DELETE FROM entity_hosts WHERE key = 'demo-gpu-01'")
