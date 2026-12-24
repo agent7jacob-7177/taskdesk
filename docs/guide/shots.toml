@@ -1,0 +1,217 @@
+# The screenshots of the docs site (scripts/site_shots.py; contract: docs/SITE.md, "Shot list").
+# id        the file name, docs/guide/shots/<id>.png
+# path      {anchor NAME} comes from db/seed/demo/README.md, {today} is today in America/New_York
+# viewport  "desktop" (1440x900) or "phone" (390x844, the fixed bottom nav made static)
+# theme     "light" or "dark", set through the app's own theme setting
+# wait      optional CSS selectors that must all be there before the picture (a list)
+# full_page optional: the whole page, not just the viewport
+# scroll    optional CSS selector: scroll its first match to the top before the picture
+# element   optional CSS selector: a picture of this element only
+# open_lan  optional, default true; false shows the page as a visitor who is not signed in
+
+[[shot]]
+id = "board"
+path = "/board"
+viewport = "desktop"
+theme = "light"
+wait = ["#columns[data-board-ready]"]
+
+[[shot]]
+id = "board-dark"
+path = "/board"
+viewport = "desktop"
+theme = "dark"
+wait = ["#columns[data-board-ready]"]
+
+[[shot]]
+id = "board-phone"
+path = "/board"
+viewport = "phone"
+theme = "light"
+wait = ["#columns[data-board-ready]"]
+
+[[shot]]
+id = "list"
+path = "/list"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "list-filtered"
+path = "/list?week=7&origin=new"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "task"
+path = "/task/{anchor task}"
+viewport = "desktop"
+theme = "light"
+wait = [".att-list .att-view[open] .md", "[id^='comments-'] .nthread", "[id^='history-']"]
+full_page = true
+
+[[shot]]
+id = "task-phone"
+path = "/task/{anchor task}"
+viewport = "phone"
+theme = "light"
+wait = [".att-list .att-view[open] .md", "[id^='comments-'] .nthread"]
+
+[[shot]]
+id = "task-question"
+path = "/task/{anchor question task}"
+viewport = "desktop"
+theme = "light"
+wait = ["[id^='comments-'] .nthread textarea"]
+full_page = true
+
+[[shot]]
+id = "attachment"
+# The viewer route (/attachment/<id>/view) answers with a bare fragment that the task panel loads, so the picture
+# is the panel's Attachments section with that viewer open.
+path = "/task/{anchor task}"
+viewport = "desktop"
+theme = "light"
+wait = ["#att-view-{anchor attachment} .md"]
+element = "[id^='attachments-']"
+
+[[shot]]
+id = "projects"
+path = "/projects"
+viewport = "desktop"
+theme = "light"
+full_page = true
+
+[[shot]]
+id = "project"
+path = "/project/{anchor project}"
+viewport = "desktop"
+theme = "light"
+full_page = true
+wait = ["#pnotes .nthread"]
+
+[[shot]]
+id = "wiki"
+path = "/wiki"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "wiki-page"
+path = "/wiki/guide/setup.md"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "wiki-search"
+path = "/wiki/search?q=task"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "login"
+path = "/login"
+viewport = "desktop"
+theme = "light"
+open_lan = false
+
+[[shot]]
+id = "graph-week"
+path = "/graph"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "graph-now"
+path = "/graph/now"
+viewport = "desktop"
+theme = "light"
+wait = ["#flow-now"]
+
+[[shot]]
+id = "graph-lanes"
+path = "/graph/lanes"
+viewport = "desktop"
+theme = "light"
+wait = ["#flow-lanes"]
+
+[[shot]]
+id = "graph-clock"
+path = "/graph/clock"
+viewport = "desktop"
+theme = "light"
+full_page = true
+wait = ["#flow-clock"]
+
+[[shot]]
+id = "graph-wall"
+# The wall has no saved theme: it is dark unless the address says otherwise.
+path = "/graph/clock/wall?theme=light"
+viewport = "desktop"
+theme = "light"
+wait = ["#flow-wall"]
+
+[[shot]]
+id = "graph-inout"
+path = "/graph/inout"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "calendar-month"
+path = "/calendar"
+viewport = "desktop"
+theme = "light"
+full_page = true
+
+[[shot]]
+id = "calendar-week"
+path = "/calendar/week/{today}"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "calendar-day"
+path = "/calendar/day/{today}"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "calendar-phone"
+path = "/calendar"
+viewport = "phone"
+theme = "light"
+# the month list starts with the month's first, mostly empty days: start at this week
+scroll = ".mweek:has(.mc.today)"
+
+[[shot]]
+id = "scheduled"
+path = "/scheduled"
+viewport = "desktop"
+theme = "light"
+full_page = true
+
+[[shot]]
+id = "scheduled-job"
+path = "/scheduled/{anchor job}"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "finance-spend"
+path = "/finance"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "finance-risk"
+path = "/finance/risk"
+viewport = "desktop"
+theme = "light"
+
+[[shot]]
+id = "finance-paths"
+path = "/finance/paths"
+viewport = "desktop"
+theme = "light"
+wait = [".comments .nthread"]

@@ -8,9 +8,9 @@ on:
       - "mkdocs.yml"
       - "scripts/site_*"
       - "scripts/schema_doc.py"
+      - "scripts/privacy_check.py"
       - "db/**"
-      - "taskdesk/templates/**"
-      - "taskdesk/static/**"
+      - "taskdesk/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -23,15 +23,55 @@ concurrency:
 
 jobs:
   build:
-    # Pull requests from forks never reach the self-hosted runner: fork code runs on a GitHub-hosted runner.
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    # Always a GitHub-hosted runner: the build needs Docker (the PostgreSQL service) and sudo (Chromium's system
+    # packages), which the self-hosted runner does not have, and it is a live machine.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TZ: America/New_York
+      PGTZ: America/New_York
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+      - run: uv sync --frozen
+      # The same least-privilege administrator as ci.yml's fresh-install job: CREATEROLE, no SUPERUSER.
+      - name: empty database and a non-superuser administrator
+        env:
+          PGPASSWORD: ci-only-postgres-password
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE ci_admin LOGIN CREATEROLE PASSWORD 'ci-only-admin-password'" \
+            -c 'CREATE DATABASE taskdesk_site OWNER ci_admin'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('scripts/site_build.sh') }}
+      - name: Chromium for the screenshots (the Playwright version of scripts/site_build.sh)
+        run: |
+          version=$(sed -n 's/^PLAYWRIGHT_VERSION=//p' scripts/site_build.sh)
+          uv run --with "playwright==$version" playwright install --with-deps chromium
       - run: bash scripts/site_build.sh
+        env:
+          SITE_DSN: postgresql://ci_admin:ci-only-admin-password@127.0.0.1:5432/taskdesk_site
+      # demo data only; for the review of a pull request
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: site-shots
+          path: docs/guide/shots/*.png
+          retention-days: 3
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         with:
@@ -40,7 +80,7 @@ jobs:
   deploy:
     needs: build
     if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && vars.PAGES_DEPLOY == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       pages: write

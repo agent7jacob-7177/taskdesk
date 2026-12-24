@@ -95,7 +95,7 @@ T3 implements it; ids are fixed, paths with `{anchor ...}` are resolved from `db
 | `task` | `/task/{anchor task}` | desktop, panel with dependencies, history, comments, attachments |
 | `task-phone` | `/task/{anchor task}` | phone |
 | `task-question` | `/task/{anchor question task}` | desktop, open agent question with its Answer box |
-| `attachment` | `/attachment/{anchor attachment}/view` | desktop |
+| `attachment` | `/task/{anchor task}` | desktop, the Attachments section with the viewer of `{anchor attachment}` open |
 | `projects` | `/projects` | desktop |
 | `project` | `/project/{anchor project}` | desktop, project page with notes |
 | `wiki` | `/wiki` | desktop (the demo wiki folder is the repo's docs/) |
@@ -128,20 +128,49 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
   the generator's own dependencies are not locked, only Zensical itself.
 - Build: `bash scripts/site_build.sh` writes `_site/`. On a fresh clone it needs only uv.
 - Preview: `bash scripts/site_build.sh && python3 -m http.server -d _site 8000`.
-- Hooks in `site_build.sh`: `scripts/schema_doc.py` (row T6) and `scripts/site_shots.py` (row T3) run only when the
-  script exists and `SITE_DSN` (a libpq connection string) is set. Both are called as
-  `<script> --dsn "$SITE_DSN" --out <path>`.
+- Hooks in `site_build.sh`: `scripts/site_shots.py` (row T3) and `scripts/schema_doc.py` (row T6) run only when
+  `SITE_DSN` (a libpq connection string) is set. Both are called as `<script> --dsn "$SITE_DSN" --out <path>`.
 - Workflow `.github/workflows/pages.yml`: `build` on pull requests, on main (path filtered) and on manual dispatch;
   on main or dispatch it uploads the Pages artifact. `deploy` runs only on main or dispatch and only when the repo
   variable `PAGES_DEPLOY` is `true`; only that job has `pages: write` and `id-token: write`.
-  `build` uses the repo variable `CI_RUNNER` (the self-hosted runner) except for pull requests from forks, which
-  run on `ubuntu-latest` so fork code never reaches the self-hosted runner. `deploy` never runs on pull requests.
+  Both jobs run on `ubuntu-latest`, never on the self-hosted runner. `deploy` never runs on pull requests.
 - Theme: Material look of Zensical, light and dark with a toggle (default: system), search on, `font: false`; logo
   and favicon `docs/assets/logo.svg` (a copy of `taskdesk/static/img/logo.svg`).
 - Excluded from the build: `ATTACHMENTS_PLAN.md`, `SITE.md`, and `USAGE.md` (it is not in the contract nav).
 - Missing nav pages and images are warnings (14 at the time of writing). The publish row turns on strict mode.
 
+## What was built (row T3)
+
+- `docs/guide/shots.toml` is the shot list; `scripts/site_shots.py --dsn DSN --out DIR` takes it. `site_build.sh`
+  runs it before `schema_doc.py`, because it is what builds the schema in the empty database. Playwright is pinned
+  in `site_build.sh` (`PLAYWRIGHT_VERSION`) and added with `uv run --with`, not through `uv.lock`.
+- Local run, with a throwaway container:
+
+      docker run -d --rm --name td-shots -e POSTGRES_PASSWORD="$PW" -p 127.0.0.1:55432:5432 postgres:18
+      uv run --with playwright==1.66.1 playwright install chromium
+      SITE_DSN="postgresql://postgres:$PW@127.0.0.1:55432/postgres" bash scripts/site_build.sh
+      docker stop td-shots
+
+- Guard: the script runs only in a database that holds no schema, relation, function or type of its own (extensions
+  aside), or in one an earlier run left. It records that in the schema `site_shots`: while loading, the state is
+  `loading`; after the load the marker lists every object made. A later run drops the schema `public` and builds it
+  again, but only when the state is `loading` or nothing outside the list exists. Data written into those tables by
+  hand is not detected: give the script a database of its own.
+- The app's environment is built by the script: the caller's `TASKDESK_*`, `PGSERVICE` and proxy variables do not
+  reach it, `TZ` and `PGTZ` are `America/New_York`, the Grafana URLs are empty and the wiki search points at a dead
+  port (the default port may hold a real search server). Ports are free 127.0.0.1 ports, never 8787.
+- Quota and power readings come from a stub Prometheus inside the script: invented round numbers for the demo hosts
+  `omega` and `demo-gpu-01`. The queries of `taskdesk/quota.py` are answered; the further ones of the Finance Usage
+  view are not (it has no shot).
+- The demo wiki is a temporary copy of the site's pages, with their screenshot images taken out.
+- `login` comes from a second app process without open LAN mode (with it, `/login` redirects).
+- Before each picture the page's HTML, and again the rendered page, go through `scripts/privacy_check.py text`.
+  `SITE_DENYLIST=<file>` adds a names list to that check.
+- Shot options beyond the contract: `element` (one element only), `scroll` (start the picture there) and
+  `full_page`, which makes the window as tall as the page so that the sidebar reaches the bottom.
+
 ## Built differently / gaps
+
 
 - No `repo_url`: with it, the theme's header fetches stars and forks from api.github.com in the browser, which breaks
   "no external requests". The repository is the last nav entry ("Source code") instead.
@@ -149,3 +178,14 @@ Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-
   Pyodide). The built HTML has no off-site `src`, `link` or font URL.
 - `docs/USAGE.md` exists but is in neither the nav nor the contract. It is excluded here; the contract should say so.
 - The generator's transitive dependencies are not locked (see Pinning).
+- The text check knows patterns (private IP addresses, home paths, e-mail addresses), not names: without a names
+  list, which CI does not have, a name would pass. The demo-only database and environment are what keep names out.
+- `attachment` is not `/attachment/{id}/view`: that route answers with an unstyled fragment.
+- `graph-wall` asks for `?theme=light`; the wall is dark by default.
+- Seen in the pictures and left as they are, because they are the app's own layout: the axis label "$ a day" of
+  Finance Spend is cut at its left edge; in the Calendar week a planned-start label runs past the right edge; long
+  titles are shortened in Graph lanes; the project pill of an agent question card is tight on the Board; lists and
+  charts continue below the window in the shots that are not full page.
+- The demo data has no tasks before the fortnight, so the first rows of the month calendar show "0 done". The phone
+  calendar therefore starts at the current week.
+- Pictures differ from build to build: times are relative to the load.
