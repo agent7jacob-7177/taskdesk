@@ -12,7 +12,7 @@ One command, on an empty database of PostgreSQL 16 or later:
 uv run python db/apply.py --dsn "$DSN" --fresh --seed db/seed/demo
 ```
 
-This directory is a complete seed: the files `010` to `085` are links to `db/seed/example/` (a test fails when an
+This directory is a complete seed: the files `010` to `090` are links to `db/seed/example/` (a test fails when an
 example file has no link here), the files `100` and up are the demo data. They load once: the first one stops on a
 database that already has tasks. Run them through `db/apply.py`, which uses one session for all files (the files share
 temporary helper functions).

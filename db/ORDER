@@ -11,3 +11,5 @@
 041_task_suggestions.sql
 042_entity_hosts.sql
 043_model_access.sql
+044_task_evidence.sql
+045_agent_skills.sql

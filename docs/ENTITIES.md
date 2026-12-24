@@ -188,6 +188,37 @@ CREATE TABLE agent_model_access (
   PRIMARY KEY (agent, model, via)
 );
 CREATE UNIQUE INDEX agent_model_access_one_default ON agent_model_access (agent) WHERE is_default;
+
+-- Task evidence (task 2312, migration 044): a view, one row per finished task (status done, kind task).
+-- id, project, title, worker, size, finished (= updated_at), evidence, detail, in_scope.
+-- evidence, from result_url and progress.no_url: 'pull request' (GitHub /pull/N), 'commit', 'test run', 'page'
+-- (any other http(s) link), 'file' (a path), 'none, with reason', 'unknown'. A link wins over a reason.
+-- detail: the link, path or reason. in_scope: rule R2 applies (entity_settings rules_since), so
+-- "unknown and in_scope" lists the R2 rows of rule_violations.
+
+-- Agent skills and toolsets (task 2315, migration 045), written by a daily read-only collector: names and versions
+-- only, never the content of a skill or memory. The group role agents writes; the other readers only read.
+CREATE TABLE agent_skills (
+  agent       text NOT NULL REFERENCES entity_agents(key) ON UPDATE CASCADE,
+  program     text NOT NULL,              -- hermes, claude, antigravity
+  skill       text NOT NULL,
+  category    text NOT NULL DEFAULT '',
+  version     text,                       -- from the skill's own header; may be empty
+  fingerprint text NOT NULL,              -- first 12 hex characters of the SHA-256 of SKILL.md
+  first_seen  timestamptz NOT NULL DEFAULT now(),
+  last_seen   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (agent, program, category, skill)
+);
+CREATE TABLE agent_toolsets (
+  agent     text NOT NULL REFERENCES entity_agents(key) ON UPDATE CASCADE,
+  program   text NOT NULL,
+  toolset   text NOT NULL,
+  enabled   boolean NOT NULL,
+  last_seen timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (agent, program, toolset)
+);
+-- View agent_skill_spread, one row per program and skill: agents (sorted), agent_count, versions (distinct
+-- fingerprints), equal (one fingerprint).
 ```
 
 (The sketch lists `entity_fin_lanes` before `entity_quota_providers` for reading. The migration creates them in
