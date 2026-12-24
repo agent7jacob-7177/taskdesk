@@ -1,0 +1,7 @@
+sync-tests: 42 cases
+PASS queue keeps order across restart
+PASS duplicate operation is ignored
+PASS server rejects a stale version
+FAIL conflict screen opens twice for one record
+PASS photos wait for an unmetered network
+summary: 41 passed, 1 failed, 18.4 s
