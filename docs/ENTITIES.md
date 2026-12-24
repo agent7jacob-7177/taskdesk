@@ -187,7 +187,7 @@ CREATE TABLE agent_model_access (
   is_default boolean NOT NULL DEFAULT false, -- at most one default per agent
   PRIMARY KEY (agent, model, via)
 );
-CREATE UNIQUE INDEX agent_model_access_one_default ON agent_model_access (agent) INCLUDE (is_default) WHERE is_default;
+CREATE UNIQUE INDEX agent_model_access_one_default ON agent_model_access (agent) WHERE is_default;
 ```
 
 (The sketch lists `entity_fin_lanes` before `entity_quota_providers` for reading. The migration creates them in

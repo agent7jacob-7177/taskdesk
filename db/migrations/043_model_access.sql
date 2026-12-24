@@ -16,7 +16,7 @@ COMMENT ON TABLE agent_model_access IS
 
 -- Enforce at most one default per agent via a partial unique index.
 CREATE UNIQUE INDEX IF NOT EXISTS agent_model_access_one_default
-    ON agent_model_access (agent) INCLUDE (is_default)
+    ON agent_model_access (agent)
     WHERE is_default;
 
 -- Grants: same readers as agent_models (040) and entity_hosts (042).
