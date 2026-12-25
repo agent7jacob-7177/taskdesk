@@ -17,3 +17,4 @@
 047_rule_r10_comments.sql
 048_lane_pause.sql
 049_ontology_comments.sql
+050_task_time_predictions.sql
