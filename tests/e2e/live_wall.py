@@ -23,7 +23,7 @@ from taskdesk.app import create_app  # noqa: E402
 
 BASE = "http://wall.test"
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-SIZES = ((1366, 768), (1920, 1080), (2560, 1080), (3840, 2160))
+SIZES = ((1366, 768), (1920, 1080), (2560, 1080), (3840, 2160), (1470, 923), (1024, 768))  # TVs, a laptop, a tablet
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 HOSTS = (("attic-pc", "alpha"), ("blue-box", "beta"), ("cellar-mini", "gamma"), ("den-server", "delta"),
          ("eaves-node", "epsilon"))
@@ -107,7 +107,7 @@ def document(name):
 
 
 # Every box, card, line and text is on screen, siblings do not overlap, nothing is cut off by its column, and the
-# smallest text is at least 2 % of the height.
+# smallest text is at least 2 % of the height (of a 16:9 picture on a narrower window).
 LAYOUT = """() => {
   const W = innerWidth, H = innerHeight, bad = [];
   const rect = n => n.getBoundingClientRect();
@@ -136,7 +136,7 @@ LAYOUT = """() => {
     if (n.scrollWidth > n.clientWidth + 1 && n.clientWidth) bad.push('text too wide: ' + name(n));
   }
   const small = seen.filter(n => [...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim()))
-    .filter(n => parseFloat(getComputedStyle(n).fontSize) < H * .02 - .01).map(name);
+    .filter(n => parseFloat(getComputedStyle(n).fontSize) < Math.min(H, W * 9 / 16) * .02 - .01).map(name);
   if (small.length) bad.push('small text: ' + small.slice(0, 3));
   return bad.slice(0, 8);
 }"""
