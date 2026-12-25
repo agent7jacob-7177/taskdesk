@@ -52,6 +52,16 @@
       {% if task.cost_usd is not none %}{% call prop("Cost") %}<span class="cost">${{ "%.2f"|format(task.cost_usd|float) }}</span>{% endcall %}{% endif %}
       {% if task.workdir %}{% call prop("Workdir") %}<span class="mono wrap">{{ task.workdir }}</span>{% endcall %}{% endif %}
     </div>
+    {% if prediction %}
+    <div class="predbox{{ ' thin' if prediction.thin }}" id="prediction-{{ task.id }}">
+      {% if prediction.real %}<p>Took <b>{{ prediction.real }}</b>{% if prediction.model %} with {{ prediction.model }}{% endif %}</p>{% endif %}
+      {% if prediction.typical %}
+      <p>{{ "Expected" if prediction.real or prediction.adjusted else "Usually" }} <b>{{ prediction.typical }}</b>{% if prediction.limit %}, 9 in 10 within <b>{{ prediction.limit }}</b>{% endif %}{% if prediction.model and not prediction.real %} with {{ prediction.model }}{% endif %}</p>
+      {% if prediction.adjusted %}<p class="predmeta">changed by {{ prediction.adjusted_by }}: {{ prediction.reason }}{% if prediction.predicted %} (predicted {{ prediction.before }}){% endif %}</p>
+      {% elif prediction.predicted %}<p class="predmeta">{% if prediction.thin %}rough: only {{ prediction.similar }} similar task{{ "" if prediction.similar == 1 else "s" }}{% else %}from {{ prediction.similar }} similar tasks{% endif %}</p>{% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
     {% if task.status == "done" and (task.result or task.result_url) %}
     <section class="sec result" id="result-{{ task.id }}"><h4>Result</h4>
       <div class="resbox">{% if task.result %}<p class="pre">{{ task.result }}</p>{% endif %}

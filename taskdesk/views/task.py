@@ -152,6 +152,36 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true" and "HX-History-Restore-Request" not in request.headers
 
 
+THIN = 20  # fewer similar tasks than this: the expected time is shown pale
+
+
+def _minutes(value) -> str | None:
+    if value is None:
+        return None
+    m = round(float(value))
+    return "under 1 min" if m < 1 else f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d}"
+
+
+def _prediction_context(db: Database, task: dict) -> dict | None:
+    row = db.task_time_prediction(task["id"])
+    if row is None or (row["adjusted_typical_minutes"] is None and row["real_minutes"] is None):
+        return None
+    similar = row["similar_tasks"] or 0
+    return {
+        "typical": _minutes(row["adjusted_typical_minutes"]),
+        "limit": _minutes(row["adjusted_limit_minutes"]),
+        "before": _minutes(row["typical_minutes"]),
+        "real": _minutes(row["real_minutes"]),
+        "model": row["model"],
+        "similar": similar,
+        "predicted": row["typical_minutes"] is not None,
+        "thin": row["typical_minutes"] is not None and row["adjustment_id"] is None and similar < THIN,
+        "adjusted": row["adjustment_id"] is not None,
+        "adjusted_by": row["adjusted_by"],
+        "reason": row["adjustment_reason"],
+    }
+
+
 def _panel_context(request: Request, db: Database | None, task: dict | None, in_page: bool) -> dict:
     ctx = {"request": request, "in_page": in_page, "host": f"#{PAGE_HOST}" if in_page else "#panel", "task": task}
     if task is not None and db is not None:
@@ -159,6 +189,7 @@ def _panel_context(request: Request, db: Database | None, task: dict | None, in_
             events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}),
             created=short_time(task.get("created_at")),
             updated=short_time(task["updated_at"]),
+            prediction=_prediction_context(db, task),
             **_schedule_context(db, task),
         )
     return ctx

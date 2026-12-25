@@ -249,7 +249,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /board` | board | page; query: `project, phase, assignee, kind, q` |
 | `GET /board/columns` | board | partial with all columns (polled every 10 s) |
 | `GET /list` | list | page; query: filters plus `state, sort, page` |
-| `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise |
+| `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise. Shows the expected time (migration 050): for the suggested model until the task is done, then the real time and what was expected of the model that ran it; pale under 20 similar tasks; changes are made by comment, not here |
 | `GET /projects` | projects | page |
 | `GET /graph` | graph | page "Tasks this week"; query: `project` (repeatable) |
 | `GET /graph/now`, `GET /graph/now/live` | flow | page "<main agent> now"; the live block (polled every 60 s) |
@@ -258,6 +258,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /graph/clock`, `GET /graph/clock/live` | flow | page "<main agent> clock"; the live block (polled on each full minute: `clock.js` fires `clocktick`, task 1286); `?window=1h` = the last hour (task 1312) |
 | `GET /graph/clock/wall`, `GET /graph/clock/wall/live` | flow | the clock as a full-screen wall view for a monitor (no app chrome, `?theme=dark\|light\|auto`, dark by default, `?window=1h` = the last hour); its live block (polled on each full minute, like the clock page) |
 | `GET /live/wall` | live | Live flow as a full-screen view for a TV (no app chrome, `?theme=dark\|light\|auto`, dark by default): cards glide to their new box in about 1.5 s, lines join the main lane to the machines and finished work, and `wall.js` (the clock wall's) gives full screen, hidden pointer, burn-in shift and reload; linked from `/live` and back. Data: `/live/data`, `/live/version` (`docs/LIVE.md`) |
+| `GET /wall` | walls | one address for a TV: redirects to the wall view whose turn it is (`WALLS`, 5 minutes each: the clock wall, the Live flow wall; `?theme=` is kept). The view gets `?turns=1`, stays until its turn ends and goes back to `/wall`, only once `/healthz` answers (`wall.js`). A browser in full screen by the F key leaves it at each change; a TV browser is full screen by itself (task 2546) |
 | `GET /scheduled` | scheduled | page "Scheduled": the next 14 days, then recurring jobs per host; `?removed=1` also lists removed jobs |
 | `GET /scheduled/{id}` | scheduled | one scheduled job (404 for an unknown id) with its full prompt |
 | `GET /login`, `POST /login`, `POST /logout` | auth | |

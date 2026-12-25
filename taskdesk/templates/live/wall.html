@@ -17,7 +17,7 @@
   <script src="/static/js/live_wall.js" defer></script>
   <script src="/static/js/wall.js" defer></script>
 </head>
-<body class="lw-body">
+<body class="lw-body"{% if turn_s %} data-wall-turn="{{ turn_s }}" data-wall-next="{{ turn_next }}"{% endif %}>
   <main class="lw-stage wstage" id="lw-stage" data-utc-offset="{{ utc_offset }}">
     <svg class="lw-wires" aria-hidden="true"></svg>
     <header class="lw-top">
