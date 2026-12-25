@@ -127,6 +127,22 @@ task_cost(p_id, p_actor, p_cost numeric, p_worker) -> boolean
 
 Marking a row done fires the trigger `task_release_dependents`: every row on `hold`/`deps` whose dependencies are now all done becomes `queued`.
 
+### Queue functions: lane pause and infrastructure requeue (migration 048)
+
+```
+lane_pause(p_agent, p_actor, p_until timestamptz, p_reason) -> void  -- replaces the lane's pause; NULL p_until = until resumed
+lane_resume(p_agent, p_actor) -> boolean                             -- false when the lane was not paused
+task_requeue_infra(p_id, p_actor, p_reason) -> boolean               -- claimed/running -> queued, attempt given back
+```
+
+- `p_agent` is an `entity_agents` key; an unknown one is an error. Pauses are in `agent_lane_pause`; one whose
+  `paused_until` has passed counts as not paused.
+- `task_claim` returns nothing for a paused lane. Claimed and running tasks keep going.
+- `task_requeue_infra` is for a fault that was not the task's. Only the claimer (`claimed_by`) may call it, else it
+  returns false. It keeps `progress`, releases the task's resources, notifies the lane and writes a `requeued` event.
+- The groups `agents` and `agent_workers` may call all three. Resuming sends no notify: a dispatcher finds the waiting
+  tasks at its next poll.
+
 ### Functions added by task 2.2 (now part of `db/migrations/000_baseline.sql`)
 
 All are `LANGUAGE plpgsql SET search_path FROM CURRENT`, use unqualified names, and write one row to `agent_task_events`.
