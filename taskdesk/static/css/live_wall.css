@@ -60,6 +60,7 @@
 .lw-time { flex: none; margin-right: calc(.6 * var(--u)); padding: calc(.2 * var(--u)) calc(.7 * var(--u)); border-radius: calc(.8 * var(--u)); font-style: normal;
   font-size: calc(2.05 * var(--u)); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lw-time:empty { display: none; }
+.lw-card.s-prog .lw-id { color: var(--tx); }  /* on the fill its own colour is hard to read across a room */
 .lw-long .lw-time { background: var(--c); color: var(--bg); }
 .lw-more { padding: 0 calc(2 * var(--u)); overflow: hidden; font-size: calc(2.05 * var(--u)); color: var(--mut); white-space: nowrap; }
 
