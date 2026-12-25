@@ -2,7 +2,13 @@
 {% from "components/icons.html" import icon %}
 {% from "components/macros.html" import empty_state %}
 {% block title %}Wiki{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/wiki.css">{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/css/wiki.css">
+{% if page and page.has_mermaid %}
+<script src="/static/vendor/mermaid.min.js" defer></script>
+<script src="/static/js/wiki.js" defer></script>
+{% endif %}
+{% endblock %}
 {% block content %}
 {% include "wiki/_head.html" %}
 <div class="wiki">
