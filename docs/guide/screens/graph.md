@@ -20,7 +20,7 @@ and on to finished work. The owner opens this to watch the work as it happens. T
 
 **What you see.**
 
-- A line that says how long ago the page was last updated, and a colour key: waiting, running, in review, blocked,
+- A line that says how long ago the page was last updated, and a color key: waiting, running, in review, blocked,
   done.
 - A strip of counts: Person, Project, Task, Lane, Agent, Worker, Model, Host, Resource, Evidence and Rule. Most count
   what is busy now. Rule counts the broken working rules and names them.
