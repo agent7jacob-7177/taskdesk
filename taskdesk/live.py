@@ -1,0 +1,404 @@
+"""The Live flow page's data, as pure functions (docs/LIVE.md has the rules and the JSON shape).
+
+``build(snapshot)`` turns the rows ``live_db`` reads into the document of GET /live/data. Nothing here reads a
+database or a clock: the current time is ``snapshot.now``.
+"""
+import datetime as dt
+import re
+from dataclasses import dataclass, field
+
+QUIET_AFTER = dt.timedelta(hours=3)  # running or in review with no sign of life for this long: quiet, not busy
+SAME_PICK_UP = dt.timedelta(minutes=2)  # a main task and its lane copy started this close together: one pick-up
+WINDOW = dt.timedelta(hours=1)  # facts, and how long a finished card stays
+MAX_FACTS = 50
+STATES = ("waiting", "running", "blocked", "review", "done")
+STRIP_KINDS = ("Person", "Project", "Task", "Lane", "Agent", "Worker", "Model", "Host", "Resource", "Evidence", "Rule")
+
+_CLOSED = ("done", "cancelled")
+_PR = re.compile(r"/([^/]+)/pull/(\d+)")
+
+
+@dataclass(frozen=True)
+class Entities:
+    """The entity tables, each as a list of row dicts (live_db.ENTITY_QUERIES names the columns)."""
+    agents: list = field(default_factory=list)
+    hosts: list = field(default_factory=list)
+    people: list = field(default_factory=list)
+    workers: list = field(default_factory=list)
+    models: list = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """One read of the database."""
+    now: dt.datetime
+    tasks: list = field(default_factory=list)  # open rows, rows with a recent event, their parents and children
+    deps: list = field(default_factory=list)  # {task_id, depends_on, status of depends_on}
+    events: list = field(default_factory=list)  # task events of the last WINDOW
+    last_event: dict = field(default_factory=dict)  # task id -> newest event time
+    last_note: dict = field(default_factory=dict)  # task id -> newest comment time
+    runs: list = field(default_factory=list)  # open runs, and runs that started or ended in the last WINDOW
+    leases: list = field(default_factory=list)  # resources held now
+    lease_events: list = field(default_factory=list)  # grant / take of the last WINDOW
+    rules: list = field(default_factory=list)  # rule_violations rows
+    entities: Entities = field(default_factory=Entities)
+
+
+def iso(value: dt.datetime | None) -> str | None:
+    return value.astimezone(dt.UTC).isoformat() if value else None
+
+
+def phase_of(row: dict) -> str:
+    """One row's raw state: running, blocked, queued, hold, done or cancelled."""
+    status = row["status"]
+    if status in ("claimed", "running") or (status == "queued" and row.get("started_at")):
+        return "running"
+    if status in ("blocked", "failed"):
+        return "blocked"
+    return status
+
+
+def evidence_label(url: str | None) -> str:
+    if not url:
+        return "its result"
+    found = _PR.search(url)
+    return f"{found[1]} PR #{found[2]}" if found else "a result link"
+
+
+class _Names:
+    """Lookups in the entity tables."""
+
+    def __init__(self, entities: Entities):
+        self.agents = {a["key"]: a for a in entities.agents}
+        self.people = {p["key"]: p["display"] for p in entities.people}
+        self.workers = {w["label"]: w for w in entities.workers}
+        self.models = {m["key"]: m["label"] for m in entities.models}
+
+    def is_agent_lane(self, lane: str) -> bool:
+        """A lane an agent takes work from by itself: a lane copy is queued on one."""
+        agent = self.agents.get(lane)
+        return bool(agent) and (agent["kind"] == "agent" or bool(agent["dispatches"]))
+
+    def agent_host(self, key: str | None) -> str | None:
+        agent = self.agents.get(key)
+        if not agent:
+            return None
+        if agent["runs_on"]:
+            return agent["runs_on"]
+        owner = self.agents.get(agent["host_key"])  # a second lane of an agent
+        return owner["runs_on"] if owner else None
+
+    def worker_host(self, label: str | None) -> str | None:
+        worker = self.workers.get(label)
+        return self.agent_host(worker["agent_key"]) if worker else None
+
+    def model(self, *texts: str | None) -> str | None:
+        """The model key named by the first text that names one (a used model id or a worker label)."""
+        for text in texts:
+            low = (text or "").lower()
+            for key in self.models:
+                if key != "local" and key in low:
+                    return key
+            if "qwen" in low or "local" in low:
+                return "local"
+        return None
+
+
+def _label(worker: str | None) -> str | None:
+    """agent_tasks.worker can list several labels; the last one worked last."""
+    parts = [p.strip() for p in re.split(r"[,;]", worker or "") if p.strip()]
+    return parts[-1] if parts else None
+
+
+def _folds(child: dict, parent: dict, names: _Names) -> bool:
+    """Is *child* the lane copy of *parent*? Open work under a closed row stays visible as its own card."""
+    if child["kind"] != "task" or parent["kind"] != "task" or parent.get("size") == "XL":
+        return False
+    if child["assignee"] == parent["assignee"] or not names.is_agent_lane(child["assignee"]):
+        return False
+    return parent["status"] not in _CLOSED or child["status"] in _CLOSED
+
+
+def fold(tasks: list, names: _Names) -> dict[int, list]:
+    """Card id (the main task) -> its rows, the main one first."""
+    by_id = {t["id"]: t for t in tasks}
+
+    def root(row: dict) -> int:
+        seen = {row["id"]}
+        while (parent := by_id.get(row.get("parent_id"))) and parent["id"] not in seen and _folds(row, parent, names):
+            seen.add(parent["id"])
+            row = parent
+        return row["id"]
+
+    groups: dict[int, list] = {}
+    for row in sorted(tasks, key=lambda t: t["id"]):
+        top = root(row)
+        group = groups.setdefault(top, [by_id[top]])
+        if row["id"] != top:
+            group.append(row)
+    return groups
+
+
+def _pick_copy(rows: list) -> dict | None:
+    """The child that speaks for the task: a running one, else the newest that is not held, else the newest."""
+    copies = [r for r in rows[1:] if r["status"] != "cancelled"]  # by id: the newest is last
+    for wanted in (("running",), ("blocked", "queued", "done"), ("hold",)):
+        found = [r for r in copies if phase_of(r) in wanted]
+        if found:
+            return found[-1]
+    return None
+
+
+def _held_on_running_work(row: dict, deps: dict, state_of: dict, now: dt.datetime) -> bool:
+    """Held by dependencies only, and every one still open is running or in review."""
+    if row.get("hold_reason") != "deps" or (row.get("start_after") and row["start_after"] > now):
+        return False
+    still_open = [d for d, status in deps.get(row["id"], ()) if status != "done"]
+    return bool(still_open) and all(state_of.get(d) in ("running", "review") for d in still_open)
+
+
+def _state(main: dict, copy: dict | None) -> tuple[str | None, dict]:
+    """(state, the row that does the work). None: not on the page; "held": decided by the dependencies."""
+    if main["status"] == "cancelled":
+        return None, main
+    if main["status"] == "done":
+        return "done", copy or main
+    mine = phase_of(main)
+    theirs = phase_of(copy) if copy else None
+    if theirs == "running":
+        return "running", copy
+    if theirs == "blocked":
+        return "blocked", copy
+    if mine == "blocked":
+        return "blocked", main
+    if theirs == "done":
+        return "review", copy
+    if theirs == "queued":
+        return "waiting", copy
+    if mine == "running":
+        return "running", main
+    if theirs == "hold":
+        return "held", copy
+    if mine == "queued":
+        return "waiting", main
+    return "held", main
+
+
+def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
+    deps: dict[int, list] = {}
+    for d in snap.deps:
+        deps.setdefault(d["task_id"], []).append((d["depends_on"], d["status"]))
+    finished = {}
+    for e in snap.events:
+        if e["kind"] == "done":
+            finished[e["task_id"]] = max(e["at"], finished.get(e["task_id"], e["at"]))
+    open_run = {}
+    for r in sorted(snap.runs, key=lambda r: (r["started_at"], r["id"])):
+        if r["ended_at"] is None:
+            open_run[r["task_id"]] = r
+
+    found, state_of = [], {}
+    for top, rows in groups.items():
+        main = rows[0]
+        if main["kind"] != "task" or main["assignee"] in names.people:
+            continue
+        copy = _pick_copy(rows)
+        state, work = _state(main, copy)
+        if state is None or (state == "done" and top not in finished):
+            continue
+        found.append((main, copy, work, state, rows))
+        for row in rows:
+            state_of[row["id"]] = state
+
+    cards = []
+    for main, copy, work, state, rows in found:
+        if state == "held":
+            if not _held_on_running_work(work, deps, state_of, snap.now):
+                continue
+            state = "waiting"
+        run = open_run.get(work["id"])
+        worker = (run and run["worker"]) or _label(work["worker"])
+        machine = ((run and run["machine"]) or names.worker_host(worker) or names.agent_host(work["assignee"]))
+        seen = [t for row in rows for t in (row["updated_at"], row["heartbeat_at"],
+                                             snap.last_event.get(row["id"]), snap.last_note.get(row["id"])) if t]
+        active = max(seen, default=None)
+        url = main["result_url"] or (copy and copy["result_url"]) or None
+        cards.append({
+            "id": main["id"],
+            "copy_id": copy["id"] if copy else None,
+            "title": main["title"],
+            "project": main["project"],
+            "size": main["size"],
+            "state": state,
+            "quiet": state in ("running", "review") and active is not None and snap.now - active > QUIET_AFTER,
+            "lane": work["assignee"],
+            "main_lane": main["assignee"],
+            "machine": machine,
+            "worker": worker,
+            "model": names.model(run and run["used_model"], worker),
+            "active_at": iso(active),
+            "done_at": iso(finished.get(main["id"])) if state == "done" else None,
+            "url": url,
+            "evidence": evidence_label(url) if url else None,
+        })
+    order = {s: i for i, s in enumerate(STATES)}
+    cards.sort(key=lambda c: c["id"])
+    cards.sort(key=lambda c: c["done_at"] or "", reverse=True)  # done: newest first; the others keep id order
+    cards.sort(key=lambda c: order[c["state"]])
+    return cards
+
+
+def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dict]:
+    """What happened in the last WINDOW as subject / link / object, newest first."""
+    since = snap.now - WINDOW
+    rows = {r["id"]: (r, top) for top, group in groups.items() for r in group}
+    card = {c["id"]: c for c in cards}
+    raw = []  # (at, order, task row id, link, object, state, machine, kinds)
+    ran_on = {r["task_id"]: r["machine"] for r in sorted(snap.runs, key=lambda r: (r["started_at"], r["id"]))
+              if r["machine"]}
+
+    def picked(at, order, row_id, worker, machine, used_model=None):
+        row = rows[row_id][0]
+        model = names.model(used_model, worker)
+        who = names.models.get(model) or worker or row["assignee"]
+        obj = f"{who} on {machine}" if machine else who
+        raw.append((at, order, row_id, "picked up by", obj, "running", machine,
+                    ["Task", "Worker", "Model", "Host", "Agent"]))
+
+    ran = set()
+    for r in snap.runs:
+        if r["started_at"] >= since and r["task_id"] in rows and rows[r["task_id"]][0]["kind"] == "task":
+            ran.add(r["task_id"])
+            picked(r["started_at"], r["id"], r["task_id"], r["worker"], r["machine"], r["used_model"])
+
+    for e in snap.events:
+        if e["at"] < since or e["task_id"] not in rows:
+            continue
+        row, top = rows[e["task_id"]]
+        kind, order, row_id = e["kind"], e["id"], row["id"]
+        worker = _label(row["worker"])
+        machine = ran_on.get(row_id) or names.worker_host(worker) or names.agent_host(row["assignee"])
+        person = names.people.get(row["assignee"])
+        if person:
+            if kind in ("created", "released") and row["status"] == "queued":
+                raw.append((e["at"], order, row_id, "assigned to", person, "needs", None, ["Person", "Task"]))
+            elif kind == "done":
+                raw.append((e["at"], order, row_id, "decided by", person, "needs", None, ["Person", "Task"]))
+        elif row["kind"] != "task":
+            continue
+        elif kind in ("claimed", "started", "running"):
+            if row_id not in ran:
+                picked(e["at"], order, row_id, worker, machine)
+        elif kind in ("blocked", "failed"):
+            raw.append((e["at"], order, row_id, "blocked on", machine or row["assignee"], "blocked", machine,
+                        ["Task", "Lane"]))
+        elif kind == "done" and row_id != top:
+            raw.append((e["at"], order, row_id, "handed back to", groups[top][0]["assignee"], "review", machine,
+                        ["Task", "Lane"]))
+        elif kind == "done":
+            done = card.get(top)
+            obj = (done and done["evidence"]) or evidence_label(row["result_url"])
+            raw.append((e["at"], order, row_id, "proven by", obj, "done", done and done["machine"],
+                        ["Task", "Evidence"]))
+        elif kind in ("released", "requeued"):
+            raw.append((e["at"], order, row_id, "queued on", row["assignee"], "waiting", machine, ["Task", "Lane"]))
+
+    # Handing a task out starts the main row and its copy together; the copy's pick-up names the right machine.
+    by_copy: dict[int, list] = {}
+    for at, _, row_id, link, *_ in raw:
+        if link == "picked up by" and row_id != rows[row_id][1]:
+            by_copy.setdefault(rows[row_id][1], []).append(at)
+    raw = [f for f in raw if f[3] != "picked up by" or f[2] != rows[f[2]][1]
+           or not any(abs(at - f[0]) <= SAME_PICK_UP for at in by_copy.get(f[2], ()))]
+
+    facts, last = [], {}
+    for at, _, row_id, link, obj, state, machine, kinds in sorted(raw, key=lambda f: (f[0], f[1])):
+        top = rows[row_id][1]
+        if last.get(top) == (link, obj):
+            continue  # claimed, started and the run of one pick-up say the same thing
+        last[top] = (link, obj)
+        facts.append({"at": iso(at), "subject": f"Task {top}", "link": link, "object": obj, "task": top,
+                      "state": state, "machine": machine, "kinds": kinds})
+
+    # Builds lease and free a slot many times an hour: only the newest lease of each resource is a fact.
+    words = {"grant": "leased by", "take": "taken over by"}
+    newest = {r["key"]: r for r in sorted(snap.lease_events, key=lambda r: r["at"])
+              if r["at"] >= since and r["event"] in words and r["kind"] != "model"}
+    for r in newest.values():
+        facts.append({"at": iso(r["at"]), "subject": r["key"], "link": words[r["event"]], "object": r["agent"],
+                      "task": None, "state": "needs", "machine": r["host"], "kinds": ["Resource"]})
+    facts.sort(key=lambda f: f["at"], reverse=True)
+    return facts[:MAX_FACTS]
+
+
+def _people(snap: Snapshot, names: _Names) -> list[dict]:
+    """What waits for a person: queued rows on a person's lane."""
+    return [{"id": t["id"], "title": t["title"], "project": t["project"], "person": names.people[t["assignee"]],
+             "since": iso(t["updated_at"])}
+            for t in sorted(snap.tasks, key=lambda t: t["id"])
+            if t["assignee"] in names.people and t["status"] == "queued"]
+
+
+def _hosts(snap: Snapshot, cards: list) -> list[dict]:
+    out = []
+    for h in snap.entities.hosts:
+        here = [c for c in cards if c["machine"] == h["key"] and c["state"] == "running"]
+        out.append({
+            "key": h["key"], "label": h["label"], "role": h["role"], "power": h["power"],
+            "agents": [a["key"] for a in snap.entities.agents if a["kind"] == "agent" and a["runs_on"] == h["key"]],
+            "running": sum(not c["quiet"] for c in here),
+            "quiet": sum(c["quiet"] for c in here),
+            "leased": [{"resource": r["key"], "kind": r["kind"], "agent": r["agent"], "task": r["task_id"],
+                        "since": iso(r["granted_at"])} for r in snap.leases if r["host"] == h["key"]],
+        })
+    return out
+
+
+def _strip(snap: Snapshot, cards: list, people: list, hosts: list) -> list[dict]:
+    busy = [c for c in cards if c["state"] == "running" and not c["quiet"]]
+    # a loaded local model holds its lease all day, so it does not make a machine busy
+    using = ({c["machine"] for c in busy if c["machine"]}
+             | {r["host"] for r in snap.leases if r["host"] and r["kind"] != "model"})
+    pulls = {c["url"] for c in cards if c["state"] == "done" and c["url"] and _PR.search(c["url"])}
+    values = {
+        "Person": len(people),
+        "Project": len({c["project"] for c in busy if c["project"]}),
+        "Task": len(busy),
+        "Lane": len({c["lane"] for c in busy}),
+        "Agent": sum(a["kind"] == "agent" for a in snap.entities.agents),
+        "Worker": len({(c["worker"], c["machine"]) for c in busy if c["worker"]}),
+        "Model": len({c["model"] for c in busy if c["model"]}),
+        "Host": len(using),
+        "Resource": len(snap.leases),
+        "Evidence": len(pulls),
+        "Rule": len(snap.rules),
+    }
+    out = [{"kind": kind, "value": values[kind]} for kind in STRIP_KINDS]
+    out[STRIP_KINDS.index("Host")]["of"] = max(len(hosts), len(using))
+    out[-1]["broken"] = sorted({r["rule"] for r in snap.rules}, key=lambda r: (len(r), r))
+    return out
+
+
+def build(snap: Snapshot) -> dict:
+    """The document of GET /live/data, without its version."""
+    names = _Names(snap.entities)
+    groups = fold(snap.tasks, names)
+    cards = _cards(snap, names, groups)
+    people = _people(snap, names)
+    hosts = _hosts(snap, cards)
+    counts = {s: sum(c["state"] == s and not c["quiet"] for c in cards) for s in STATES}
+    counts["quiet"] = sum(c["quiet"] for c in cards)
+    return {
+        "at": iso(snap.now),
+        "strip": _strip(snap, cards, people, hosts),
+        "counts": counts,
+        "cards": cards,
+        "people": people,
+        "hosts": hosts,
+        "agents": [{"key": a["key"], "label": a["label"], "kind": a["kind"], "main": a["is_main"],
+                    "machine": names.agent_host(a["key"])}
+                   for a in snap.entities.agents if a["kind"] in ("agent", "lane")],
+        "facts": _facts(snap, names, groups, cards),
+        "rules": [{"rule": r["rule"], "subject_type": r["subject_type"], "subject_id": r["subject_id"],
+                   "title": r["title"], "detail": r["detail"]} for r in snap.rules],
+    }
