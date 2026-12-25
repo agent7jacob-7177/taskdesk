@@ -34,6 +34,9 @@
         return;
       }
       var svg = document.importNode(doc.documentElement, true);
+      // On a phone a wide diagram scrolls sideways instead of shrinking until its text is unreadable.
+      var natural = parseFloat(svg.style.maxWidth) || 0;
+      if (natural) { svg.style.minWidth = Math.min(natural, 760) + "px"; }
       item.el.replaceChildren(svg);
       item.el.setAttribute("data-processed", "true");
       if (res.bindFunctions) { res.bindFunctions(item.el); }
