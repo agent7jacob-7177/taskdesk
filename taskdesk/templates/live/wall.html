@@ -1,0 +1,39 @@
+{# Live flow wall view (task 2496, docs/LIVE.md): a full-screen page for a TV, no app chrome and no theme.js (a kiosk
+   browser has no saved theme): dark unless ?theme=light|auto. static/js/live_wall.js fills it from /live/data.
+   Context: theme, utc_offset (the server's time zone, minutes east of UTC). #}
+<!doctype html>
+<html lang="en" class="lw-page"{% if theme != "auto" %} data-theme="{{ theme }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="{{ 'dark light' if theme == 'auto' else theme }}">
+  <title>Live flow wall · Task Desk</title>
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/live_wall.css">
+  <script src="/static/js/live_wall.js" defer></script>
+</head>
+<body class="lw-body">
+  <main class="lw-stage" id="lw-stage" data-utc-offset="{{ utc_offset }}">
+    <header class="lw-top">
+      <div class="lw-title">
+        <h1 class="lw-name">Live flow</h1>
+        <div class="lw-date" id="lw-date"></div>
+        <div class="lw-fresh" id="lw-fresh" role="status"></div>
+      </div>
+      <ul class="lw-counts" id="lw-counts" aria-label="Counts">
+        {% for key, cls, label in [("running", "s-prog", "running"), ("waiting", "s-hold", "waiting"), ("review", "s-todo", "to review"), ("blocked", "s-prob", "blocked"), ("done", "s-done", "done, last hour")] %}
+        <li class="lw-count lw-zero {{ cls }}" data-count="{{ key }}"><b>–</b><span>{{ label }}</span></li>
+        {% endfor %}
+      </ul>
+      <div class="lw-clock" id="lw-clock"></div>
+    </header>
+    <div class="lw-board">
+      <div class="lw-col" id="lw-left"></div>
+      <div class="lw-col lw-mid" id="lw-middle"></div>
+      <div class="lw-col" id="lw-right"></div>
+    </div>
+    <footer class="lw-fact" id="lw-fact"></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,60 @@
+/* Live flow wall view (task 2496). Tokens only. Every size is in vh, so a 768 px and a 2160 px screen show the same
+   picture; no text is under 2vh. live_wall.js sets the heights of the headings, cards and gaps (its sizes are in the
+   same unit). For old TV browsers: no flex gap, inset, min(), clamp() or color-mix(). */
+.lw-page, .lw-body { height: 100%; margin: 0; overflow: hidden; }
+.lw-body { background: var(--surf); color: var(--tx); font-family: var(--font-sans); }
+.lw-stage, .lw-stage * { box-sizing: border-box; margin: 0; padding: 0; }
+.lw-stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+
+.lw-top { position: absolute; top: 3vh; left: 5vh; right: 5vh; height: 12vh; display: flex; align-items: flex-start; }
+.lw-title { flex: none; width: 36vh; }
+.lw-name { font: 700 4.1vh/1.1 var(--font-mono); white-space: nowrap; }
+.lw-date, .lw-fresh { font-size: 2.1vh; line-height: 1.4; color: var(--mut); white-space: nowrap; }
+.lw-fresh { color: var(--prob); font-weight: 700; }
+.lw-counts { flex: 1; display: flex; justify-content: center; list-style: none; }
+.lw-count { width: 17vh; text-align: center; white-space: nowrap; }
+.lw-count b { display: block; font: 700 5.8vh/1.15 var(--font-mono); color: var(--c); }
+.lw-count span { display: block; font-size: 2.1vh; color: var(--mut); }
+.lw-count.lw-zero b { color: var(--mut); opacity: .55; }
+.lw-clock { flex: none; width: 41vh; text-align: right; white-space: nowrap; font: 700 7.8vh/1.1 var(--font-mono);
+  letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+
+.lw-board { position: absolute; top: 17vh; bottom: 9vh; left: 5vh; right: 5vh; display: flex; }
+.lw-col { flex: 580 1 0; min-width: 0; height: 100%; overflow: hidden; }
+.lw-col.lw-mid { flex-grow: 480; margin: 0 6vh; }
+
+.lw-box { border: .2vh solid var(--bd); border-radius: 1.8vh; background: var(--bg); overflow: hidden; }
+.lw-box.lw-on { border-color: var(--c); }
+.lw-head { display: flex; align-items: center; padding: 0 2vh; white-space: nowrap; line-height: 1.2; }
+.lw-dot { flex: none; width: 1.4vh; height: 1.4vh; margin-right: 1.1vh; border-radius: 50%; background: var(--hold);
+  opacity: .6; }
+.lw-dot.lw-up { background: var(--done); opacity: 1; }
+.lw-head h2 { flex: 0 1 auto; min-width: 9vh; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; }
+.lw-models { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right;
+  padding-left: 1.5vh; font-size: 2.1vh; color: var(--mut); }
+.lw-note { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; font-size: 2.1vh; color: var(--mut);
+  white-space: pre; }
+.lw-idle h2 { color: var(--mut); }
+
+.lw-card { position: relative; display: flex; align-items: center; margin: 0 1.2vh; overflow: hidden;
+  border: .2vh solid var(--c); border-left-width: .9vh; border-radius: 1.1vh; background: var(--surf3);
+  font-size: 2.2vh; line-height: 1.22; }
+.lw-card > b, .lw-card > span, .lw-card > em { position: relative; }
+.lw-fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--c); opacity: .34; }
+.lw-id { flex: none; margin: 0 1.2vh 0 1.1vh; font: 700 2.05vh var(--font-mono); color: var(--c); }
+.lw-text { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  margin-right: 1.2vh; }
+.lw-two .lw-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 5.4vh;
+  white-space: normal; overflow-wrap: break-word; word-wrap: break-word; }
+.lw-time { flex: none; margin-right: .6vh; padding: .2vh .7vh; border-radius: .8vh; font-style: normal;
+  font-size: 2.05vh; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lw-time:empty { display: none; }
+.lw-long .lw-time { background: var(--c); color: var(--bg); }
+.lw-more { padding: 0 2vh; overflow: hidden; font-size: 2.05vh; color: var(--mut); white-space: nowrap; }
+
+.lw-fact { position: absolute; left: 5vh; right: 5vh; bottom: 2.5vh; height: 4.5vh; display: flex; align-items: center;
+  white-space: nowrap; font-size: 2.8vh; }
+.lw-fact i { flex: none; width: 1.5vh; height: 1.5vh; margin-right: 1.6vh; border-radius: 50%; background: var(--c); }
+.lw-fact time { flex: none; margin-right: 1.6vh; font: 600 2.4vh var(--font-mono); color: var(--mut); }
+.lw-fact span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lw-fact strong { color: var(--c); }

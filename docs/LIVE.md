@@ -1,6 +1,6 @@
 # Live flow
 
-One page that shows what every machine is doing: tasks as cards that move from the main lane to a machine, back for
+One page that shows what every machine is doing (and a full-screen version of it for a TV, see Wall view): tasks as cards that move from the main lane to a machine, back for
 review and on to finished work, under a strip of counts, beside a list of facts. It only reads.
 
 This page is the contract between the read layer (`taskdesk/live.py`, `taskdesk/live_db.py`,
@@ -8,12 +8,13 @@ This page is the contract between the read layer (`taskdesk/live.py`, `taskdesk/
 
 ## Routes
 
-Both are behind the login like every page and send `Cache-Control: no-store`.
+All are behind the login like every page. The two data routes send `Cache-Control: no-store`.
 
 | Route | Returns |
 |---|---|
 | `GET /live/data` | the document below |
 | `GET /live/version` | `{"version": "<string>"}` |
+| `GET /live/wall` | the wall view (`?theme=light\|auto`, dark by default) |
 
 **How the page stays current:** ask for `/live/version` every 2 seconds and load `/live/data` when the string
 differs from the last document's `version`. Compare for equality only. Also load the data every 60 seconds: a card
@@ -210,6 +211,7 @@ task's previous fact is dropped, and a main task and its lane copy started withi
 | 2459 | motion, lines, click-to-follow | `static/js/live_motion.js`, `static/css/live_motion.css`, `tests/e2e/live_motion.py`; hooks and clicks in `static/js/live.js` |
 | 2457 | phone layout, browser walk, smoke check | the phone rules in `live.css`, its section of `tests/e2e/walk.py` |
 | 2458 | deploy, check against live data, docs | the as-built notes in this page |
+| 2496 | wall view, without motion | `templates/live/wall.html`, `static/css/live_wall.css`, `static/js/live_wall.js`, the `GET /live/wall` route in `views/live.py`, `tests/test_view_live_wall.py`, `tests/e2e/live_wall.py` |
 
 ## Motion and clicks
 
@@ -228,5 +230,24 @@ their quiet count), the main lane, finished work, facts. A box is as high as its
 
 `uv run --with playwright python tests/e2e/live_motion.py [screenshot dir]` checks this in Chromium with made-up
 documents (no server or database).
+
+## Wall view
+
+`GET /live/wall` (task 2496) is the page for a TV: no app chrome, no clicks, no motion yet. It reads the same two
+routes on the same timing, and shows "not live" in red after 30 s without an answer. Its clock and times are in the
+server's time zone.
+
+- Top: name, date, `counts` (running, waiting, to review, blocked, done in the last hour) and a clock. Left: the first
+  half of the machines (those `/live` has boxes for, in the data's order). Middle: back for review, waiting, and "No
+  machine" when a busy card has none. Right: the other machines and finished work. Bottom: the newest fact.
+- A machine without a drawn card is one line. Running and blocked cards: longest in that state first (`since`). A
+  running card fills from the left, full at 60 minutes; past that its time gets a solid label. Review and blocked cards
+  show the time without a fill. Models and "N quiet" go in the heading; quiet cards are not drawn.
+- Cards shrink before anything leaves the screen, then "+N more". With very many machines, "+N more machines".
+- TV browsers can be years old: the script and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
+  flex `gap` and `color-mix()`.
+
+`uv run --with playwright python tests/e2e/live_wall.py [screenshot dir]` checks it in Chromium at four TV sizes with
+made-up documents.
 
 No inline script and nothing loaded from the internet (`docs/ARCHITECTURE.md`, CSP).
