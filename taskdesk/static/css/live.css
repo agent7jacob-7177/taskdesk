@@ -26,10 +26,11 @@
   padding: 9px 11px; border: 1px solid var(--bd); border-radius: var(--r-lg); background: var(--surf); }
 .lv-bx.lv-on { border-color: var(--c); }
 .lv-owner { flex: 0 0 104px; }
-.lv-finished { flex-grow: 2; }
+/* The machines above finished work are the smaller ones: room for one card or "+N more" each. */
+.lv-col:nth-child(3) .lv-bx[data-host] { flex: 0 0 112px; }
 .lv-tag { flex: none; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--mut); }
 .lv-head { flex: none; display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
-.lv-name { font-size: var(--fs-base); font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+.lv-name { flex: none; max-width: 70%; font-size: var(--fs-base); font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
 .lv-note { margin-left: auto; min-width: 0; font-size: var(--fs-xs); color: var(--mut); overflow: hidden; text-overflow: ellipsis; }
 .lv-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--hold); }
 .lv-dot.lv-up { background: var(--done); }
@@ -65,11 +66,12 @@
 .lv-facts .lv-list { gap: 0; margin-top: 0; }
 .lv-facts .lv-more { margin-top: 6px; }
 
+
 /* Narrow windows: stacked boxes of a set height, so nothing scrolls sideways. The phone layout is task 2457. */
 @media (max-width: 1099.98px) {
   .lv-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .lv-board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; gap: 10px; height: auto; }
-  .lv-bx { flex: 0 0 240px; }
+  .lv-bx, .lv-col:nth-child(3) .lv-bx[data-host] { flex: 0 0 240px; }
   .lv-owner { flex-basis: 104px; }
   .lv-main, .lv-facts { flex-basis: 520px; }
 }

@@ -197,7 +197,8 @@
     drawOwner();
 
     const lead = doc.agents.find((a) => a.main);
-    set(mainHead.name, "textContent", lead ? `${lead.label} · main` : "Main lane");
+    const lane = lead && doc.agents.find((a) => a.kind === "lane" && a.machine && a.machine === lead.machine);
+    set(mainHead.name, "textContent", (lane || lead || {label: "Main lane"}).label);
     set(mainHead.note, "textContent", "hands out, reviews");
     mainHead.dot.classList.toggle("lv-up", !!lead);
 
@@ -228,7 +229,8 @@
       set(box.name, "textContent", h.label);
       set(box.note, "textContent", `${h.running ? `${h.running} running` : "idle"} · ${h.role || ""}`);
       set(box.note, "title", h.role || "");
-      box.dot.classList.toggle("lv-up", h.running > 0 || h.leased.length > 0);
+      const leased = h.leased.filter((lease) => lease.kind !== "model");  // a loaded local model is no work
+      box.dot.classList.toggle("lv-up", h.running > 0 || leased.length > 0);
       box.box.classList.toggle("lv-on", h.running > 0);
       const chips = [];
       const quiet = here.filter((c) => c.quiet);
@@ -237,12 +239,13 @@
         chip.title = titles(quiet);
         chips.push(chip);
       }
-      for (const lease of h.leased) {
+      for (const lease of leased) {
         const chip = el("span", "lv-chip s-needs", lease.kind);
         chip.title = `${lease.resource} leased by ${lease.agent}`;
         chips.push(chip);
       }
       box.chips.replaceChildren(...chips);
+      box.chips.hidden = !chips.length;
       fill(box.list, here.filter((c) => !c.quiet));
     }
     // Set every share before measuring any list.
