@@ -332,6 +332,55 @@ def test_one_store_per_database(database):
     assert live_db.store(database) is live_db.store(database)
 
 
+def test_card_since_for_every_state_and_edge_case():
+    t0 = NOW - dt.timedelta(hours=4)
+    t_rel = NOW - dt.timedelta(hours=3)
+    t_claim1 = NOW - dt.timedelta(hours=2, minutes=30)
+    t_requeue = NOW - dt.timedelta(hours=2)
+    t_claim2 = NOW - dt.timedelta(hours=1, minutes=30)
+    t_run = NOW - dt.timedelta(minutes=45)
+    t_block = NOW - dt.timedelta(minutes=20)
+    t_review = NOW - dt.timedelta(minutes=15)
+    t_done = NOW - dt.timedelta(minutes=10)
+
+    snap = live.Snapshot(
+        now=NOW,
+        entities=ENTITIES,
+        tasks=[
+            row(1, "alpha-main", "queued"),  # waiting: last released
+            row(2, "beta", "running"),  # running with open run
+            row(3, "beta", "running"),  # running without run, second attempt after requeue
+            row(4, "alpha-main", "blocked"),  # blocked
+            row(5, "alpha-main", "queued"),  # main for review
+            copy(6, 5, "done", "beta"),  # folded lane copy -> review
+            row(7, "alpha-main", "done"),  # done
+            row(8, "alpha-main", "queued"),  # waiting with no events -> null
+        ],
+        runs=[run(10, 2, started_at=t_run)],
+        events=[{"id": 99, "task_id": 7, "at": t_done, "kind": "done"}],
+        state_events=[
+            {"id": 1, "task_id": 1, "at": t0, "kind": "created"},
+            {"id": 2, "task_id": 1, "at": t_rel, "kind": "released"},
+            {"id": 3, "task_id": 3, "at": t0, "kind": "created"},
+            {"id": 4, "task_id": 3, "at": t_claim1, "kind": "claimed"},
+            {"id": 5, "task_id": 3, "at": t_requeue, "kind": "requeued"},
+            {"id": 6, "task_id": 3, "at": t_claim2, "kind": "started"},
+            {"id": 7, "task_id": 3, "at": t_run, "kind": "running"},
+            {"id": 8, "task_id": 4, "at": t_block, "kind": "failed"},
+            {"id": 9, "task_id": 6, "at": t_review, "kind": "done"},
+            {"id": 10, "task_id": 7, "at": t_done, "kind": "done"},
+        ],
+    )
+    by_id = cards(live.build(snap))
+    assert by_id[1]["since"] == live.iso(t_rel)
+    assert by_id[2]["since"] == live.iso(t_run)
+    assert by_id[3]["since"] == live.iso(t_claim2)
+    assert by_id[4]["since"] == live.iso(t_block)
+    assert by_id[5]["since"] == live.iso(t_review)
+    assert by_id[7]["since"] == by_id[7]["done_at"] == live.iso(t_done)
+    assert by_id[8]["since"] is None
+
+
 # -- routes -------------------------------------------------------------------------------------
 @pytest.mark.parametrize("path", ["/live/data", "/live/version"])
 def test_login_redirect_for_a_public_peer_and_200_at_home(database, tmp_path, monkeypatch, path):

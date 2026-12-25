@@ -35,6 +35,7 @@ class Snapshot:
     tasks: list = field(default_factory=list)  # open rows, rows with a recent event, their parents and children
     deps: list = field(default_factory=list)  # {task_id, depends_on, status of depends_on}
     events: list = field(default_factory=list)  # task events of the last WINDOW
+    state_events: list = field(default_factory=list)  # state-changing events for all open/recent tasks
     last_event: dict = field(default_factory=dict)  # task id -> newest event time
     last_note: dict = field(default_factory=dict)  # task id -> newest comment time
     runs: list = field(default_factory=list)  # open runs, and runs that started or ended in the last WINDOW
@@ -184,6 +185,46 @@ def _state(main: dict, copy: dict | None) -> tuple[str | None, dict]:
     return "held", main
 
 
+_QUEUED_EVENTS = ("created", "released", "requeued")
+_RUNNING_EVENTS = ("claimed", "started", "running")
+_BLOCKED_EVENTS = ("blocked", "failed")
+
+
+def _card_since(state: str, work: dict, main: dict, run: dict | None, finished: dict,
+                by_task: dict[int, list]) -> dt.datetime | None:
+    """When the card got its current state, or None when unknown."""
+    if state == "done":
+        return finished.get(main["id"])
+    if state == "running" and run is not None:
+        return run["started_at"]
+    evs = by_task.get(work["id"], ())
+    if state == "running":
+        last_q = -1
+        for i, e in enumerate(evs):
+            if e["kind"] in _QUEUED_EVENTS:
+                last_q = i
+        for e in evs[last_q + 1:]:
+            if e["kind"] in _RUNNING_EVENTS:
+                return e["at"]
+        return None
+    if state == "review":
+        for e in reversed(evs):
+            if e["kind"] == "done":
+                return e["at"]
+        return None
+    if state == "blocked":
+        for e in reversed(evs):
+            if e["kind"] in _BLOCKED_EVENTS:
+                return e["at"]
+        return None
+    if state == "waiting":
+        for e in reversed(evs):
+            if e["kind"] in _QUEUED_EVENTS:
+                return e["at"]
+        return None
+    return None
+
+
 def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
     deps: dict[int, list] = {}
     for d in snap.deps:
@@ -196,6 +237,9 @@ def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
     for r in sorted(snap.runs, key=lambda r: (r["started_at"], r["id"])):
         if r["ended_at"] is None:
             open_run[r["task_id"]] = r
+    by_task: dict[int, list] = {}
+    for e in snap.state_events or snap.events:
+        by_task.setdefault(e["task_id"], []).append(e)
 
     found, state_of = [], {}
     for top, rows in groups.items():
@@ -237,6 +281,7 @@ def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
             "worker": worker,
             "model": names.model(run and run["used_model"], worker),
             "active_at": iso(active),
+            "since": iso(_card_since(state, work, main, run, finished, by_task)),
             "done_at": iso(finished.get(main["id"])) if state == "done" else None,
             "url": url,
             "evidence": evidence_label(url) if url else None,
