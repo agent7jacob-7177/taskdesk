@@ -75,6 +75,15 @@
   .lv-owner { flex-basis: 104px; }
   .lv-main, .lv-facts { flex-basis: 520px; }
 }
-@media (max-width: 719.98px) {
+@media (max-width: 820px) {
   .lv-board { grid-template-columns: minmax(0, 1fr); }
+  .lv-col:empty { display: none; }
+  .lv-bx, .lv-col:nth-child(3) .lv-bx[data-host], .lv-owner, .lv-main, .lv-facts { flex: none; height: auto; }
+  .lv-bx.lv-idle .lv-tag, .lv-bx.lv-idle .lv-chips, .lv-bx.lv-idle .lv-list { display: none; }
+  .lv-sec { flex: none; }
+  .lv-list { flex: none; overflow: visible; }
+  .lv-cd { min-height: 32px; height: auto; padding: 5px 7px; }
+  .lv-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
+    line-height: 1.25; overflow-wrap: anywhere; }
+  .lv-fact { min-height: 32px; padding: 4px 0 4px 9px; }
 }

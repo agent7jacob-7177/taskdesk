@@ -577,7 +577,7 @@ with sync_playwright() as p:
 
     # 10. phone: pages fit, board tabs, panel, bottom nav with Graph and the badge
     for name, path in (("board", "/board"), ("list", "/list"), ("projects", "/projects"), ("graph", "/graph"),
-                       ("graph-now", "/graph/now"), ("graph-week", "/graph/inout"),
+                       ("live", "/live"), ("graph-now", "/graph/now"), ("graph-week", "/graph/inout"),
                        ("graph-lanes", "/graph/lanes"), ("graph-clock", "/graph/clock"),
                        ("graph-clock-1h", "/graph/clock?window=1h"),
                        ("project", f"/project/{PROJ}"), ("task", f"/task/{T}")):
@@ -612,6 +612,8 @@ with sync_playwright() as p:
         check(f"phone {path}: bars instead of the chart", ph.locator(".fbars li").first.is_visible()
               and not ph.locator("svg.flanes, svg.fclock").first.is_visible())
     ph.goto(BASE + "/graph/inout"); ph.wait_for_timeout(1000)
+    ph.goto(BASE + "/live"); ph.wait_for_timeout(1200)
+    check("phone: /live fits 390px", ph.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
     check("phone main agent week: bars, task lanes link to the list",
           ph.locator(".fbars li").first.is_visible() and ph.locator('.fbars a[href^="/list?handoff="]').count() > 0)
     check("no JS errors (phone)", not perrs, perrs[:4])

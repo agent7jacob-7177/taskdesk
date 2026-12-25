@@ -42,6 +42,10 @@ INSERT INTO agent_heartbeats SELECT * FROM public.agent_heartbeats WHERE compone
 -- Finance (tasks 1587, 1597): the cash ledger, so the walk sees Spend's cash parts as they are live (task 1596 review)
 INSERT INTO fin_ledger SELECT * FROM public.fin_ledger;
 INSERT INTO fin_ledger_events SELECT * FROM public.fin_ledger_events;
+-- Live flow (task 2457): task runs and resource leases
+INSERT INTO agent_task_runs SELECT * FROM public.agent_task_runs;
+INSERT INTO resources SELECT * FROM public.resources;
+INSERT INTO resource_events SELECT * FROM public.resource_events;
 SELECT setval(pg_get_serial_sequence('${REVIEW_SCHEMA}.fin_ledger', 'id'), (SELECT coalesce(max(id), 0) + 1 FROM fin_ledger), false);
 SELECT setval(pg_get_serial_sequence('${REVIEW_SCHEMA}.fin_ledger_events', 'id'), (SELECT coalesce(max(id), 0) + 1 FROM fin_ledger_events), false);
 SELECT setval(pg_get_serial_sequence('${REVIEW_SCHEMA}.agent_tasks', 'id'), (SELECT max(id) FROM agent_tasks));

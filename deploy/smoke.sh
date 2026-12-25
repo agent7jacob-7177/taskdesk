@@ -51,13 +51,15 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/scheduled:Scheduled" "/finance/usage:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/scheduled:Scheduled" "/finance/usage:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
             "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
   path=${page%%:*}
   title=${page#*:}
   get "$path"
   if [ "$code" = 404 ] && [ "$path" = /scheduled ]; then
+    check "$path" 1 "404: not in this build, skipped"
+  elif [ "$code" = 404 ] && [ "$path" = /live ]; then
     check "$path" 1 "404: not in this build, skipped"
   elif [ "$code" = 404 ] && [ "${path#/graph/}" != "$path" ]; then
     # The flow views (tasks 1030, 1031) are newer than some commits this script judges on a rollback.
@@ -68,6 +70,17 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
     check "$path" 0 "title '$title · Task Desk' missing"
   else
     check "$path" 1 "HTTP 200, $(wc -c < "$BODY") bytes"
+  fi
+done
+
+for api in "/live/data" "/live/version"; do
+  get "$api"
+  if [ "$code" = 404 ]; then
+    check "$api" 1 "404: not in this build, skipped"
+  elif [ "$code" = 200 ]; then
+    check "$api" 1 "HTTP 200, JSON"
+  else
+    check "$api" 0 "HTTP $code ${loc}"
   fi
 done
 exit $fail
