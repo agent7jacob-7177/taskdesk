@@ -1,0 +1,8 @@
+{# What the TV on /wall shows (task 2553), on the Live flow and clock pages. Context: views.walls.switch_context. It asks
+   again every 30 s and when the tab comes back, because the wall has the same control. #}
+<div class="wallsw" id="wallsw" hx-get="/wall/switch" hx-trigger="every 30s, visibilitychange from:document" hx-swap="outerHTML">
+  <span id="wallsw-l">TV shows</span>
+  <form class="seg" hx-post="/wall/show" hx-target="#wallsw" hx-swap="outerHTML" role="group" aria-labelledby="wallsw-l">
+    {% for key, label in wall_choices %}<button type="submit" id="wallsw-{{ key }}" name="show" value="{{ key }}" aria-pressed="{{ 'true' if key == wall_show else 'false' }}">{{ label }}</button>{% endfor %}
+  </form>
+</div>

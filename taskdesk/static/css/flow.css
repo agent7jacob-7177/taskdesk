@@ -14,6 +14,7 @@ a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decor
 .fcard h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
 .ffresh { margin-left: auto; font-weight: 400; font-size: var(--fs-sm); color: var(--mut); }
 .ffresh.stale { color: var(--prob); font-weight: 600; }
+.topbar + .wallsw { margin-bottom: 10px; }
 .fwall { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* shared SVG text */

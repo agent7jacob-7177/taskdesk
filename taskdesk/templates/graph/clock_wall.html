@@ -17,12 +17,13 @@
   <script src="/static/js/clock.js" defer></script>
   <script src="/static/js/wall.js" defer></script>
 </head>
-<body{% if turn_s %} data-wall-turn="{{ turn_s }}" data-wall-next="{{ turn_next }}"{% endif %}>
+<body{% if turn_next %} data-wall-show="{{ wall_show }}"{% if turn_s %} data-wall-turn="{{ turn_s }}"{% endif %} data-wall-next="{{ turn_next }}" data-wall-token="{{ wall_token }}"{% endif %}>
   <main class="wstage">
     <div class="wc tl"><div class="wname">{{ reg.main_name }}</div><div class="wsub">{{ chart.span }}</div>
       <div class="wsub" data-wall-date>{{ chart.date }}</div>
-      <div class="wctl"><nav class="wwin" aria-label="Clock window">{% for w in windows %}<a href="{{ w.wall }}"{% if w.key == window %} aria-current="page"{% endif %}>{{ w.label }}</a>{% endfor %}</nav>
-        <button type="button" class="wfull" data-wall-full aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="wenter" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="wexit" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button></div></div>
+      <div class="wctl"><nav class="wwin" aria-label="Clock window">{% for w in windows %}<a href="{{ w.wall }}{% if turn_next %}{{ '&' if '?' in w.wall else '?' }}turns=1{% endif %}"{% if w.key == window %} aria-current="page"{% endif %}>{{ w.label }}</a>{% endfor %}</nav>
+        <button type="button" class="wfull" data-wall-full aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="wenter" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="wexit" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button></div>
+      {% include "wall_pick.html" %}</div>
     <div class="wc tr"><div class="wtime" data-wall-time>{{ chart.now }}</div><div class="wsub">updates every minute</div></div>
     {% include "graph/_clock_wall_live.html" %}
   </main>

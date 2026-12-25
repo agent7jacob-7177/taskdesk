@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from taskdesk import deps, live_db
 from taskdesk.db import Database
 from taskdesk.ui import page_context, templates
-from taskdesk.views.walls import turn_context
+from taskdesk.views.walls import switch_context, turn_context
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
@@ -20,7 +20,8 @@ _NO_STORE = {"Cache-Control": "no-store"}
 @router.get("/live", response_class=HTMLResponse)
 def page(request: Request) -> HTMLResponse:
     """The empty boxes; static/js/live.js fills them from /live/data."""
-    return templates.TemplateResponse(request, "live/page.html", {**page_context(request, "graph"), "view": "live"})
+    context = {**page_context(request, "graph"), "view": "live", **switch_context(request)}
+    return templates.TemplateResponse(request, "live/page.html", context)
 
 
 # Dark unless ?theme=light|auto, as the clock wall (a TV browser has no saved theme).
@@ -33,7 +34,7 @@ def wall(request: Request, theme: str = "dark", turns: bool = False) -> HTMLResp
     time zone, because a TV browser's is often not set."""
     offset = datetime.now().astimezone().utcoffset() // timedelta(minutes=1)
     theme = theme if theme in WALL_THEMES else "dark"
-    context = {"theme": theme, "utc_offset": offset, **turn_context(turns, theme)}
+    context = {"theme": theme, "utc_offset": offset, **turn_context(request, turns, theme, "live")}
     return templates.TemplateResponse(request, "live/wall.html", context)
 
 

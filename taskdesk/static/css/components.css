@@ -410,3 +410,8 @@
   .wtable th, .wtable td { min-width: 9ch; max-width: 30ch; }
   .wtable td { overflow-wrap: break-word; }
 }
+
+/* what the TV on /wall shows (task 2553, wall_switch.html) */
+.wallsw { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--mut); font-size: var(--fs-sm); }
+.wallsw .seg > button { border: 0; background: none; font-family: inherit; }
+.wallsw .seg > button[aria-pressed="true"] { background: var(--surf3); }

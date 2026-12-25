@@ -64,5 +64,13 @@ html.wallpage {
 .wfull.on .wexit { display: inline; }
 .wfull:hover, .wfull:focus-visible { color: var(--tx); border-color: var(--acc); }
 body.idle { cursor: none; }
-body.idle .wfull, body.idle .wwin { opacity: 0; pointer-events: none; }
+/* take turns, or stay on one view (task 2553): a row of its own under the window switch, only through /wall */
+.wpick { justify-self: start; display: inline-flex; box-sizing: border-box; height: calc(3.4 * var(--u) + 2px);
+  margin-top: calc(.4 * var(--u)); padding: calc(.3 * var(--u)); background: var(--surf2); border: 1px solid var(--bd);
+  border-radius: var(--r-pill); transition: opacity .4s ease; }
+.wpick button { padding: 0 calc(1.1 * var(--u)); border: 0; border-radius: var(--r-pill); background: none; color: var(--mut);
+  font: 600 calc(1.5 * var(--u))/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.wpick button:hover, .wpick button:focus-visible { color: var(--tx); }
+.wpick button[aria-pressed="true"] { background: var(--tx); color: var(--bg); }
+body.idle .wfull, body.idle .wwin, body.idle .wpick { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .wstage { transition: none; } }

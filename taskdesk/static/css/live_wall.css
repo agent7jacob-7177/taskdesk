@@ -21,7 +21,14 @@
 .lw-exit, .lw-tool.on .lw-enter { display: none; }
 .lw-tool.on .lw-exit { display: inline; }
 .lw-body.idle { cursor: none; }  /* wall.js, 3 s without input */
-.lw-body.idle .lw-tool { opacity: 0; pointer-events: none; }
+/* take turns, or stay on one view (task 2553): under the date, only through /wall */
+.lw-pick { position: absolute; top: calc(8 * var(--u)); left: 0; display: flex; height: calc(4.6 * var(--u)); padding: calc(.4 * var(--u));
+  border: calc(.2 * var(--u)) solid var(--bd); border-radius: calc(2.3 * var(--u)); background: var(--surf2); }
+.lw-pick button { padding: 0 calc(1.5 * var(--u)); border: 0; border-radius: calc(1.9 * var(--u)); background: none; color: var(--mut);
+  font: 600 calc(2.1 * var(--u))/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.lw-pick button:hover, .lw-pick button:focus-visible { color: var(--tx); }
+.lw-pick button[aria-pressed="true"] { background: var(--tx); color: var(--bg); }
+.lw-body.idle .lw-pick, .lw-body.idle .lw-tool { opacity: 0; pointer-events: none; }
 .lw-counts { flex: 1; display: flex; justify-content: center; list-style: none; }
 .lw-count { width: calc(17 * var(--u)); text-align: center; white-space: nowrap; }
 .lw-count b { display: block; font: 700 calc(5.8 * var(--u))/1.15 var(--font-mono); color: var(--c); }

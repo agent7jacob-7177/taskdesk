@@ -35,7 +35,7 @@ from taskdesk.flow import (
 from taskdesk.flow_db import FlowStore
 from taskdesk.registry import Registry
 from taskdesk.ui import page_context, templates
-from taskdesk.views.walls import turn_context
+from taskdesk.views.walls import switch_context, turn_context
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 Db = Annotated[Database, Depends(deps.get_db)]
@@ -179,7 +179,8 @@ def clock_context(db: Database, reg: Registry, window: str = "24h", theme: str =
 
 @router.get("/graph/clock", response_class=HTMLResponse)
 def graph_clock(request: Request, db: Db, reg: Reg, window: str = "24h"):
-    context = {**page_context(request, "graph"), "view": "clock", **clock_context(db, reg, window)}
+    context = {**page_context(request, "graph"), "view": "clock", **clock_context(db, reg, window),
+               **switch_context(request)}
     return templates.TemplateResponse(request, "graph/clock.html", context)
 
 
@@ -198,7 +199,7 @@ WALL_THEMES = ("dark", "light", "auto")
 def graph_clock_wall(request: Request, db: Db, reg: Reg, theme: str = "dark", window: str = "24h",
                      turns: bool = False):
     theme = theme if theme in WALL_THEMES else "dark"
-    context = {"request": request, "theme": theme, **turn_context(turns, theme),
+    context = {"request": request, "theme": theme, **turn_context(request, turns, theme, "clock"),
                **clock_context(db, reg, window, theme)}
     return templates.TemplateResponse(request, "graph/clock_wall.html", context)
 
