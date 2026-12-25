@@ -236,6 +236,15 @@ with sync_playwright() as p:
     pg.locator('.navlink[href="/live"]').first.click(); pg.wait_for_load_state()
     check("nav Graph lands on Live flow", pg.url.endswith("/live")
           and pg.locator('.gviews a[aria-current="page"]').inner_text() == "Live flow", pg.url)
+    # task 2497: the wall view of Live flow, there and back (errs above covers its console)
+    pg.locator('a.lv-wall[href="/live/wall"]').click(); pg.wait_for_selector(".lw-box")
+    check("live wall: its own page with counts, boxes and lines", pg.url.endswith("/live/wall")
+          and pg.locator(".sidebar").count() == 0 and pg.locator(".lw-count").count() == 5
+          and pg.locator(".lw-wires path").count() > 0, pg.url)
+    pg.screenshot(path=OUT + "/walk_6b_live_wall.png")
+    pg.mouse.move(5, 5)
+    pg.locator('a.lw-tool[href="/live"]').click(); pg.wait_for_load_state()
+    check("live wall: links back to Live flow", pg.url.endswith("/live"), pg.url)
     spots = set()
     for path in ("/live", "/graph", "/graph/inout", "/graph/now"):
         pg.goto(BASE + path); pg.wait_for_timeout(700)

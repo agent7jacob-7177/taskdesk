@@ -1,18 +1,27 @@
-/* Live flow wall view (task 2496). Tokens only. Every size is in --u, 1 % of the height, or less on a window
-   narrower than 16:9 (a laptop), so that the whole width fits; live_wall.js computes the same unit. No text is under 2. live_wall.js sets the heights of the headings, cards and gaps (its sizes are in the
+/* Live flow wall view (tasks 2496, 2497). Tokens only. Every size is in --u, 1 % of the height, or less on a
+   window narrower than 16:9 (a laptop), so that the whole width fits; live_wall.js computes the same unit. No text is under 2. live_wall.js sets the heights of the headings, cards and gaps (its sizes are in the
    same unit). For old TV browsers: no flex gap, inset, min(), clamp() or color-mix(). */
 :root { --u: 1vh; }
 @media (max-aspect-ratio: 16/9) { :root { --u: .5625vw; } }
 .lw-page, .lw-body { height: 100%; margin: 0; overflow: hidden; }
 .lw-body { background: var(--surf); color: var(--tx); font-family: var(--font-sans); }
 .lw-stage, .lw-stage * { box-sizing: border-box; margin: 0; padding: 0; }
-.lw-stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+.lw-stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; transition: transform 2s ease; }  /* wall.js shifts it */
 
 .lw-top { position: absolute; top: calc(3 * var(--u)); left: calc(5 * var(--u)); right: calc(5 * var(--u)); height: calc(12 * var(--u)); display: flex; align-items: flex-start; }
-.lw-title { flex: none; width: calc(36 * var(--u)); }
+.lw-title { position: relative; flex: none; width: calc(36 * var(--u)); }
 .lw-name { font: 700 calc(4.1 * var(--u))/1.1 var(--font-mono); white-space: nowrap; }
 .lw-date, .lw-fresh { font-size: calc(2.1 * var(--u)); line-height: 1.4; color: var(--mut); white-space: nowrap; }
 .lw-fresh { color: var(--prob); font-weight: 700; }
+.lw-tools { position: absolute; top: 0; left: calc(24 * var(--u)); display: flex; }
+.lw-tool { display: flex; align-items: center; justify-content: center; width: calc(4.6 * var(--u)); height: calc(4.6 * var(--u)); margin-right: calc(1 * var(--u));
+  border: calc(.2 * var(--u)) solid var(--bd); border-radius: 50%; background: var(--surf2); color: var(--mut); cursor: pointer; }
+.lw-tool svg { width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.6; }
+.lw-tool:hover, .lw-tool:focus-visible { color: var(--tx); border-color: var(--acc); }
+.lw-exit, .lw-tool.on .lw-enter { display: none; }
+.lw-tool.on .lw-exit { display: inline; }
+.lw-body.idle { cursor: none; }  /* wall.js, 3 s without input */
+.lw-body.idle .lw-tool { opacity: 0; pointer-events: none; }
 .lw-counts { flex: 1; display: flex; justify-content: center; list-style: none; }
 .lw-count { width: calc(17 * var(--u)); text-align: center; white-space: nowrap; }
 .lw-count b { display: block; font: 700 calc(5.8 * var(--u))/1.15 var(--font-mono); color: var(--c); }
@@ -60,3 +69,16 @@
 .lw-fact time { flex: none; margin-right: calc(1.6 * var(--u)); font: 600 calc(2.4 * var(--u)) var(--font-mono); color: var(--mut); }
 .lw-fact span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lw-fact strong { color: var(--c); }
+
+/* Lines behind the boxes, moving cards above them (live_wall_motion.js). */
+.lw-wires { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+.lw-wire { fill: none; stroke: var(--bd); stroke-width: calc(.3 * var(--u)); }
+.lw-wire.lw-hot { stroke: var(--c); stroke-width: calc(.4 * var(--u)); stroke-dasharray: calc(1.1 * var(--u)); animation: lw-dash .8s linear infinite; }
+@keyframes lw-dash { to { stroke-dashoffset: calc(-2.2 * var(--u)); } }
+.lw-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.lw-ghost { position: absolute; box-shadow: 0 0 calc(2.4 * var(--u)) var(--c); }
+.lw-card[data-away] { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .lw-stage { transition: none; }
+  .lw-wire.lw-hot { animation: none; }
+}

@@ -257,6 +257,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /graph/lanes`, `GET /graph/lanes/live` | flow | page "<main agent> lanes"; the live block (polled every 60 s) |
 | `GET /graph/clock`, `GET /graph/clock/live` | flow | page "<main agent> clock"; the live block (polled on each full minute: `clock.js` fires `clocktick`, task 1286); `?window=1h` = the last hour (task 1312) |
 | `GET /graph/clock/wall`, `GET /graph/clock/wall/live` | flow | the clock as a full-screen wall view for a monitor (no app chrome, `?theme=dark\|light\|auto`, dark by default, `?window=1h` = the last hour); its live block (polled on each full minute, like the clock page) |
+| `GET /live/wall` | live | Live flow as a full-screen view for a TV (no app chrome, `?theme=dark\|light\|auto`, dark by default): cards glide to their new box in about 1.5 s, lines join the main lane to the machines and finished work, and `wall.js` (the clock wall's) gives full screen, hidden pointer, burn-in shift and reload; linked from `/live` and back. Data: `/live/data`, `/live/version` (`docs/LIVE.md`) |
 | `GET /scheduled` | scheduled | page "Scheduled": the next 14 days, then recurring jobs per host; `?removed=1` also lists removed jobs |
 | `GET /scheduled/{id}` | scheduled | one scheduled job (404 for an unknown id) with its full prompt |
 | `GET /login`, `POST /login`, `POST /logout` | auth | |
@@ -578,7 +579,9 @@ five views: Tasks this week | <main agent> now | <main agent> lanes | <main agen
   unless `?theme=light|auto`), sizes in `vh` so 1080p and 4K look alike, and the big time shrinks to the width
   beside the dial (`--wc-w`). `static/js/wall.js`: full-screen button (under the date) and the F key; the pointer and
   the button hide after 3 s without input; every 5 minutes the page moves a few pixels against burn-in; every 6 hours
-  it reloads to pick up deploys, only after `/healthz` answers (retries each minute). The ticking time and date come
+  it reloads to pick up deploys, only after `/healthz` answers (retries each minute). The Live flow wall
+  (`/live/wall`, task 2497) loads the same `wall.js` unchanged, so a change there affects both walls and must stay
+  readable to old TV browsers. The ticking time and date come
   from `clock.js`. Linked from the clock card header ("Wall view ↗", not on phones).
 - **1 h / 24 h** (task 1312, the owner's pick of the concept in the design archive): the clock and the wall
   show the last 24 hours by default, a plain URL, or the last hour with `?window=1h` (`flow.clock(window=...)`,

@@ -1,5 +1,7 @@
-{# Live flow wall view (task 2496, docs/LIVE.md): a full-screen page for a TV, no app chrome and no theme.js (a kiosk
-   browser has no saved theme): dark unless ?theme=light|auto. static/js/live_wall.js fills it from /live/data.
+{# Live flow wall view (tasks 2496, 2497, docs/LIVE.md): a full-screen page for a TV, no app chrome and no theme.js (a
+   kiosk browser has no saved theme): dark unless ?theme=light|auto. static/js/live_wall.js fills it from /live/data,
+   live_wall_motion.js moves the cards and draws the lines, and the clock wall's wall.js does the wall-screen behaviour
+   (it finds .wstage and [data-wall-full]).
    Context: theme, utc_offset (the server's time zone, minutes east of UTC). #}
 <!doctype html>
 <html lang="en" class="lw-page"{% if theme != "auto" %} data-theme="{{ theme }}"{% endif %}>
@@ -11,15 +13,22 @@
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/live_wall.css">
+  <script src="/static/js/live_wall_motion.js" defer></script>
   <script src="/static/js/live_wall.js" defer></script>
+  <script src="/static/js/wall.js" defer></script>
 </head>
 <body class="lw-body">
-  <main class="lw-stage" id="lw-stage" data-utc-offset="{{ utc_offset }}">
+  <main class="lw-stage wstage" id="lw-stage" data-utc-offset="{{ utc_offset }}">
+    <svg class="lw-wires" aria-hidden="true"></svg>
     <header class="lw-top">
       <div class="lw-title">
         <h1 class="lw-name">Live flow</h1>
         <div class="lw-date" id="lw-date"></div>
         <div class="lw-fresh" id="lw-fresh" role="status"></div>
+        <div class="lw-tools">
+          <a class="lw-tool" href="/live" aria-label="Back to Live flow" title="Back to Live flow"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 2 8l5 5M2 8h12"/></svg></a>
+          <button type="button" class="lw-tool" data-wall-full aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lw-enter" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="lw-exit" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
+        </div>
       </div>
       <ul class="lw-counts" id="lw-counts" aria-label="Counts">
         {% for key, cls, label in [("running", "s-prog", "running"), ("waiting", "s-hold", "waiting"), ("review", "s-todo", "to review"), ("blocked", "s-prob", "blocked"), ("done", "s-done", "done, last hour")] %}
