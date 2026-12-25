@@ -485,7 +485,7 @@ class Database:
 
     def wall_show_set(self, show: str) -> None:
         with self.pool.connection() as conn:
-            conn.execute("SELECT wall_show_set(%s, %s)", (self.settings.actor, show))
+            conn.execute("SELECT wall_show_set(%s, %s)", (self.actor, show))
 
     def task_time_prediction(self, task_id: int) -> dict | None:
         """Expected time of a task. Finished with a counted run: the view time_results, for the model that ran it.

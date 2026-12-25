@@ -55,7 +55,7 @@ def test_the_wall_is_behind_the_login(client):
 @pytest.fixture
 def stored(client, db, schema, test_dsn):
     db.execute("DELETE FROM entity_settings WHERE key = 'wall_show'")
-    database = Database(Settings(dsn=test_dsn, schema=schema, actor="owner"))
+    database = Database(Settings(dsn=test_dsn, schema=schema, actor=None))  # as deployed: no TASKDESK_ACTOR
     client.app.state.db = database
     client.app.dependency_overrides[deps.csrf_protect] = lambda: None
     yield db
