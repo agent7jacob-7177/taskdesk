@@ -129,8 +129,9 @@ END $$;
 REVOKE ALL ON FUNCTION lane_pause(text, text, timestamptz, text), lane_resume(text, text),
   task_requeue_infra(bigint, text, text) FROM PUBLIC;
 
--- Grants: the readers of agent_skills (045) read the table; only the group agents writes and pauses; dispatchers
--- and workers may requeue, as they may call task_crashed. A missing role is skipped.
+-- Grants: the readers of agent_skills (045) read the table; only the group agents writes it directly. Both
+-- dispatcher groups may pause, resume and requeue: a dispatcher pauses its own lane while its model is down. A missing
+-- role is skipped.
 DO $$
 DECLARE
   r text;
@@ -148,6 +149,7 @@ BEGIN
       task_requeue_infra(bigint, text, text) TO agents;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_workers') THEN
-    GRANT EXECUTE ON FUNCTION task_requeue_infra(bigint, text, text) TO agent_workers;
+    GRANT EXECUTE ON FUNCTION lane_pause(text, text, timestamptz, text), lane_resume(text, text),
+      task_requeue_infra(bigint, text, text) TO agent_workers;
   END IF;
 END $$;

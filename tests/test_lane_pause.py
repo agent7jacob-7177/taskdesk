@@ -151,3 +151,12 @@ def test_public_may_not_execute(q):
         "WHERE p.pronamespace = current_schema()::regnamespace AND a.grantee = 0 "
         "AND p.proname IN ('lane_pause', 'lane_resume', 'task_claim', 'task_requeue_infra')").fetchall()
     assert rows == []
+
+
+def test_both_dispatcher_groups_may_pause_and_requeue(q):
+    for role in ("agents", "agent_workers"):  # roles may be absent on this cluster (tests never create roles)
+        if not q.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone():
+            continue
+        for fn in ("lane_pause(text, text, timestamptz, text)", "lane_resume(text, text)",
+                   "task_requeue_infra(bigint, text, text)"):
+            assert q.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE') AS ok", (role, fn)).fetchone()["ok"], fn

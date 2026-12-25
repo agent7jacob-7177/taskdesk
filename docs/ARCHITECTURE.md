@@ -140,7 +140,8 @@ task_requeue_infra(p_id, p_actor, p_reason) -> boolean               -- claimed/
 - `task_claim` returns nothing for a paused lane. Claimed and running tasks keep going.
 - `task_requeue_infra` is for a fault that was not the task's. Only the claimer (`claimed_by`) may call it, else it
   returns false. It keeps `progress`, releases the task's resources, notifies the lane and writes a `requeued` event.
-- The group `agents` may call all three; `agent_workers` only `task_requeue_infra`.
+- The groups `agents` and `agent_workers` may call all three. Resuming sends no notify: a dispatcher finds the waiting
+  tasks at its next poll.
 
 ### Functions added by task 2.2 (now part of `db/migrations/000_baseline.sql`)
 
