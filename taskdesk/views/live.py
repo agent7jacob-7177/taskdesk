@@ -1,5 +1,6 @@
-"""Live flow (tasks 2455, 2456): the page GET /live and its GET /live/data and GET /live/version, behind the login like
-every page (docs/LIVE.md)."""
+"""Live flow (tasks 2455, 2456, 2496): the pages GET /live and GET /live/wall and their GET /live/data and
+GET /live/version, behind the login like every page (docs/LIVE.md)."""
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -19,6 +20,19 @@ _NO_STORE = {"Cache-Control": "no-store"}
 def page(request: Request) -> HTMLResponse:
     """The empty boxes; static/js/live.js fills them from /live/data."""
     return templates.TemplateResponse(request, "live/page.html", {**page_context(request, "graph"), "view": "live"})
+
+
+# Dark unless ?theme=light|auto, as the clock wall (a TV browser has no saved theme).
+WALL_THEMES = ("dark", "light", "auto")
+
+
+@router.get("/live/wall", response_class=HTMLResponse)
+def wall(request: Request, theme: str = "dark") -> HTMLResponse:
+    """The full-screen view for a TV; static/js/live_wall.js fills it from /live/data. Its clock shows the server's
+    time zone, because a TV browser's is often not set."""
+    offset = datetime.now().astimezone().utcoffset() // timedelta(minutes=1)
+    context = {"theme": theme if theme in WALL_THEMES else "dark", "utc_offset": offset}
+    return templates.TemplateResponse(request, "live/wall.html", context)
 
 
 @router.get("/live/data")
