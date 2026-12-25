@@ -1,6 +1,6 @@
 """Board screen (task 3.2): six status columns, filters, search, live refresh; read-only since task 973.
 
-GET /              -> 303 to /graph/now ("<main agent> now", the landing page since task 1045; was /projects, task 423)
+GET /              -> 303 to /live (Live flow, the landing page since task 2474; was /graph/now, task 1045)
 GET /board         -> page; query: project, phase, assignee, kind, q
 GET /board/columns -> the columns partial only (polled every 10 s and swapped by the filter form)
 
@@ -92,8 +92,8 @@ def _columns_context(db: Database, filters: Filters) -> dict:
 
 @router.get("/")
 def home() -> RedirectResponse:
-    # The default page (the owner, task 1045): the live "<main agent> now" view. Login and the logo land here.
-    return RedirectResponse("/graph/now", status_code=303)
+    # The default page (the owner, task 2474): Live flow. Login and the logo land here.
+    return RedirectResponse("/live", status_code=303)
 
 
 @router.get("/board")

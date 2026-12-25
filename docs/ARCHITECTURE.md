@@ -245,7 +245,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 
 | Method and path | Module | Returns |
 |---|---|---|
-| `GET /` | board | redirect to `/graph/now`, the default page (task 1045); login and the logo land here |
+| `GET /` | board | redirect to `/live`, the default page (task 2474); login and the logo land here |
 | `GET /board` | board | page; query: `project, phase, assignee, kind, q` |
 | `GET /board/columns` | board | partial with all columns (polled every 10 s) |
 | `GET /list` | list | page; query: filters plus `state, sort, page` |

@@ -9,7 +9,7 @@
   {%- if badge %}<span class="nbic">{{ icon(ic, size) }}<b class="nbadge" aria-hidden="true">{{ needs_count if needs_count < 100 else "99+" }}</b></span>{% else %}{{ icon(ic, size) }}{% endif %}<span>{{ label }}</span>
   {%- if badge %}<span class="sr-only">, {{ needs_count }} need{{ "s" if needs_count == 1 }} you</span>{% endif %}</a>
 {%- endmacro %}
-{% set nav = [("board", "/board", "Board", "board"), ("list", "/list", "List", "list"), ("projects", "/projects", "Projects", "folder"), ("graph", "/graph/now", "Graph", "flow"), ("calendar", "/calendar", "Calendar", "calendar"), ("scheduled", "/scheduled", "Scheduled", "clock"), ("finance", "/finance", "Finance", "finance"), ("wiki", "/wiki", "Wiki", "link")] %}
+{% set nav = [("board", "/board", "Board", "board"), ("list", "/list", "List", "list"), ("projects", "/projects", "Projects", "folder"), ("graph", "/live", "Graph", "flow"), ("calendar", "/calendar", "Calendar", "calendar"), ("scheduled", "/scheduled", "Scheduled", "clock"), ("finance", "/finance", "Finance", "finance"), ("wiki", "/wiki", "Wiki", "link")] %}
 <!doctype html>
 <html lang="en">
 <head>
