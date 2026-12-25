@@ -431,6 +431,55 @@ class Database:
 
         return self._read(work)
 
+    def task_time_prediction(self, task_id: int) -> dict | None:
+        """Time prediction, active/applied adjustment, and real time (if finished) for a task."""
+        def work(conn):
+            tr = conn.execute(
+                "SELECT tr.typical_minutes, tr.limit_minutes, tr.similar_tasks, tr.basis,"
+                " tr.adjusted_typical_minutes, tr.adjusted_limit_minutes,"
+                " tr.real_minutes, tr.adjustment_id,"
+                " j.made_by AS adjusted_by, j.reason AS adjustment_reason"
+                " FROM time_results tr"
+                " LEFT JOIN time_adjustments j ON j.id = tr.adjustment_id"
+                " WHERE tr.task_id = %s",
+                (task_id,),
+            ).fetchone()
+            if tr is not None and tr["typical_minutes"] is not None:
+                return tr
+            row = conn.execute(
+                "SELECT p.typical_minutes, p.limit_minutes, p.similar_tasks, p.basis,"
+                " COALESCE(j.typical_minutes, p.typical_minutes * COALESCE(j.factor, 1)) AS adjusted_typical_minutes,"
+                " CASE WHEN j.limit_minutes IS NOT NULL THEN GREATEST(j.limit_minutes,"
+                "   COALESCE(j.typical_minutes, p.typical_minutes * COALESCE(j.factor, 1)))"
+                "   WHEN p.limit_minutes IS NOT NULL THEN GREATEST(p.limit_minutes * COALESCE(j.factor, 1),"
+                "   COALESCE(j.typical_minutes, p.typical_minutes * COALESCE(j.factor, 1)))"
+                "   END AS adjusted_limit_minutes,"
+                " NULL::numeric AS real_minutes, j.id AS adjustment_id,"
+                " j.made_by AS adjusted_by, j.reason AS adjustment_reason"
+                " FROM agent_tasks t"
+                " JOIN task_time_predictions p ON p.task_id = t.id"
+                " LEFT JOIN LATERAL ("
+                "   SELECT a.id, a.typical_minutes, a.limit_minutes, a.factor, a.made_by, a.reason"
+                "   FROM time_adjustments a"
+                "   WHERE (a.task_id = t.id"
+                "          OR (a.task_id = t.parent_id AND NOT COALESCE('review' = ANY(t.labels), false))"
+                "          OR (a.task_id IS NULL AND a.model = p.model AND a.size = t.size"
+                "              AND a.review = COALESCE('review' = ANY(t.labels), false)))"
+                "     AND a.from_at <= now() AND (a.until_at IS NULL OR a.until_at > now())"
+                "   ORDER BY CASE WHEN a.task_id = t.id THEN 0 WHEN a.task_id IS NOT NULL THEN 1 ELSE 2 END,"
+                "            a.made_at DESC, a.id DESC"
+                "   LIMIT 1"
+                " ) j ON true"
+                " WHERE t.id = %s"
+                " ORDER BY (p.model = t.suggested_model) DESC NULLS LAST, p.predicted_at DESC"
+                " LIMIT 1",
+                (task_id,),
+            ).fetchone()
+            if row is not None and tr is not None and tr.get("real_minutes") is not None:
+                row["real_minutes"] = tr["real_minutes"]
+            return row
+        return self._read(work)
+
     def task_exists(self, task_id: int) -> bool:
         return bool(self._all("SELECT 1 AS ok FROM agent_tasks WHERE id = %s", (task_id,)))
 

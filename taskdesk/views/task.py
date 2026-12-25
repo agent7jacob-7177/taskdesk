@@ -152,6 +152,37 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true" and "HX-History-Restore-Request" not in request.headers
 
 
+def _fmt_minutes(value) -> str:
+    m = float(value)
+    if m < 1:
+        return f"{m:.1f} min"
+    return f"{round(m)} min"
+
+
+def _prediction_context(db: Database, task: dict) -> dict | None:
+    row = db.task_time_prediction(task["id"])
+    if row is None or row.get("typical_minutes") is None or row.get("limit_minutes") is None:
+        return None
+    adj = row.get("adjustment_id") is not None
+    adj_typ = row.get("adjusted_typical_minutes")
+    adj_lim = row.get("adjusted_limit_minutes")
+    typ = adj_typ if adj and adj_typ is not None else row["typical_minutes"]
+    lim = adj_lim if adj and adj_lim is not None else row["limit_minutes"]
+    similar = int(row.get("similar_tasks") or 0)
+    thin = similar < 20
+    real = row.get("real_minutes")
+    return {
+        "typical": _fmt_minutes(typ),
+        "limit": _fmt_minutes(lim),
+        "similar": similar,
+        "thin": thin,
+        "adjusted": adj,
+        "adjusted_by": row.get("adjusted_by") or "",
+        "adjustment_reason": row.get("adjustment_reason") or "",
+        "real": _fmt_minutes(real) if real is not None else None,
+    }
+
+
 def _panel_context(request: Request, db: Database | None, task: dict | None, in_page: bool) -> dict:
     ctx = {"request": request, "in_page": in_page, "host": f"#{PAGE_HOST}" if in_page else "#panel", "task": task}
     if task is not None and db is not None:
@@ -159,6 +190,7 @@ def _panel_context(request: Request, db: Database | None, task: dict | None, in_
             events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}),
             created=short_time(task.get("created_at")),
             updated=short_time(task["updated_at"]),
+            prediction=_prediction_context(db, task),
             **_schedule_context(db, task),
         )
     return ctx

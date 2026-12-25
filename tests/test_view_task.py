@@ -359,3 +359,57 @@ def test_panel_links_project_and_loads_comments(client, data, db):
     assert page.index(f'id="comments-{task_id}"') < page.index(f'id="hist-h-{task_id}"')
     no_project = panel(client, make(data))
     assert 'class="plink"' not in no_project
+
+
+def test_time_prediction_normal_and_thin(client, data, db):
+    db.execute("INSERT INTO agent_models (key, label) VALUES ('m-test', 'Test Model') ON CONFLICT DO NOTHING")
+    task_id = make(data, title="Predicted task", size="S")
+    db.execute(
+        "INSERT INTO task_time_predictions"
+        " (task_id, model, typical_minutes, limit_minutes, similar_tasks, basis, version)"
+        " VALUES (%s, 'm-test', 11, 41, 34, 'model', 'v1')",
+        (task_id,),
+    )
+    html = panel(client, task_id)
+    assert f'id="prediction-{task_id}"' in html
+    assert "Usually <b>11 min</b>, 9 in 10 within <b>41 min</b>" in html
+    assert "(34 similar tasks)" in html
+    assert "few similar tasks" not in html
+    assert 'class="predbox"' in html
+
+    thin_id = make(data, title="Thin task", size="M")
+    db.execute(
+        "INSERT INTO task_time_predictions"
+        " (task_id, model, typical_minutes, limit_minutes, similar_tasks, basis, version)"
+        " VALUES (%s, 'm-test', 15, 50, 8, 'table', 'v1')",
+        (thin_id,),
+    )
+    thin_html = panel(client, thin_id)
+    assert 'class="predbox thin"' in thin_html
+    assert "(8 similar tasks, few similar tasks)" in thin_html
+
+
+def test_time_prediction_adjusted_and_real_time(client, data, db):
+    db.execute("INSERT INTO agent_models (key, label) VALUES ('m-test', 'Test Model') ON CONFLICT DO NOTHING")
+    task_id = make(data, title="Adjusted done task", size="S")
+    set_row(db, task_id, status="done", suggested_model="m-test")
+    db.execute(
+        "INSERT INTO task_time_predictions"
+        " (task_id, model, typical_minutes, limit_minutes, similar_tasks, basis, version)"
+        " VALUES (%s, 'm-test', 11, 41, 30, 'model', 'v1')",
+        (task_id,),
+    )
+    db.execute(
+        "INSERT INTO time_adjustments (task_id, typical_minutes, limit_minutes, reason, made_by)"
+        " VALUES (%s, 20, 60, 'larger schema', 'Morgan')",
+        (task_id,),
+    )
+    db.execute(
+        "INSERT INTO agent_task_runs (task_id, worker, started_at, ended_at, result)"
+        " VALUES (%s, 'worker', now() - interval '14 minutes', now(), 'done')",
+        (task_id,),
+    )
+    html = panel(client, task_id)
+    assert "Usually <b>20 min</b>, 9 in 10 within <b>60 min</b>" in html
+    assert "changed by Morgan: larger schema" in html
+    assert "real <b>14 min</b>" in html

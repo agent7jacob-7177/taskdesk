@@ -52,6 +52,18 @@
       {% if task.cost_usd is not none %}{% call prop("Cost") %}<span class="cost">${{ "%.2f"|format(task.cost_usd|float) }}</span>{% endcall %}{% endif %}
       {% if task.workdir %}{% call prop("Workdir") %}<span class="mono wrap">{{ task.workdir }}</span>{% endcall %}{% endif %}
     </div>
+    {% if prediction %}
+    <div class="predbox{{ ' thin' if prediction.thin }}" id="prediction-{{ task.id }}">
+      <div class="predmain">
+        <span>Usually <b>{{ prediction.typical }}</b>, 9 in 10 within <b>{{ prediction.limit }}</b></span>
+        <span class="predmeta">({{ prediction.similar }} similar {{ "task" if prediction.similar == 1 else "tasks" }}{% if prediction.thin %}, few similar tasks{% endif %})</span>
+        {% if prediction.real %}<span class="predreal">· real <b>{{ prediction.real }}</b></span>{% endif %}
+      </div>
+      {% if prediction.adjusted %}
+      <div class="predadj">changed by {{ prediction.adjusted_by }}: {{ prediction.adjustment_reason }}</div>
+      {% endif %}
+    </div>
+    {% endif %}
     {% if task.status == "done" and (task.result or task.result_url) %}
     <section class="sec result" id="result-{{ task.id }}"><h4>Result</h4>
       <div class="resbox">{% if task.result %}<p class="pre">{{ task.result }}</p>{% endif %}
