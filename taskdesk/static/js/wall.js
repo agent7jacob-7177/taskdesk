@@ -5,6 +5,8 @@
    - every 5 minutes the page moves by a few pixels, so nothing sits still for hours (screen burn-in)
    - every 6 hours it reloads to pick up deploys, but only once /healthz answers, so a server restart never leaves
      an error page on the wall (it retries every minute)
+   - opened through /wall (task 2546) it stays until its turn ends, then goes back there for the next wall view, also
+     only once /healthz answers
    The ticking time and date come from clock.js; the 60 s data refresh is htmx on #flow-wall. */
 (function () {
   "use strict";
@@ -58,10 +60,16 @@
     if (stage) { stage.style.transform = "translate(" + x + "px, " + y + "px)"; }
   }, SHIFT_MS);
 
-  function reload() {
-    window.fetch("/healthz", { cache: "no-store" }).then(function (r) {
-      if (r.ok) { window.location.reload(); } else { window.setTimeout(reload, RETRY_MS); }
-    }, function () { window.setTimeout(reload, RETRY_MS); });
+  function whenUp(go) {
+    function again() { window.setTimeout(function () { whenUp(go); }, RETRY_MS); }
+    window.fetch("/healthz", { cache: "no-store" }).then(function (r) { if (r.ok) { go(); } else { again(); } }, again);
   }
-  window.setTimeout(reload, RELOAD_MS);
+  window.setTimeout(function () { whenUp(function () { window.location.reload(); }); }, RELOAD_MS);
+
+  var turn = Number(body.getAttribute("data-wall-turn"));
+  if (turn > 0) {
+    window.setTimeout(function () {
+      whenUp(function () { window.location.replace(body.getAttribute("data-wall-next")); });
+    }, turn * 1000);
+  }
 })();

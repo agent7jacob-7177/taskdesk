@@ -74,6 +74,13 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
   fi
 done
 
+get /wall
+case "$code:$loc" in
+  303:*turns=1*) check /wall 1 "303 to a wall view" ;;
+  404:*) check /wall 1 "404: not in this build, skipped" ;;
+  *) check /wall 0 "HTTP $code ${loc}" ;;
+esac
+
 for api in "/live/data" "/live/version"; do
   get "$api"
   if [ "$code" = 404 ]; then

@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from taskdesk import deps, live_db
 from taskdesk.db import Database
 from taskdesk.ui import page_context, templates
+from taskdesk.views.walls import turn_context
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
@@ -27,11 +28,12 @@ WALL_THEMES = ("dark", "light", "auto")
 
 
 @router.get("/live/wall", response_class=HTMLResponse)
-def wall(request: Request, theme: str = "dark") -> HTMLResponse:
+def wall(request: Request, theme: str = "dark", turns: bool = False) -> HTMLResponse:
     """The full-screen view for a TV; static/js/live_wall.js fills it from /live/data. Its clock shows the server's
     time zone, because a TV browser's is often not set."""
     offset = datetime.now().astimezone().utcoffset() // timedelta(minutes=1)
-    context = {"theme": theme if theme in WALL_THEMES else "dark", "utc_offset": offset}
+    theme = theme if theme in WALL_THEMES else "dark"
+    context = {"theme": theme, "utc_offset": offset, **turn_context(turns, theme)}
     return templates.TemplateResponse(request, "live/wall.html", context)
 
 
