@@ -7,7 +7,7 @@
   var POLL_MS = 2000, RELOAD_MS = 60000, STALE_MS = 30000, TIMEOUT_MS = 10000, AGE_MS = 10000;
   var SKEW_MS = 120000;  // trust this device's clock unless it is further off than this from the server's
   var FULL_S = 3600;     // a full card
-  // Sizes in vh (1 = 1 % of the screen's height). Headings and gaps: the first that lets every card in, the normal look
+  // Sizes in --u (1 % of the screen's height, less on a window narrower than 16:9). Headings and gaps: the first that lets every card in, the normal look
   // first; the last also when nothing does.
   var SIZES = [{head: 5.6, gap: 1.7}, {head: 4.4, gap: 1}, {head: 3.6, gap: 0.7}];
   var BORDER = 0.4, FOOT = 0.6, SPACE = 0.6, MORE = 3, MIN = 3.8, TWO = 6.6, MAX = 8.5;  // MIN, TWO, MAX: card pitch
@@ -309,7 +309,7 @@
   }
 
   function draw() {
-    u = window.innerHeight / 100;
+    u = Math.min(window.innerHeight, window.innerWidth * 9 / 16) / 100;  // --u in live_wall.css
     if (!doc) return;
     drawCounts();
     drawBoard();

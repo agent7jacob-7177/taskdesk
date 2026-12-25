@@ -244,10 +244,11 @@ server's time zone.
   running card fills from the left, full at 60 minutes; past that its time gets a solid label. Review and blocked cards
   show the time without a fill. Models and "N quiet" go in the heading (blocked ones before quiet ones when there is no room for both); quiet cards are not drawn.
 - Cards shrink before anything leaves the screen, then "+N more". With very many machines, "+N more machines".
+- Everything scales with the height, and with the width on a window narrower than 16:9.
 - TV browsers can be years old: the script and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
   flex `gap` and `color-mix()`.
 
-`uv run --with playwright python tests/e2e/live_wall.py [screenshot dir]` checks it in Chromium at four TV sizes with
+`uv run --with playwright python tests/e2e/live_wall.py [screenshot dir]` checks it in Chromium at four TV sizes, a laptop and a tablet with
 made-up documents.
 
 No inline script and nothing loaded from the internet (`docs/ARCHITECTURE.md`, CSP).
