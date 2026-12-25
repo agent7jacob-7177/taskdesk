@@ -347,6 +347,60 @@ def reduced(browser, html, csp, errors):
     context.close()
 
 
+def phone(browser, html, csp, errors):
+    world = World()
+    context, page = open_page(browser, html, csp, world, errors)
+    for width in (360, 390):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.wait_for_function("() => document.querySelectorAll('.lv-col:empty').length === 3")
+        no_scroll = page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+        check(f"phone {width}px: no sideways scroll", no_scroll)
+
+        ordered = page.evaluate("""() => {
+          const boxes = [...document.querySelectorAll('.lv-bx')];
+          const tops = boxes.map(b => b.getBoundingClientRect().top);
+          const mono = tops.every((t, i) => i === 0 || t >= tops[i - 1]);
+          const cls = boxes.map(b => b.classList.contains('lv-owner') ? 'owner'
+            : b.classList.contains('lv-main') ? 'main'
+            : b.classList.contains('lv-finished') ? 'finished'
+            : b.classList.contains('lv-facts') ? 'facts'
+            : b.classList.contains('lv-idle') ? 'idle' : 'busy');
+          const first = k => cls.indexOf(k), last = k => cls.lastIndexOf(k);
+          return mono && cls[0] === 'owner' && last('busy') < first('idle')
+            && last('idle') < first('main') && first('main') < first('finished')
+            && first('finished') < first('facts');
+        }""")
+        check(f"phone {width}px: box order", ordered)
+
+        tap_ok = page.evaluate("""() => {
+          const els = document.querySelectorAll('.lv-count button, .lv-cd, .lv-fact[data-task]');
+          return [...els].every(el => el.getBoundingClientRect().height >= 32);
+        }""")
+        check(f"phone {width}px: tap targets >= 32px", tap_ok)
+
+        cut = page.evaluate("""() => [...document.querySelectorAll('.lv-bx, .lv-list')]
+          .filter((n) => n.scrollHeight > n.clientHeight + 1).map((n) => n.className)""")
+        check(f"phone {width}px: nothing cut off", not cut, cut)
+
+        counted = page.evaluate("""() => [...document.querySelectorAll('.lv-list')].reduce((sum, list) => {
+          if (list.closest('.lv-facts')) return sum;
+          const more = list.querySelector('.lv-more');
+          return sum + list.querySelectorAll('.lv-cd').length + (more ? Number(/\\d+/.exec(more.textContent)[0]) : 0);
+        }, 0)""")
+        drawn = sum(not c["quiet"] for c in world.doc()["cards"])
+        check(f"phone {width}px: every card drawn or counted", counted == drawn, (counted, drawn))
+
+        bottom_ok = page.evaluate("""() => {
+          window.scrollTo(0, document.body.scrollHeight);
+          const nav = document.querySelector('.bnav');
+          const facts = document.querySelector('.lv-facts');
+          if (!nav || getComputedStyle(nav).display === 'none') return true;
+          return facts.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top;
+        }""")
+        check(f"phone {width}px: nothing behind bottom nav", bottom_ok)
+    context.close()
+
+
 def main():
     html, csp = page_html()
     errors = []
@@ -354,6 +408,7 @@ def main():
         browser = p.chromium.launch()
         walk(browser, html, csp, errors)
         reduced(browser, html, csp, errors)
+        phone(browser, html, csp, errors)
         browser.close()
     check("no console errors", not errors, errors)
     failed = [name for name, ok in results if not ok]

@@ -15,6 +15,8 @@
   const strip = document.getElementById("lv-strip");
   const fresh = document.getElementById("lv-fresh");
   if (!board || !strip || !fresh || !window.lvMotion) return;
+  const phone = window.matchMedia("(max-width: 820px)");
+  phone.addEventListener("change", () => { if (doc) draw(); });
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -130,11 +132,17 @@
   }
 
   // As many cards as the list is high, on two lines when all of them fit that way; the rest is "+N more".
-  function fill(list, items) {
-    const room = list.node.clientHeight, n = items.length;
-    const two = n * (TWO + GAP) - GAP <= room;
-    let shown = n;
-    if (!two && n * (CARD + GAP) - GAP > room) shown = Math.max(0, Math.floor((room - MORE) / (CARD + GAP)));
+  // On phones (<= 820px) each box has a fixed card limit instead of a fixed height.
+  function fill(list, items, limit) {
+    const n = items.length;
+    let two = false, shown = n;
+    if (phone.matches && limit !== undefined) {
+      shown = Math.min(n, limit);
+    } else {
+      const room = list.node.clientHeight;
+      two = n * (TWO + GAP) - GAP <= room;
+      if (!two && n * (CARD + GAP) - GAP > room) shown = Math.max(0, Math.floor((room - MORE) / (CARD + GAP)));
+    }
     list.node.classList.toggle("lv-two", two);
     const visible = items.slice(0, shown), rest = items.slice(shown);
     const followed = rest.findIndex((c) => c.id === follow);
@@ -202,10 +210,24 @@
       box.dataset.host = h.key;
       return box;
     });
-    const half = Math.ceil(nodes.length / 2);
-    place(columns[0], nodes.slice(0, half));
-    place(columns[2], [...nodes.slice(half), finished]);
-    board.style.setProperty("--lv-rows", String(Math.max(3, half, nodes.length - half + 2)));
+    if (phone.matches) {
+      const busyHosts = [], idleHosts = [];
+      shown.forEach((h, i) => {
+        const hasBlocked = active.some((c) => c.machine === h.key && c.state === "blocked");
+        (h.running > 0 || hasBlocked ? busyHosts : idleHosts).push(nodes[i]);
+      });
+      place(columns[0], [owner, ...busyHosts, ...idleHosts, main, finished, facts]);
+      place(columns[1], []);
+      place(columns[2], []);
+      place(columns[3], []);
+    } else {
+      const half = Math.ceil(nodes.length / 2);
+      place(columns[0], nodes.slice(0, half));
+      place(columns[1], [owner, main]);
+      place(columns[2], [...nodes.slice(half), finished]);
+      place(columns[3], [facts]);
+      board.style.setProperty("--lv-rows", String(Math.max(3, half, nodes.length - half + 2)));
+    }
     return shown;
   }
 
@@ -297,6 +319,7 @@
       const leased = h.leased.filter((lease) => lease.kind !== "model");  // a loaded local model is no work
       box.dot.classList.toggle("lv-up", h.running > 0 || leased.length > 0);
       box.box.classList.toggle("lv-on", h.running > 0);
+      box.box.classList.toggle("lv-idle", h.running === 0 && !here.some((c) => c.state === "blocked"));
       const chips = [];
       const quiet = here.filter((c) => c.quiet);
       if (quiet.length) {
@@ -311,17 +334,17 @@
       }
       box.chips.replaceChildren(...chips);
       box.chips.hidden = !chips.length;
-      fill(box.list, here.filter((c) => !c.quiet));
+      fill(box.list, here.filter((c) => !c.quiet), 4);
     }
     // Set every share before measuring any list.
-    const sections = [[waiting, wait], [review, awake], [unplaced, lost.filter((c) => !c.quiet)]];
+    const sections = [[waiting, wait, 3], [review, awake, 3], [unplaced, lost.filter((c) => !c.quiet), 4]];
     for (const [part, items] of sections) {
       const n = items.length, least = n > 1 ? CARD + GAP + MORE : n * CARD;  // one card, and "+N more" under it
       part.node.style.flexGrow = String(Math.max(1, n));
-      part.node.style.flexBasis = `${HEADING + least}px`;
+      part.node.style.flexBasis = phone.matches ? "auto" : `${HEADING + least}px`;
     }
-    for (const [part, items] of sections) fill(part.list, items);
-    fill(finishedList, done);
+    for (const [part, items, limit] of sections) fill(part.list, items, limit);
+    fill(finishedList, done, 5);
     drawFacts();
 
     for (const [id, node] of cards) {
@@ -388,6 +411,12 @@
     const nodes = doc.facts.filter((f) => follow === null || f.task === follow).map(factNode);
     if (!nodes.length) {
       nodes.push(el("div", "lv-more", follow === null ? "Nothing in the last hour" : "Nothing about it in the last hour"));
+    }
+    if (phone.matches) {
+      const shown = nodes.slice(0, 6);
+      if (nodes.length > 6) shown.push(el("div", "lv-more", `+${nodes.length - 6} more`));
+      place(factList, shown);
+      return;
     }
     place(factList, nodes);
     const more = el("div", "lv-more");

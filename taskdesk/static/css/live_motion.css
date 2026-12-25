@@ -31,3 +31,8 @@
   font: inherit; text-align: left; white-space: inherit; cursor: pointer; }
 .lv-count.lv-lit { border-color: var(--c); box-shadow: 0 0 14px var(--c); }
 .lv-count.lv-pick { outline: 2px solid var(--tx); }
+
+@media (max-width: 820px) {
+  .lv-count button { min-height: 32px; }
+  .lv-cd a[href], .lv-facts-head a[href] { display: inline-flex; align-items: center; min-height: 32px; }
+}

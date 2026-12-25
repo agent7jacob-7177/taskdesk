@@ -577,7 +577,7 @@ with sync_playwright() as p:
 
     # 10. phone: pages fit, board tabs, panel, bottom nav with Graph and the badge
     for name, path in (("board", "/board"), ("list", "/list"), ("projects", "/projects"), ("graph", "/graph"),
-                       ("graph-now", "/graph/now"), ("graph-week", "/graph/inout"),
+                       ("live", "/live"), ("graph-now", "/graph/now"), ("graph-week", "/graph/inout"),
                        ("graph-lanes", "/graph/lanes"), ("graph-clock", "/graph/clock"),
                        ("graph-clock-1h", "/graph/clock?window=1h"),
                        ("project", f"/project/{PROJ}"), ("task", f"/task/{T}")):
