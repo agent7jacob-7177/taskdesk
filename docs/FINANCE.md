@@ -200,7 +200,8 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
     - `tier` and `review` have no automatic action. Their text says what needs the owner or the main agent.
 
 ## Routes, filters and files
-- **Routes:** `GET /finance` (Spend), `GET /finance/risk`, `GET /finance/paths`.
+- **Routes:** `GET /finance` (Spend), `GET /finance/risk`, `GET /finance/paths`; later `GET /finance/usage`
+  (`docs/USAGE.md`) and `GET /finance/efficiency` (see "Efficiency view").
 - **New `Filters` fields** (in `db._where`; the list joins `fin_task_facts f` when any is set):
   - `lane`: `f.lane`;
   - `likely`: `f.likely_lane`;
@@ -276,6 +277,37 @@ Risk (1594) and Paths (1595) reuse these; do not fork them.
 - **`finance_apply`:** `python -m taskdesk.finance_apply <number|key> [value] [--apply] [--dsn DSN]`, default role `service=agent_db` (refuses `taskdesk_app`). Writes with `task_edit` and `note_add` with the main agent's key as actor. `route` replaces any `lane:*` label with the target's; `order` raises rows to 3/2/1 by thirds of the project order and never lowers one (main-agent review). `finance.Sizing.n_far` (additive) counts every done row above its size's cost P90; `far_off` lists only the newest 8, so counts use `n_far`. The scorecard and the resize card agree; `resize` needs the size. Started rows are skipped and named. Exit codes: 0 ok, 1 a change refused by the database, 2 unknown suggestion or bad value, 3 nothing to apply (tier and review have no automatic action).
 - **Counts with no link** (no `Filters` field expresses them): rows with a suggestion and the saving (a suggestion is a rate rule, not a row property), main-agent and unsized open rows, sums of two sizes or lanes in the scorecard (Local XS+S, Opus non-L), costed rows of the scorecard, review and plan rows (the list's `q` is a substring match, not "starts with"), rows above their size's P90.
 - **Not built:** the concept's Antigravity allowances line (not in the brief), and the portfolio's "next phase" column.
+
+## Efficiency view (task 2507), as built
+`GET /finance/efficiency[?kind=reviews]`, the tab after Usage. Files: `taskdesk/finance_efficiency.py`,
+`templates/finance/efficiency.html`, `static/css/finance_efficiency.css`, `tests/test_finance_efficiency.py`. Read only;
+server-rendered, bars and chart as SVG, no script and no inline style.
+
+**Data.** The views `worker_efficiency` and `time_results` (migration 050, task 2500) and the model labels of
+`agent_models`, read by `FinanceStore.efficiency()` and `time_results()` (cached 60 s).
+
+**Rules.**
+- Work (default) and reviews are shown apart; `kind=reviews` switches the whole page. Anything else is work.
+- One panel per size in the order S, M, XS, L (XL is split before work starts).
+- A model gets a row with 3 or more tasks. Under 20 (`thin`) it is pale and sorts after the others; each part is
+  ordered by time to an accepted result.
+- The header names the quickest such time only when two or more models of the size have 20 tasks; else "Too few tasks
+  per model to compare yet".
+- Bar: typical time, then the expected redo (`accepted_minutes` − `typical_minutes`) hatched, a tick at the limit. The
+  scale is each panel's own.
+- Predicted against real: tasks of `time_results` with a prediction (`limit_minutes` set), by the **raw** prediction.
+  Real time is the first run (`first_run_minutes`), which is what the prediction is for. Within the limit = real ≤
+  limit (goal 80 to 95 %). Close = typical / 2 ≤ real ≤ typical × 2. Below 20 tasks there is one line and no chart.
+  Both axes are logarithmic from 1 minute.
+- Tasks whose prediction was changed (`adjustment_id` set) get one extra line with the same two shares by the changed
+  values.
+- Not split by project (the views have none): a project selection changes nothing here, and the page says so.
+
+**Drill-downs.** `Filters.efficiency` = `<model>.<size>.<work|review>` lists a group; with `accepted=1` only those
+accepted the first time. `Filters.predicted` = `work` or `review` lists the finished predicted tasks; `pred_part` narrows
+them (`within`, `close`, `changed`, `changed_within`, `changed_close`). The group and acceptance rules in `db.py` repeat
+those of `worker_efficiency` (the view has no task ids): change both together. `tests/test_finance_efficiency.py`
+compares every group's list with the view.
 
 ## Not in this build
 - Spend B (Sankey), Risk B (curves), Paths A (decision list): not picked. Their code stays in `build.py` as reference only.

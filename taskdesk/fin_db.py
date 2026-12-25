@@ -60,6 +60,18 @@ class FinanceStore:
         return self._cached(("facts", tuple(sorted(projects))),
                             "SELECT * FROM fin_task_facts WHERE project = ANY(%s) ORDER BY id", (list(projects),))
 
+    def efficiency(self) -> list[dict]:
+        """Rows of worker_efficiency (task 2507), with the model's label and sort order."""
+        return self._cached(("efficiency",), "SELECT w.*, coalesce(m.label, w.model) AS label, m.sort"
+                            " FROM worker_efficiency w LEFT JOIN agent_models m ON m.key = w.model"
+                            " ORDER BY w.size, w.review, m.sort, w.model", ())
+
+    def time_results(self) -> list[dict]:
+        """Finished tasks that had a prediction (time_results, task 2507)."""
+        return self._cached(("time_results",), "SELECT task_id, review, first_run_minutes, typical_minutes,"
+                            " limit_minutes, adjustment_id, adjusted_typical_minutes, adjusted_limit_minutes"
+                            " FROM time_results WHERE limit_minutes IS NOT NULL ORDER BY task_id", ())
+
     def ledger(self, include_removed: bool = False) -> list[dict]:
         """fin_ledger rows, newest first."""
         where = "" if include_removed else " WHERE removed_at IS NULL"

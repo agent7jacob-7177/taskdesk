@@ -663,9 +663,11 @@ Contract, data sources, endpoint shape and file owners: `docs/CALENDAR.md`; mock
 
 ## Finance (epic 1584, contract `docs/FINANCE.md`)
 
-- **What it is:** a Finance tab with three views — Spend, Risk and Paths — over the projects and the ways of working.
+- **What it is:** a Finance tab with five views — Spend, Risk, Paths, Usage and Efficiency — over the projects and the
+  ways of working.
   It is read-only, except for the comments on task #1584, which the Paths page embeds.
-- **Routes:** `GET /finance` (Spend), `GET /finance/risk` and `GET /finance/paths`. The projects dropdown sends
+- **Routes:** `GET /finance` (Spend), `GET /finance/risk`, `GET /finance/paths`, `GET /finance/usage` and
+  `GET /finance/efficiency` (`?kind=reviews` for review tasks). The projects dropdown sends
   `?project=KEY` once per chosen project (a comma-joined value works too); none or all chosen means every project.
   The Paths page loads the epic task's notes (`/notes/task/<epic id>`).
 - **Files:** `taskdesk/finance.py` (pure math, tasks 1589-1590); `taskdesk/fin_db.py` and `taskdesk/quota.py`
@@ -673,6 +675,9 @@ Contract, data sources, endpoint shape and file owners: `docs/CALENDAR.md`; mock
   `taskdesk/finance_view.py` (shared view layer) and `finance_spend.py` (task 1593); `finance_risk.py` (task 1594);
   `finance_paths.py` and `finance_apply.py` (task 1595); `taskdesk/templates/finance/`,
   `taskdesk/static/css/finance*.css` and `taskdesk/static/js/finance.js`.
+- **Efficiency (task 2507):** `taskdesk/finance_efficiency.py` over the views `worker_efficiency` and `time_results`
+  (migration 050); its list filters `efficiency`, `accepted`, `predicted` and `pred_part` are in `db._where`. Rules:
+  `docs/FINANCE.md` "Efficiency view".
 - **Data:** SQL 027 (finance, in `db/migrations/000_baseline.sql`): the view `fin_task_facts` and the tables `fin_ledger` and
   `fin_ledger_events`. Prometheus readings for the Claude Max quota and GPU power (electricity). A 60 s cache, and the
   fixed seed 1584 for the simulations.

@@ -9,7 +9,15 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from taskdesk import deps
-from taskdesk.db import DEFAULT_SORT, SORT_KEYS, Database, Filters, project_keys
+from taskdesk.db import (
+    DEFAULT_SORT,
+    EFFICIENCY_GROUP,
+    PREDICTED_PARTS,
+    SORT_KEYS,
+    Database,
+    Filters,
+    project_keys,
+)
 from taskdesk.registry import Registry
 from taskdesk.ui import page_context, templates
 
@@ -21,7 +29,7 @@ STATES = ("all", "open", *OPEN_KEYS, "done", "cancelled")
 TABS = (("all", "All"), ("open", "Open"), ("needs", "Needs you"), ("done", "Done"), ("cancelled", "Cancelled"))
 FILTER_NAMES = ("project", "phase", "assignee", "kind", "q", "week", "origin", "handoff", "due", "scheduled", "done_on",
                 "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after",
-                "done_before")
+                "done_before", "efficiency", "accepted", "predicted", "pred_part")
 ORIGINS = {"new": "New this week", "carried": "Carried over"}
 
 
@@ -114,6 +122,12 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
             chosen[name] = date.fromisoformat(chosen[name]).isoformat() if chosen[name] else ""
         except ValueError:
             chosen[name] = ""
+    # Finance Efficiency (task 2507)
+    chosen["efficiency"] = chosen["efficiency"] if EFFICIENCY_GROUP.fullmatch(chosen["efficiency"]) else ""
+    chosen["accepted"] = "1" if chosen["accepted"] == "1" and chosen["efficiency"] else ""
+    chosen["predicted"] = chosen["predicted"] if chosen["predicted"] in ("work", "review") else ""
+    chosen["pred_part"] = (chosen["pred_part"]
+                           if chosen["predicted"] and chosen["pred_part"] in PREDICTED_PARTS else "")
     chosen["scheduled"] = "1" if chosen["scheduled"] in ("1", "true") else ""
     state = param("state") if param("state") in STATES else "all"
     sort = param("sort") if param("sort").removeprefix("-") in SORT_KEYS else DEFAULT_SORT
@@ -130,7 +144,8 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
 
     filters = Filters(**{name: value or None for name, value in chosen.items()
                          if name not in ("week", "scheduled", "done_on", "costed", "routable", "timed", "has_cost",
-                                         "done_after", "done_before")},
+                                         "done_after", "done_before", "accepted")},
+                      accepted=bool(chosen["accepted"]),
                       costed=bool(chosen["costed"]), routable=bool(chosen["routable"]),
                       timed=bool(chosen["timed"]), has_cost=bool(chosen["has_cost"]),
                       done_after=date.fromisoformat(chosen["done_after"]) if chosen["done_after"] else None,

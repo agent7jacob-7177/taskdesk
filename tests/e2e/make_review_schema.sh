@@ -47,6 +47,9 @@ INSERT INTO fin_ledger SELECT * FROM public.fin_ledger;
 INSERT INTO fin_ledger_events SELECT * FROM public.fin_ledger_events;
 -- Live flow (task 2457): task runs and resource leases
 INSERT INTO agent_task_runs SELECT * FROM public.agent_task_runs;
+-- Finance, Efficiency (task 2507): predictions and their changes
+INSERT INTO task_time_predictions SELECT * FROM public.task_time_predictions;
+INSERT INTO time_adjustments SELECT * FROM public.time_adjustments;
 INSERT INTO resources SELECT * FROM public.resources ON CONFLICT DO NOTHING;  -- a seed may have filled some
 INSERT INTO resource_events SELECT * FROM public.resource_events;
 SELECT setval(pg_get_serial_sequence('${REVIEW_SCHEMA}.fin_ledger', 'id'), (SELECT coalesce(max(id), 0) + 1 FROM fin_ledger), false);

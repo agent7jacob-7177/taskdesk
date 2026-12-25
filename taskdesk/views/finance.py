@@ -1,4 +1,4 @@
-"""Finance tab (task 1592): Spend, Risk and Paths. Read-only GET pages (docs/FINANCE.md).
+"""Finance tab (task 1592): Spend, Risk, Paths, Usage and Efficiency. Read-only GET pages (docs/FINANCE.md).
 
 The projects dropdown works like the Graph tab's: nothing or every project chosen is the default (``sel`` None);
 otherwise ``sel`` is the sorted list of chosen keys. Tasks 1593-1595 fill in the three ``context`` functions; the
@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
-from taskdesk import deps, finance, finance_paths, finance_risk, finance_spend, finance_usage
+from taskdesk import deps, finance, finance_efficiency, finance_paths, finance_risk, finance_spend, finance_usage
 from taskdesk.db import Database, Filters, project_keys
 from taskdesk.fin_db import FinanceStore
 from taskdesk.registry import Registry
@@ -25,6 +25,7 @@ VIEWS = {
     "risk": ("/finance/risk", finance_risk, 1594),
     "paths": ("/finance/paths", finance_paths, 1595),
     "usage": ("/finance/usage", finance_usage, 1796),
+    "efficiency": ("/finance/efficiency", finance_efficiency, 2507),
 }
 _FILTER_NAMES = frozenset(Filters.__dataclass_fields__)
 Db = Annotated[Database, Depends(deps.get_db)]
@@ -69,11 +70,14 @@ def _page(request: Request, db: Database, reg: Registry, view: str):
     names = {p["key"]: p["name"] for p in db.options()["projects"]}
     menu = project_menu(facts, names, selected)
     sel = sorted(selected) if filtered else None
+    extra = {}
+    if module is finance_paths:  # Paths also names the Finance epic (setting finance_epic)
+        extra["finance_task"] = finance_paths.finance_epic(reg)
+    elif module is finance_efficiency:
+        extra["kind"] = request.query_params.get("kind")
     context = {
         **page_context(request, "finance"),
-        # the lanes are the registry's; Paths also names the Finance epic (setting finance_epic)
-        **(module.context(store, sel, lanes=finance.lanes_of(reg), finance_task=finance_paths.finance_epic(reg))
-           if module is finance_paths else module.context(store, sel, lanes=finance.lanes_of(reg))),
+        **module.context(store, sel, lanes=finance.lanes_of(reg), **extra),  # the lanes are the registry's
         "view": view, "path": path, "task": task,
         "projects": menu, "filtered": filtered, "n_selected": len(selected), "sel": sel,
     }
@@ -98,3 +102,8 @@ def finance_paths_page(request: Request, db: Db, reg: Reg):
 @router.get("/finance/usage", response_class=HTMLResponse)
 def finance_usage_page(request: Request, db: Db, reg: Reg):
     return _page(request, db, reg, "usage")
+
+
+@router.get("/finance/efficiency", response_class=HTMLResponse)
+def finance_efficiency_page(request: Request, db: Db, reg: Reg):
+    return _page(request, db, reg, "efficiency")
