@@ -54,13 +54,11 @@
     </div>
     {% if prediction %}
     <div class="predbox{{ ' thin' if prediction.thin }}" id="prediction-{{ task.id }}">
-      <div class="predmain">
-        <span>Usually <b>{{ prediction.typical }}</b>, 9 in 10 within <b>{{ prediction.limit }}</b></span>
-        <span class="predmeta">({{ prediction.similar }} similar {{ "task" if prediction.similar == 1 else "tasks" }}{% if prediction.thin %}, few similar tasks{% endif %})</span>
-        {% if prediction.real %}<span class="predreal">· real <b>{{ prediction.real }}</b></span>{% endif %}
-      </div>
-      {% if prediction.adjusted %}
-      <div class="predadj">changed by {{ prediction.adjusted_by }}: {{ prediction.adjustment_reason }}</div>
+      {% if prediction.real %}<p>Took <b>{{ prediction.real }}</b>{% if prediction.model %} with {{ prediction.model }}{% endif %}</p>{% endif %}
+      {% if prediction.typical %}
+      <p>{{ "Expected" if prediction.real or prediction.adjusted else "Usually" }} <b>{{ prediction.typical }}</b>{% if prediction.limit %}, 9 in 10 within <b>{{ prediction.limit }}</b>{% endif %}{% if prediction.model and not prediction.real %} with {{ prediction.model }}{% endif %}</p>
+      {% if prediction.adjusted %}<p class="predmeta">changed by {{ prediction.adjusted_by }}: {{ prediction.reason }}{% if prediction.predicted %} (predicted {{ prediction.before }}){% endif %}</p>
+      {% elif prediction.predicted %}<p class="predmeta">{% if prediction.thin %}rough: only {{ prediction.similar }} similar task{{ "" if prediction.similar == 1 else "s" }}{% else %}from {{ prediction.similar }} similar tasks{% endif %}</p>{% endif %}
       {% endif %}
     </div>
     {% endif %}

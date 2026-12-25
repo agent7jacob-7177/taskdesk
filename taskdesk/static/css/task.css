@@ -17,12 +17,9 @@
   margin: 0 0 12px; padding: 9px 12px; border-radius: var(--r-card); font-size: var(--fs-md);
   background: var(--surf2); border: 1px solid var(--bd); color: var(--tx);
 }
+.predbox p { margin: 0; overflow-wrap: anywhere; }
 .predbox.thin { color: var(--mut); }
-.predmain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.predmeta { font-size: var(--fs-sm); color: var(--mut); }
-.predreal { font-size: var(--fs-sm); color: var(--done); }
-.predbox.thin .predreal { color: var(--mut); }
-.predadj { margin-top: 4px; font-size: var(--fs-sm); color: var(--mut); overflow-wrap: anywhere; }
+.predmeta { margin-top: 2px; font-size: var(--fs-sm); color: var(--mut); }
 
 /* result / error */
 .resbox, .errbox {

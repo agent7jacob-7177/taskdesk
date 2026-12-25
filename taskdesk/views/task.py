@@ -152,34 +152,33 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true" and "HX-History-Restore-Request" not in request.headers
 
 
-def _fmt_minutes(value) -> str:
-    m = float(value)
-    if m < 1:
-        return f"{m:.1f} min"
-    return f"{round(m)} min"
+THIN = 20  # fewer similar tasks than this: the expected time is shown pale
+
+
+def _minutes(value) -> str | None:
+    if value is None:
+        return None
+    m = round(float(value))
+    return "under 1 min" if m < 1 else f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d}"
 
 
 def _prediction_context(db: Database, task: dict) -> dict | None:
     row = db.task_time_prediction(task["id"])
-    if row is None or row.get("typical_minutes") is None or row.get("limit_minutes") is None:
+    if row is None or (row["adjusted_typical_minutes"] is None and row["real_minutes"] is None):
         return None
-    adj = row.get("adjustment_id") is not None
-    adj_typ = row.get("adjusted_typical_minutes")
-    adj_lim = row.get("adjusted_limit_minutes")
-    typ = adj_typ if adj and adj_typ is not None else row["typical_minutes"]
-    lim = adj_lim if adj and adj_lim is not None else row["limit_minutes"]
-    similar = int(row.get("similar_tasks") or 0)
-    thin = similar < 20
-    real = row.get("real_minutes")
+    similar = row["similar_tasks"] or 0
     return {
-        "typical": _fmt_minutes(typ),
-        "limit": _fmt_minutes(lim),
+        "typical": _minutes(row["adjusted_typical_minutes"]),
+        "limit": _minutes(row["adjusted_limit_minutes"]),
+        "before": _minutes(row["typical_minutes"]),
+        "real": _minutes(row["real_minutes"]),
+        "model": row["model"],
         "similar": similar,
-        "thin": thin,
-        "adjusted": adj,
-        "adjusted_by": row.get("adjusted_by") or "",
-        "adjustment_reason": row.get("adjustment_reason") or "",
-        "real": _fmt_minutes(real) if real is not None else None,
+        "predicted": row["typical_minutes"] is not None,
+        "thin": row["typical_minutes"] is not None and row["adjustment_id"] is None and similar < THIN,
+        "adjusted": row["adjustment_id"] is not None,
+        "adjusted_by": row["adjusted_by"],
+        "reason": row["adjustment_reason"],
     }
 
 
