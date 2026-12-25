@@ -38,8 +38,8 @@
   font-size: var(--fs-xs); line-height: 16px; color: var(--c, var(--mut)); }
 .lv-sub { flex: none; display: flex; align-items: center; gap: 7px; height: 18px; margin-top: 6px; font-size: var(--fs-sm);
   font-weight: 600; color: var(--mut); white-space: nowrap; }
-/* live.js sets flex-grow to the number of cards, so a fuller section gets more of the main box; 29px is the heading. */
-.lv-sec { flex: 1 1 29px; display: flex; flex-direction: column; min-height: 0; }
+/* live.js shares the main box: flex-grow by the number of cards, on a basis of the heading and one card. */
+.lv-sec { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
 
 .lv-list { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; min-height: 0; margin-top: 5px; overflow: hidden; }
 .lv-cd { flex: none; display: flex; align-items: center; gap: 6px; height: 24px; min-width: 0; padding: 0 7px;

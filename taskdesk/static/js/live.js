@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const POLL_MS = 2000, RELOAD_MS = 60000, STALE_MS = 30000, TIMEOUT_MS = 10000;
-  const CARD = 24, TWO = 37, GAP = 4, MORE = 16;  // px, as in live.css
+  const CARD = 24, TWO = 37, GAP = 4, MORE = 16, HEADING = 29;  // px, as in live.css
   const COLOUR = {waiting: "s-hold", running: "s-prog", blocked: "s-prob", review: "s-todo", done: "s-done", needs: "s-needs"};
   const SUB = {Person: "to do", Project: "active", Task: "running", Lane: "busy", Agent: "agents", Worker: "working",
     Model: "in use", Resource: "leased", Evidence: "pull requests"};
@@ -247,7 +247,11 @@
     }
     // Set every share before measuring any list.
     const sections = [[waiting, wait], [review, awake], [unplaced, lost.filter((c) => !c.quiet)]];
-    for (const [part, items] of sections) part.node.style.flexGrow = String(Math.max(1, items.length));
+    for (const [part, items] of sections) {
+      const n = items.length, least = n > 1 ? CARD + GAP + MORE : n * CARD;  // one card, and "+N more" under it
+      part.node.style.flexGrow = String(Math.max(1, n));
+      part.node.style.flexBasis = `${HEADING + least}px`;
+    }
     for (const [part, items] of sections) fill(part.list, items);
     fill(finishedList, done);
     drawFacts();
