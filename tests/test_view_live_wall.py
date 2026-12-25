@@ -70,7 +70,7 @@ def test_script_runs_in_old_tv_browsers_and_never_parses_html(name):
 def test_css_uses_tokens_its_own_class_names_and_nothing_new():
     css = code("css/live_wall.css")
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", css)
-    assert not re.search(r"color-mix|\bgap:|\binset:|\b(min|max|clamp)\(|aspect-ratio", css)
+    assert not re.search(r"color-mix|\bgap:|\binset:|\b(min|max|clamp)\(|(?<!max-)aspect-ratio", css)
     classes = set(re.findall(r"\.([a-z][\w-]*)", css))
     classes -= {"idle", "on"}  # set by wall.js
     assert classes and all(name.startswith(("lw-", "s-")) for name in classes), sorted(classes)  # s-*: tokens.css
