@@ -124,7 +124,7 @@ COMMENT ON COLUMN agent_task_events.actor IS
   'Agent or person that triggered the event.';
 
 COMMENT ON COLUMN agent_task_events.kind IS
-  'Event type (for example created, claimed, started, closed, note).';
+  'Event type (for example created, held, claimed, started, commented, done).';
 
 COMMENT ON COLUMN agent_task_events.detail IS
   'Optional human-readable detail or note text.';
@@ -152,7 +152,7 @@ COMMENT ON COLUMN resources.key IS
   'Unique resource identifier in kind:name form.';
 
 COMMENT ON COLUMN resources.kind IS
-  'Resource category (for example gpu, emulator, simulator, chrome, build).';
+  'Resource category (for example gpu, emulator, sim, chrome, build).';
 
 COMMENT ON COLUMN resources.host IS
   'Host key where this resource is located (entity_agents.key / entity_hosts.key).';
@@ -198,7 +198,7 @@ COMMENT ON COLUMN entity_agents.person_key IS
   'Person this lane or entry belongs to (entity_people.key).';
 
 COMMENT ON COLUMN entity_agents.host_key IS
-  'Host this lane or agent belongs to (entity_agents.key or entity_hosts.key).';
+  'Agent this lane belongs to (entity_agents.key). The machine is in runs_on.';
 
 -- Columns: entity_workers -------------------------------------------------------------------------------------------
 
