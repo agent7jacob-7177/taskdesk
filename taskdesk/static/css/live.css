@@ -1,0 +1,80 @@
+/* Live flow (task 2456). Colours come from tokens.css only; every class starts with lv-.
+   Card and "+N more" heights are fixed: static/js/live.js counts with the same numbers (CARD, TWO, GAP, MORE). */
+.lv-page { display: flex; flex-direction: column; gap: 10px; padding-bottom: 18px; min-width: 0; }
+.lv-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between;
+  font-size: var(--fs-sm); color: var(--mut); }
+.lv-fresh { padding: 3px 10px; border: 1px solid var(--bd); border-radius: var(--r-pill); font-variant-numeric: tabular-nums; }
+.lv-fresh.lv-stale { color: var(--prob); border-color: var(--prob); font-weight: 650; }
+.lv-key { display: flex; flex-wrap: wrap; gap: 12px; }
+.lv-key i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: var(--r-pill); background: var(--c); }
+
+.lv-strip { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; }
+.lv-count { min-width: 0; padding: 5px 9px; border: 1px solid var(--bd); border-radius: var(--r-btn); background: var(--surf2);
+  color: var(--mut); font-size: var(--fs-xs); white-space: nowrap; }
+.lv-count span, .lv-count b, .lv-count small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.lv-count b { font-size: var(--fs-lg); color: var(--tx); }
+.lv-count small { font-size: var(--fs-xs); }
+.lv-count.s-prob { border-color: var(--c); }
+
+/* Four columns: machines, the person and the main lane, machines and finished work, facts. The height depends on the
+   window and on the number of boxes, never on what is in them. */
+.lv-board { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr) minmax(0, 1.06fr) minmax(0, .92fr);
+  grid-template-rows: minmax(0, 1fr); column-gap: 24px; --lv-rows: 3;
+  height: max(560px, calc(var(--lv-rows) * 140px), calc(100vh - 205px)); }
+.lv-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.lv-bx { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  padding: 9px 11px; border: 1px solid var(--bd); border-radius: var(--r-lg); background: var(--surf); }
+.lv-bx.lv-on { border-color: var(--c); }
+.lv-owner { flex: 0 0 104px; }
+/* The machines above finished work are the smaller ones: room for one card or "+N more" each. */
+.lv-col:nth-child(3) .lv-bx[data-host] { flex: 0 0 112px; }
+.lv-tag { flex: none; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--mut); }
+.lv-head { flex: none; display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
+.lv-name { flex: none; max-width: 70%; font-size: var(--fs-base); font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+.lv-note { margin-left: auto; min-width: 0; font-size: var(--fs-xs); color: var(--mut); overflow: hidden; text-overflow: ellipsis; }
+.lv-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--hold); }
+.lv-dot.lv-up { background: var(--done); }
+.lv-chips { flex: none; display: flex; gap: 5px; height: 18px; margin-top: 4px; overflow: hidden; white-space: nowrap; }
+.lv-chip { flex: none; padding: 0 7px; border: 1px solid var(--c, var(--bd)); border-radius: var(--r-xs);
+  font-size: var(--fs-xs); line-height: 16px; color: var(--c, var(--mut)); }
+.lv-sub { flex: none; display: flex; align-items: center; gap: 7px; height: 18px; margin-top: 6px; font-size: var(--fs-sm);
+  font-weight: 600; color: var(--mut); white-space: nowrap; }
+/* live.js shares the main box: flex-grow by the number of cards, on a basis of the heading and one card. */
+.lv-sec { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+
+.lv-list { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; min-height: 0; margin-top: 5px; overflow: hidden; }
+.lv-cd { flex: none; display: flex; align-items: center; gap: 6px; height: 24px; min-width: 0; padding: 0 7px;
+  border: 1px solid var(--c); border-left-width: 4px; border-radius: var(--r-sm); background: var(--surf3); font-size: var(--fs-sm); }
+.lv-id { flex: none; font: 600 var(--fs-xs) var(--font-mono); color: var(--c); }
+.lv-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lv-extra { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--fs-2xs); color: var(--mut); }
+.lv-two .lv-cd { height: 37px; }
+.lv-two .lv-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
+  line-height: 1.25; overflow-wrap: anywhere; }
+.lv-more { flex: none; height: 16px; padding-left: 3px; font-size: var(--fs-xs); line-height: 16px; color: var(--mut); }
+
+.lv-latest { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 4px;
+  font-size: var(--fs-sm); line-height: 1.35; color: var(--mut); overflow-wrap: anywhere; }
+
+.lv-facts-head { flex: none; font-size: var(--fs-base); }
+.lv-fact { flex: none; margin-top: 8px; padding: 1px 0 1px 9px; border-left: 3px solid var(--c); font-size: var(--fs-sm);
+  line-height: 1.35; }
+.lv-fact time { display: block; font-size: var(--fs-2xs); color: var(--mut); }
+.lv-fact p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.lv-fact strong { color: var(--c); font-weight: 600; }
+.lv-facts .lv-list { gap: 0; margin-top: 0; }
+.lv-facts .lv-more { margin-top: 6px; }
+
+
+/* Narrow windows: stacked boxes of a set height, so nothing scrolls sideways. The phone layout is task 2457. */
+@media (max-width: 1099.98px) {
+  .lv-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lv-board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; gap: 10px; height: auto; }
+  .lv-bx, .lv-col:nth-child(3) .lv-bx[data-host] { flex: 0 0 240px; }
+  .lv-owner { flex-basis: 104px; }
+  .lv-main, .lv-facts { flex-basis: 520px; }
+}
+@media (max-width: 719.98px) {
+  .lv-board { grid-template-columns: minmax(0, 1fr); }
+}
