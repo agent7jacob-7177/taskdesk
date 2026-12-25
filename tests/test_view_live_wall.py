@@ -66,5 +66,5 @@ def test_css_uses_tokens_its_own_class_names_and_nothing_new():
     assert not re.search(r"color-mix|\bgap:|\binset:|\b(min|max|clamp)\(|(?<!max-)aspect-ratio", css)
     classes = set(re.findall(r"\.([a-z][\w-]*)", css))
     assert classes and all(name.startswith(("lw-", "s-")) for name in classes), sorted(classes)  # s-*: tokens.css
-    sizes = [float(n) for n in re.findall(r"font(?:-size)?:[^;}]*?([\d.]+)vh", css)]
+    sizes = [float(n) for n in re.findall(r"font(?:-size)?:[^;}]*?calc\(([\d.]+) \* var\(--u\)\)", css)]
     assert sizes and min(sizes) >= 2
