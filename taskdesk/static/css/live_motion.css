@@ -19,7 +19,7 @@
 .lv-follow::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-sm); }
 .lv-follow:focus-visible { outline: none; }
 .lv-follow:focus-visible::after { outline: 2px solid var(--acc); outline-offset: -2px; }
-.lv-cd a { position: relative; z-index: 1; text-decoration: none; }
+.lv-cd a[href] { position: relative; z-index: 1; text-decoration: none; }
 .lv-cd a:focus-visible, .lv-fact:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 .lv-extra[href] { text-decoration: underline; }
 .lv-cd.lv-sel { outline: 2px solid var(--tx); outline-offset: -2px; }

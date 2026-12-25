@@ -2,7 +2,7 @@
    each draw: measure() before anything changes, glide() after all lists are filled, wires() for the lines. */
 window.lvMotion = (page, board) => {
   "use strict";
-  const GLIDE_MS = 1000, STAGGER_MS = 160, BULGE = 34, MOST = 5;
+  const GLIDE_MS = 1000, STAGGER_MS = 160, BULGE = 34, ALL_STARTED_MS = 800, WIDEST = 170;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const narrow = window.matchMedia("(max-width: 1099.98px)");
 
@@ -41,9 +41,9 @@ window.lvMotion = (page, board) => {
     return before;
   }
 
-  // One card's way. `turn` keeps cards of the same update apart: each starts later and swings further to the left of
-  // its direction, so cards going opposite ways pass on opposite sides.
-  function fly(id, node, from, to, list, turn) {
+  // One card's way. `turn` of `all` keeps cards of the same update apart: each starts later and swings further to the
+  // left of its direction, so cards going opposite ways pass on opposite sides. Many cards share the same spread.
+  function fly(id, node, from, to, list, turn, all) {
     const ghost = node.cloneNode(true);
     delete ghost.dataset.id;
     delete ghost.dataset.away;
@@ -60,8 +60,8 @@ window.lvMotion = (page, board) => {
     flying.set(id, {ghost, node});
 
     const dx = from.rect.x - to.rect.x, dy = from.rect.y - to.rect.y, far = Math.hypot(dx, dy) || 1;
-    const swing = Math.min(turn, MOST) * BULGE, sx = -dy / far * swing, sy = dx / far * swing;
-    const timing = {duration: GLIDE_MS, delay: Math.min(turn, MOST) * STAGGER_MS, easing: "ease-in-out", fill: "both"};
+    const others = Math.max(1, all - 1), swing = turn * Math.min(BULGE, WIDEST / others), sx = -dy / far * swing, sy = dx / far * swing;
+    const timing = {duration: GLIDE_MS, delay: turn * Math.min(STAGGER_MS, ALL_STARTED_MS / others), easing: "ease-in-out", fill: "both"};
     const way = ghost.animate([
       {transform: `translate(${dx}px, ${dy}px)`, width: `${from.rect.w}px`, height: `${from.rect.h}px`},
       {transform: `translate(${dx / 2 + sx}px, ${dy / 2 + sy}px)`},
@@ -85,13 +85,13 @@ window.lvMotion = (page, board) => {
     }
     movers.sort((a, b) => a.old.rect.y - b.old.rect.y || a.old.rect.x - b.old.rect.x || a.id - b.id);
     movers.forEach((m) => land(m.id));  // first, so that no card is measured while another copy still hides it
-    let turn = 0;
+    const flights = [];
     for (const {id, node, list, old} of movers) {
       const shown = node.isConnected, end = shown ? node : list.more;
       if ((!shown && !old.shown) || !end.isConnected) continue;  // "+N more" to "+N more": nothing to see
-      fly(id, node, old, {shown, rect: rect(end)}, list, turn);
-      turn += 1;
+      flights.push([id, node, old, {shown, rect: rect(end)}, list]);
     }
+    flights.forEach((flight, turn) => fly(...flight, turn, flights.length));
     return movers.map((m) => ({id: m.id, from: m.old.list, to: m.list}));
   }
 

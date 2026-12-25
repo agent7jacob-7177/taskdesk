@@ -211,6 +211,7 @@ def walk(browser, html, csp, errors):
     step(page, world, "into +N more", [(201, "waiting", None, "queued on")])
     check("into +N more: #201 is hidden", not page.locator('.lv-cd[data-id="201"]').count())
     step(page, world, "two swap machines", [(202, "running", "box-b"), (102, "running", "box-c")])
+    step(page, world, "eight at once", [(i, "running", "box-a") for i in range(118, 126)])
     if SHOTS:
         page.screenshot(path=SHOTS / "desktop.png")
 
@@ -243,6 +244,12 @@ def walk(browser, html, csp, errors):
     check("follow: so does the facts heading", page.locator(".lv-facts-head a").get_attribute("href") == "/task/101")
     card.click(position={"x": 120, "y": 8})
     check("follow: clicked again, clear", not page.locator(".lv-dim, .lv-sel").count())
+
+    for i, label in ((103, "blocked"), (130, "model name")):
+        at = page.locator(f'.lv-cd[data-id="{i}"] .lv-extra').bounding_box()
+        page.mouse.click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)  # the follow button covers the label
+        check(f"follow: a click on the {label} counts too", page.locator(f'.lv-cd.lv-sel[data-id="{i}"]').count() == 1)
+        page.keyboard.press("Escape")
 
     button = page.locator('.lv-cd[data-id="103"] button')
     button.focus()
@@ -295,6 +302,26 @@ def walk(browser, html, csp, errors):
     updated(page, world)
     check("tab return: no glide", not ghosts(page) and in_box(page, 106, '[data-host="box-a"]'))
     step(page, world, "the update after it", [(107, "running", "box-b")])
+
+    # A tab hidden and shown again while the data is on its way
+    page.evaluate("""() => {
+      const real = window.fetch;
+      window.fetch = async (url, options) => {
+        const response = await real(url, options);
+        if (url === '/live/data' && window.gate) { window.waiting = true; await window.gate; }
+        return response;
+      };
+      window.gate = new Promise(open => { window.open_gate = () => { window.gate = null; open(); }; });
+    }""")
+    world.move(108, "running", "box-b")
+    page.wait_for_function("() => window.waiting", timeout=15000)
+    page.evaluate(hide, True)
+    world.move(109, "running", "box-b")
+    page.evaluate(hide, False)
+    page.evaluate("() => window.open_gate()")
+    updated(page, world)
+    check("answer from before the hide: what changed while hidden does not glide",
+          not ghosts(page) and in_box(page, 109, '[data-host="box-b"]'), ghosts(page))
 
     # Resize
     before = page.get_attribute('[data-line="box-b"]', "d")

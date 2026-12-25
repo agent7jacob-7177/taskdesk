@@ -402,7 +402,7 @@
   }
 
   /* ---------- staying current ---------- */
-  let timer = 0, busy = false, loadedAt = 0, answeredAt = Date.now(), failed = false, held = 0;
+  let timer = 0, busy = false, loadedAt = 0, answeredAt = Date.now(), failed = false, held = 0, returns = 0;
 
   // A fact that was not there lights the counts it uses and the line it travels along.
   function announce(next) {
@@ -445,8 +445,12 @@
       // Nothing moves under the pointer: an update waits while a card is hovered, for a few polls at most.
       if (load && doc && !still && held < HELD_POLLS && board.querySelector(".lv-cd:hover")) held += 1;
       else if (load) {
+        const asked = returns;
         apply(await get("/live/data"));
-        loadedAt = Date.now();
+        // Asked for before the tab came back: it may lack what changed since, so that appears without movement too.
+        const old = asked !== returns;
+        still = still || old;
+        loadedAt = old ? 0 : Date.now();
         held = 0;
       }
       failed = false;
@@ -475,6 +479,7 @@
       motion.stop();
       return;
     }
+    returns += 1;
     loadedAt = 0;  // catch up now
     age();
     poll();
@@ -497,7 +502,7 @@
     redraw();
   });
   board.addEventListener("click", (event) => {
-    if (event.target.closest("a")) return;
+    if (event.target.closest("a[href]")) return;
     const node = event.target.closest(".lv-cd[data-id], .lv-fact[data-task]");
     if (node) followTask(Number(node.dataset.id || node.dataset.task));
   });
