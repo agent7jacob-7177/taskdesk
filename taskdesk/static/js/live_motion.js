@@ -96,9 +96,9 @@ window.lvMotion = (page, board) => {
   }
 
   /* ---------- lines ---------- */
-  // After the columns: live.css counts them with nth-child. Parsed as HTML, the svg element brings its own namespace.
-  board.insertAdjacentHTML("beforeend", '<svg class="lv-wires" aria-hidden="true"></svg>');
-  const svg = board.lastElementChild;
+  // The template's svg, moved behind the columns: live.css counts them with nth-child.
+  const svg = board.querySelector(".lv-wires");
+  board.append(svg);
   const paths = new Map();  // line key -> path
   const hot = new Map();    // line key -> {colour, until}: something is moving along it
   let working = new Set(), cooling = 0;
