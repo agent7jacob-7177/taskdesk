@@ -17,7 +17,7 @@
   <script src="/static/js/clock.js" defer></script>
   <script src="/static/js/wall.js" defer></script>
 </head>
-<body>
+<body{% if turn_s %} data-wall-turn="{{ turn_s }}" data-wall-next="{{ turn_next }}"{% endif %}>
   <main class="wstage">
     <div class="wc tl"><div class="wname">{{ reg.main_name }}</div><div class="wsub">{{ chart.span }}</div>
       <div class="wsub" data-wall-date>{{ chart.date }}</div>

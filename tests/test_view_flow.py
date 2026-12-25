@@ -257,6 +257,8 @@ def test_clock_wall_view(client, db):
     assert re.search(r'data-wall-date>\w+day \d{1,2} \w+</div>', html)
     assert 'class="wallpage" data-theme="light">' in client.get("/graph/clock/wall?theme=light").text
     assert 'class="wallpage">' in client.get("/graph/clock/wall?theme=auto").text
+    assert "data-wall-turn" not in html
+    assert 'data-wall-next="/wall"' in client.get("/graph/clock/wall?turns=1").text  # task 2546
     assert 'data-theme="dark"' in client.get("/graph/clock/wall", params={"theme": '"><x'}).text
     live = client.get("/graph/clock/wall/live").text
     assert live.lstrip().startswith('<div id="flow-wall"') and "<html" not in live and "<script" not in live
