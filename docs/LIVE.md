@@ -221,6 +221,10 @@ task's previous fact is dropped, and a main task and its lane copy started withi
   fact follows that task. The same click again, or Escape, clears.
 - While a card is hovered a waiting update is held, for 3 polls at most.
 
+**Phones (820 px and narrower).** One column in this order: the person, busy machines, idle machines (one line, plus
+their quiet count), the main lane, finished work, facts. A box is as high as its cards: at most 4 per machine, 3 waiting,
+3 in review, 5 finished and 6 facts, then "+N more".
+
 `uv run --with playwright python tests/e2e/live_motion.py [screenshot dir]` checks this in Chromium with made-up
 documents (no server or database).
 

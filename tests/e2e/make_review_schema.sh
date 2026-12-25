@@ -27,7 +27,10 @@ SET search_path TO ${REVIEW_SCHEMA};
 $FILES
 $SEEDS
 INSERT INTO agent_projects SELECT * FROM public.agent_projects;
+-- rows older than the size rule (037) have no size; the guard is off for this copy only, in ${REVIEW_SCHEMA}
+ALTER TABLE ${REVIEW_SCHEMA}.agent_tasks DISABLE TRIGGER agent_tasks_size_guard;
 INSERT INTO agent_tasks SELECT * FROM public.agent_tasks;
+ALTER TABLE ${REVIEW_SCHEMA}.agent_tasks ENABLE TRIGGER agent_tasks_size_guard;
 INSERT INTO agent_task_deps SELECT * FROM public.agent_task_deps;
 INSERT INTO agent_task_events SELECT * FROM public.agent_task_events;
 -- columns listed: the copy gets them in migration order (008, then 014), public may differ
@@ -44,7 +47,7 @@ INSERT INTO fin_ledger SELECT * FROM public.fin_ledger;
 INSERT INTO fin_ledger_events SELECT * FROM public.fin_ledger_events;
 -- Live flow (task 2457): task runs and resource leases
 INSERT INTO agent_task_runs SELECT * FROM public.agent_task_runs;
-INSERT INTO resources SELECT * FROM public.resources;
+INSERT INTO resources SELECT * FROM public.resources ON CONFLICT DO NOTHING;  -- a seed may have filled some
 INSERT INTO resource_events SELECT * FROM public.resource_events;
 SELECT setval(pg_get_serial_sequence('${REVIEW_SCHEMA}.fin_ledger', 'id'), (SELECT coalesce(max(id), 0) + 1 FROM fin_ledger), false);
 SELECT setval(pg_get_serial_sequence('${REVIEW_SCHEMA}.fin_ledger_events', 'id'), (SELECT coalesce(max(id), 0) + 1 FROM fin_ledger_events), false);

@@ -378,6 +378,18 @@ def phone(browser, html, csp, errors):
         }""")
         check(f"phone {width}px: tap targets >= 32px", tap_ok)
 
+        cut = page.evaluate("""() => [...document.querySelectorAll('.lv-bx, .lv-list')]
+          .filter((n) => n.scrollHeight > n.clientHeight + 1).map((n) => n.className)""")
+        check(f"phone {width}px: nothing cut off", not cut, cut)
+
+        counted = page.evaluate("""() => [...document.querySelectorAll('.lv-list')].reduce((sum, list) => {
+          if (list.closest('.lv-facts')) return sum;
+          const more = list.querySelector('.lv-more');
+          return sum + list.querySelectorAll('.lv-cd').length + (more ? Number(/\\d+/.exec(more.textContent)[0]) : 0);
+        }, 0)""")
+        drawn = sum(not c["quiet"] for c in world.doc()["cards"])
+        check(f"phone {width}px: every card drawn or counted", counted == drawn, (counted, drawn))
+
         bottom_ok = page.evaluate("""() => {
           window.scrollTo(0, document.body.scrollHeight);
           const nav = document.querySelector('.bnav');

@@ -341,7 +341,7 @@
     for (const [part, items] of sections) {
       const n = items.length, least = n > 1 ? CARD + GAP + MORE : n * CARD;  // one card, and "+N more" under it
       part.node.style.flexGrow = String(Math.max(1, n));
-      part.node.style.flexBasis = `${HEADING + least}px`;
+      part.node.style.flexBasis = phone.matches ? "auto" : `${HEADING + least}px`;
     }
     for (const [part, items, limit] of sections) fill(part.list, items, limit);
     fill(finishedList, done, 5);
