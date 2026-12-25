@@ -23,13 +23,14 @@ DEMO = DB_DIR / "seed" / "demo"
 DEMO_SCHEMA = f"taskdesk_test_{SCHEMA.split('_')[2]}_{int(SCHEMA.split('_')[3]) + 1}"
 ANCHORS = dict(re.findall(r"^anchor: (.+?) = (.+?)\s*$", (DEMO / "README.md").read_text(), re.M))
 
-STATUSES = {"done": 92, "running": 6, "queued": 13, "hold": 12, "failed": 3, "blocked": 3, "cancelled": 4}
-ROWS = {"agent_tasks": 133, "agent_task_events": 395, "agent_task_deps": 5, "agent_task_runs": 50,
+STATUSES = {"done": 95, "running": 6, "queued": 14, "hold": 12, "failed": 3, "blocked": 3, "cancelled": 4}
+ROWS = {"agent_tasks": 137, "agent_task_events": 405, "agent_task_deps": 5, "agent_task_runs": 53,
         "agent_notes": 18, "agent_project_events": 8, "agent_projects": 7, "agent_task_attachments": 2,
         "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1}
 
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
-SCREENS = ["/board", "/list", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}", "/graph",
+SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
+           "/graph",
            "/graph/now", "/graph/lanes", "/graph/clock", "/graph/clock/wall", "/graph/inout", "/calendar",
            f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/scheduled", "/scheduled/{job}", "/finance",
            "/finance/risk", "/finance/paths", "/task/{task}/attachments", "/notes/task/{task}",

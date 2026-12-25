@@ -102,6 +102,8 @@ T3 implements it; ids are fixed, paths with `{anchor ...}` are resolved from `db
 | `wiki-page` | `/wiki/<a page>` | desktop |
 | `wiki-search` | `/wiki/search?q=<term>` | desktop |
 | `login` | `/login` | desktop |
+| `live` | `/live` | desktop, Live flow |
+| `live-phone` | `/live` | phone |
 | `graph-week` | `/graph` | desktop, Tasks this week |
 | `graph-now` | `/graph/now` | desktop, the landing page |
 | `graph-lanes` | `/graph/lanes` | desktop |

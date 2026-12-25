@@ -116,6 +116,21 @@ theme = "light"
 open_lan = false
 
 [[shot]]
+id = "live"
+path = "/live"
+viewport = "desktop"
+theme = "light"
+# live.js draws the cards from /live/data after the page has loaded
+wait = [".lv-cd[data-id]"]
+
+[[shot]]
+id = "live-phone"
+path = "/live"
+viewport = "phone"
+theme = "light"
+wait = [".lv-cd[data-id]"]
+
+[[shot]]
 id = "graph-week"
 path = "/graph"
 viewport = "desktop"

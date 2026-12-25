@@ -1,11 +1,54 @@
 # Graph
 
-The Graph tab shows two things. "Tasks this week" is a Sankey chart of every task worked on in the last 7 days, showing
-where they came from and where they ended up. The other views track the main agent's work: the Heartbeat rail ("now"),
-swimlanes ("lanes"), a 24-hour dial ("clock") with its wall view, and a bow-tie of the last 7 days ("week"). The app's
-root page `/` and the logo open the "now" view. On "Tasks this week" every count and every chart part links to `/list`
-with the same filters, so the list shows exactly those tasks; on the other views a task's mark opens the task itself.
-Live parts refresh on the minute.
+The Graph tab shows three things. "Live flow" shows what every machine is doing now. "Tasks this week" is a Sankey
+chart of every task worked on in the last 7 days, showing where they came from and where they ended up. The other views
+track the main agent's work: the Heartbeat rail ("now"), swimlanes ("lanes"), a 24-hour dial ("clock") with its wall
+view, and a bow-tie of the last 7 days ("week"). The app's root page `/` and the logo open the "now" view. On "Tasks
+this week" every count and every chart part links to `/list` with the same filters, so the list shows exactly those
+tasks; on the main agent's views a task's mark opens the task itself. The live parts of the main agent's views refresh
+on the minute; "Live flow" follows changes within seconds.
+
+## Live flow
+
+![The Live flow page: counts, machine boxes with task cards, the main lane, finished work and recent facts](../shots/live.png)
+
+Route `/live` · template `taskdesk/templates/live/page.html` · view `taskdesk/views/live.py`
+
+**Purpose.** See what every machine is doing now, and how tasks move from the main lane to a machine, back for review
+and on to finished work. The owner opens this to watch the work as it happens. The rules behind the page are in
+[docs/LIVE.md](https://github.com/agent7jacob-7177/taskdesk/blob/main/docs/LIVE.md).
+
+**What you see.**
+
+- A line that says how long ago the page was last updated, and a color key: waiting, running, in review, blocked,
+  done.
+- A strip of counts: Person, Project, Task, Lane, Agent, Worker, Model, Host, Resource, Evidence and Rule. Most count
+  what is busy now. Rule counts the broken working rules and names them.
+- A box for each machine, with its role, its running and blocked tasks as cards, and chips for quiet cards and leased
+  resources. A card shows the task number and title, and can show the model at work or "blocked".
+- A box for the person: how many tasks wait for them, and the newest one.
+- The main lane: tasks that wait to start and tasks that are back for review. A running or blocked task with no known
+  machine also shows here.
+- Finished work: tasks done in the last hour, each with the short name of its pull request or result.
+- "What just happened": facts of the last hour, newest first, such as which worker picked up a task or what proves it
+  is done.
+- A card with no sign of life for more than 3 hours is quiet. It is counted in a "quiet" chip and not as busy.
+- On a wide screen, lines join the main lane to the machines, to finished work and to the person. A line is dashed
+  while its machine works. Cards glide when they move to another box.
+
+**What you can do.** Click a count to dim the boxes it is not about. Click a card or a fact to follow that task: its
+card stays bright and the fact list shows only its facts. The same click again, or Escape, clears. The task number on a
+card opens the task, and the pull request name on a finished card opens the pull request. The page only reads.
+
+**Data.** `agent_tasks`, `agent_task_events`, `agent_task_runs`, `agent_task_deps`, `agent_notes`, the entity tables,
+`resource_board`, `resource_events` and `rule_violations`. Reads are in `LiveStore` (`taskdesk/live_db.py`), and
+`taskdesk/live.py` builds the cards, counts and facts. The page asks `/live/version` every 2 seconds and loads
+`/live/data` when the version changes, and at least every 60 seconds.
+
+**On a phone.** One column: the person, busy machines, idle machines, the main lane, finished work, facts. A long box
+shows its first cards and then "+N more". No lines are drawn.
+
+![The Live flow page on a phone](../shots/live-phone.png)
 
 ## Tasks this week
 
