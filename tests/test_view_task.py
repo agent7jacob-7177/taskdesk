@@ -359,3 +359,60 @@ def test_panel_links_project_and_loads_comments(client, data, db):
     assert page.index(f'id="comments-{task_id}"') < page.index(f'id="hist-h-{task_id}"')
     no_project = panel(client, make(data))
     assert 'class="plink"' not in no_project
+
+
+def predict(db, task_id, typical, limit, similar, model="m-test"):
+    db.execute("INSERT INTO agent_models (key, label) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+               (model, f"Model {model}"))
+    db.execute("INSERT INTO task_time_predictions (task_id, model, typical_minutes, limit_minutes, similar_tasks,"
+               " basis, version) VALUES (%s, %s, %s, %s, %s, 'model', 'v1')", (task_id, model, typical, limit, similar))
+
+
+def words(html, task_id):
+    box = html.split(f'id="prediction-{task_id}"')[1].split("</div>")[0]
+    return " ".join(re.sub(r"<[^>]+>", " ", box.split(">", 1)[1]).split()).replace(" ,", ",")
+
+
+def test_expected_time_names_its_model_and_says_when_it_is_rough(client, data, db):
+    a, b, c = make(data, size="S"), make(data, size="M"), make(data)
+    predict(db, a, 11, 125, 34)
+    predict(db, a, 40, 90, 50, model="m-other")
+    set_row(db, a, suggested_model="m-test")
+    predict(db, b, 15, 50, 8)
+    html = panel(client, a)
+    assert words(html, a) == "Usually 11 min, 9 in 10 within 2 h 05 with Model m-test from 34 similar tasks"
+    assert "predbox thin" not in html
+    html = panel(client, b)
+    assert "predbox thin" in html and words(html, b).endswith("rough: only 8 similar tasks")
+    assert "prediction-" not in panel(client, c)
+
+
+def test_a_change_shows_who_and_why_also_without_a_prediction(client, data, db):
+    a, b = make(data), make(data)
+    predict(db, a, 11, 41, 30)
+    for task_id, limit in ((a, 60), (b, None)):
+        db.execute("INSERT INTO time_adjustments (task_id, typical_minutes, limit_minutes, reason, made_by)"
+                   " VALUES (%s, 20, %s, 'larger <schema>', 'Morgan')", (task_id, limit))
+    html = panel(client, a)
+    assert "<schema>" not in html
+    assert words(html, a).startswith("Expected 20 min, 9 in 10 within 1 h 00 with Model m-test changed by Morgan")
+    assert words(html, a).endswith("(predicted 11 min)")
+    assert words(panel(client, b), b) == "Expected 20 min changed by Morgan: larger &lt;schema&gt;"
+
+
+def test_a_group_change_for_reviews_counts_by_title_too(client, data, db):
+    a, b = make(data, title="Review the parser", size="S"), make(data, title="Write the parser", size="S")
+    for task_id in (a, b):
+        predict(db, task_id, 10, 20, 30)
+    db.execute("INSERT INTO time_adjustments (model, size, review, factor, reason, made_by)"
+               " VALUES ('m-test', 'S', true, 2, 'slow reviews', 'Morgan')")
+    assert words(panel(client, a), a).startswith("Expected 20 min, 9 in 10 within 40 min")
+    assert words(panel(client, b), b).startswith("Usually 10 min")
+
+
+def test_after_the_end_the_real_time_stands_first(client, data, db):
+    task_id = make(data, size="S")
+    set_row(db, task_id, status="done")
+    db.execute("INSERT INTO agent_task_runs (task_id, worker, started_at, ended_at, result)"
+               " VALUES (%s, 'worker', now() - interval '14 minutes', now(), 'done')", (task_id,))
+    assert words(panel(client, task_id), task_id).startswith("Took 14 min")

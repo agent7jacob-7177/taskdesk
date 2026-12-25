@@ -12,6 +12,15 @@
 .tpanel .f > div { min-width: 0; }
 .tpanel .lockmsg { margin: -4px 0 12px; }
 
+/* time prediction */
+.predbox {
+  margin: 0 0 12px; padding: 9px 12px; border-radius: var(--r-card); font-size: var(--fs-md);
+  background: var(--surf2); border: 1px solid var(--bd); color: var(--tx);
+}
+.predbox p { margin: 0; overflow-wrap: anywhere; }
+.predbox.thin { color: var(--mut); }
+.predmeta { margin-top: 2px; font-size: var(--fs-sm); color: var(--mut); }
+
 /* result / error */
 .resbox, .errbox {
   border-radius: var(--r-card); padding: 10px 14px; font-size: var(--fs-md);
