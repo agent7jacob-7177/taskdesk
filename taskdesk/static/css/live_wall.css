@@ -73,8 +73,8 @@
 /* Lines behind the boxes, moving cards above them (live_wall_motion.js). */
 .lw-wires { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
 .lw-wire { fill: none; stroke: var(--bd); stroke-width: calc(.3 * var(--u)); }
-.lw-wire.lw-hot { stroke: var(--c); stroke-width: calc(.4 * var(--u)); stroke-dasharray: calc(1.1 * var(--u)); animation: lw-dash .8s linear infinite; }
-@keyframes lw-dash { to { stroke-dashoffset: calc(-2.2 * var(--u)); } }
+.lw-wire.lw-hot { stroke: var(--c); stroke-width: calc(.4 * var(--u)); stroke-dasharray: calc(.85 * var(--u)); animation: lw-dash .7s linear infinite; }  /* on a laptop the dashes and pace of live_motion.css */
+@keyframes lw-dash { to { stroke-dashoffset: calc(-1.7 * var(--u)); } }
 .lw-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; overflow: hidden; pointer-events: none; }
 .lw-ghost { position: absolute; box-shadow: 0 0 calc(2.4 * var(--u)) var(--c); }
 .lw-card[data-away] { opacity: 0; }
