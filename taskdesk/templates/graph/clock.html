@@ -9,5 +9,6 @@
   <nav class="gwin" aria-label="Clock window">{% for w in windows %}<a href="{{ w.page }}" data-label="{{ w.label }}"{% if w.key == window %} aria-current="page"{% endif %}>{{ w.label }}</a>{% endfor %}</nav>
   {% include "graph/_views.html" %}
 </header>
+{% include "wall_switch.html" %}
 {% include "graph/_clock_live.html" %}
 {% endblock %}

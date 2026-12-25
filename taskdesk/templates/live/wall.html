@@ -17,7 +17,7 @@
   <script src="/static/js/live_wall.js" defer></script>
   <script src="/static/js/wall.js" defer></script>
 </head>
-<body class="lw-body"{% if turn_s %} data-wall-turn="{{ turn_s }}" data-wall-next="{{ turn_next }}"{% endif %}>
+<body class="lw-body"{% if turn_next %} data-wall-show="{{ wall_show }}"{% if turn_s %} data-wall-turn="{{ turn_s }}"{% endif %} data-wall-next="{{ turn_next }}" data-wall-token="{{ wall_token }}"{% endif %}>
   <main class="lw-stage wstage" id="lw-stage" data-utc-offset="{{ utc_offset }}">
     <svg class="lw-wires" aria-hidden="true"></svg>
     <header class="lw-top">
@@ -29,6 +29,7 @@
           <a class="lw-tool" href="/live" aria-label="Back to Live flow" title="Back to Live flow"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 2 8l5 5M2 8h12"/></svg></a>
           <button type="button" class="lw-tool" data-wall-full aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lw-enter" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="lw-exit" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
         </div>
+        {% include "wall_pick.html" %}
       </div>
       <ul class="lw-counts" id="lw-counts" aria-label="Counts">
         {% for key, cls, label in [("running", "s-prog", "running"), ("waiting", "s-hold", "waiting"), ("review", "s-todo", "to review"), ("blocked", "s-prob", "blocked"), ("done", "s-done", "done, last hour")] %}

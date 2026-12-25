@@ -6,7 +6,8 @@
    - every 6 hours it reloads to pick up deploys, but only once /healthz answers, so a server restart never leaves
      an error page on the wall (it retries every minute)
    - opened through /wall (task 2546) it stays until its turn ends, then goes back there for the next wall view, also
-     only once /healthz answers
+     only once /healthz answers. Its three buttons pin one view or let them take turns; it asks every 3 s whether
+     the choice was changed elsewhere (task 2553)
    The ticking time and date come from clock.js; the 60 s data refresh is htmx on #flow-wall. */
 (function () {
   "use strict";
@@ -18,6 +19,7 @@
   var SHIFT_PX = 6;
   var RELOAD_MS = 6 * 60 * 60 * 1000;
   var RETRY_MS = 60 * 1000;
+  var ASK_MS = 3000;
 
   var body = document.body;
   var stage = document.querySelector(".wstage");
@@ -66,10 +68,27 @@
   }
   window.setTimeout(function () { whenUp(function () { window.location.reload(); }); }, RELOAD_MS);
 
-  var turn = Number(body.getAttribute("data-wall-turn"));
-  if (turn > 0) {
-    window.setTimeout(function () {
-      whenUp(function () { window.location.replace(body.getAttribute("data-wall-next")); });
-    }, turn * 1000);
+  var next = body.getAttribute("data-wall-next");
+  function leave() { whenUp(function () { window.location.replace(next); }); }
+  function ask() {
+    window.fetch("/wall/show", { cache: "no-store", credentials: "same-origin" }).then(function (r) {
+      if (!r.ok) { throw new Error("no answer"); }
+      return r.json();
+    }).then(function (d) {
+      if (d.show && d.show !== body.getAttribute("data-wall-show")) { leave(); } else { window.setTimeout(ask, ASK_MS); }
+    }).catch(function () { window.setTimeout(ask, ASK_MS); });
+  }
+  function pick(e) {
+    window.fetch("/wall/show", {
+      method: "POST", credentials: "same-origin", body: "show=" + e.currentTarget.getAttribute("data-wall-pick"),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": body.getAttribute("data-wall-token") }
+    }).then(leave, function () { /* no connection: the wall stays as it is */ });
+  }
+  if (next) {
+    var turn = Number(body.getAttribute("data-wall-turn"));
+    if (turn > 0) { window.setTimeout(leave, turn * 1000); }
+    window.setTimeout(ask, ASK_MS);
+    var picks = document.querySelectorAll("[data-wall-pick]");
+    for (var i = 0; i < picks.length; i++) { picks[i].addEventListener("click", pick); }
   }
 })();

@@ -477,6 +477,16 @@ class Database:
 
         return self._read(work)
 
+    def wall_show(self) -> str | None:
+        """What /wall shows (migration 051), or None when nothing was chosen."""
+        row = self._read(lambda conn: conn.execute(
+            "SELECT value FROM entity_settings WHERE key = 'wall_show'").fetchone())
+        return row["value"] if row else None
+
+    def wall_show_set(self, show: str) -> None:
+        with self.pool.connection() as conn:
+            conn.execute("SELECT wall_show_set(%s, %s)", (self.settings.actor, show))
+
     def task_time_prediction(self, task_id: int) -> dict | None:
         """Expected time of a task. Finished with a counted run: the view time_results, for the model that ran it.
         Otherwise the prediction for its suggested model with the change that applies now, by the same rules as the

@@ -18,3 +18,4 @@
 048_lane_pause.sql
 049_ontology_comments.sql
 050_task_time_predictions.sql
+051_wall_show.sql

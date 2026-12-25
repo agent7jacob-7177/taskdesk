@@ -256,7 +256,8 @@ server's time zone.
 - As on the clock wall, by the same script (`static/js/wall.js`): full-screen button and F key; the pointer and the
   buttons (full screen, back to Live flow) hide after 3 s without input; a shift of a few pixels every 5 minutes against
   burn-in; a reload every 6 hours, only once `/healthz` answers.
-- `/live` links here ("Wall view", not on phones). `/wall` shows it in turn with the clock wall (`docs/ARCHITECTURE.md`).
+- `/live` links here ("Wall view", not on phones). `/wall` shows it in turn with the clock wall, or pinned:
+  "TV shows" on `/live` and the buttons on the wall choose (`docs/ARCHITECTURE.md`).
 - Everything scales with the height, and with the width on a window narrower than 16:9.
 - TV browsers can be years old: the scripts and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
   flex `gap` and `color-mix()`. So the wall has its own small `live_wall_motion.js`, not `live_motion.js`.

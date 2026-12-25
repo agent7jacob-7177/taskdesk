@@ -1,0 +1,2 @@
+{# On the wall itself, only when opened through /wall (task 2553): take turns or stay on one view. wall.js sends it. #}
+{% if wall_choices %}<div class="wpick lw-pick" role="group" aria-label="This wall shows">{% for key, label in wall_choices %}<button type="button" data-wall-pick="{{ key }}" aria-pressed="{{ 'true' if key == wall_show else 'false' }}">{{ label }}</button>{% endfor %}</div>{% endif %}
