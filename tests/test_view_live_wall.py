@@ -74,5 +74,5 @@ def test_css_uses_tokens_its_own_class_names_and_nothing_new():
     classes = set(re.findall(r"\.([a-z][\w-]*)", css))
     classes -= {"idle", "on"}  # set by wall.js
     assert classes and all(name.startswith(("lw-", "s-")) for name in classes), sorted(classes)  # s-*: tokens.css
-    sizes = [float(n) for n in re.findall(r"font(?:-size)?:[^;}]*?([\d.]+)vh", css)]
+    sizes = [float(n) for n in re.findall(r"font(?:-size)?:[^;}]*?calc\(([\d.]+) \* var\(--u\)\)", css)]
     assert sizes and min(sizes) >= 2
