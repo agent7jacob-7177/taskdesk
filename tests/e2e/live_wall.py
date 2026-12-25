@@ -94,13 +94,16 @@ def document(name):
             for minutes in range(40):
                 add(state, minutes=minutes)
         add("running", None, 5)
+    leases = {} if name != "quiet" else {
+        "blue-box": [{"work": "Building Recipe Box", "since": ago(4)}, {"work": "Simulator in use", "since": ago(1)}],
+        "den-server": [{"work": "Graphics card in use", "since": ago(75)}], "eaves-node": [{"work": None, "since": ago(500)}]}
     order = ("waiting", "running", "blocked", "review", "done")
     cards.sort(key=lambda c: order.index(c["state"]))
     counts = {s: sum(c["state"] == s and not c["quiet"] for c in cards) for s in order}
     done = [c for c in cards if c["state"] == "done"]
     newest = done[0]
     return {"version": name, "at": datetime.now(UTC).isoformat(), "counts": counts, "cards": cards,
-            "hosts": [{"key": k, "label": k, "agents": [a], "leased": [], "quiet": 0} for k, a in hosts],
+            "hosts": [{"key": k, "label": k, "agents": [a], "leased": leases.get(k, []), "quiet": 0} for k, a in hosts],
             "agents": [{"key": "alpha", "label": "alpha-main", "kind": "agent", "main": True, "machine": "attic-pc"}],
             "facts": [{"at": ago(1), "subject": f"Task {newest['id']}", "link": "proven by", "object": "demo-app PR #55",
                        "task": newest["id"], "state": "done"}]}
@@ -222,6 +225,11 @@ def main():
                 if name == "quiet":
                     check(f"{label}: no running card, quiet ones counted",
                           running == 0 and "1 quiet" in tab.locator('[data-host="cellar-mini"]').text_content())
+                    heads = {k: tab.locator(f'[data-host="{k}"]').text_content() for k, _ in HOSTS}
+                    check(f"{label}: machine work without a task",
+                          "Building Recipe Box · 4 min +1" in heads["blue-box"] and "idle" not in heads["blue-box"]
+                          and "Graphics card in use · 1 h 15" in heads["den-server"]
+                          and heads["eaves-node"].endswith("idle"), heads)
                 if name == "crowded":
                     check(f"{label}: the rest is counted", any("more" in t for t in more), more)
                 print(f"{label}: {running} running cards drawn, {len(more)} '+N more'")

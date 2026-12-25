@@ -220,6 +220,21 @@ def test_facts_tell_one_pick_up_once_and_the_hand_back():
     ]
 
 
+@pytest.mark.parametrize("kind,why,label", [
+    ("build", '{"repo":"demo-app-android","ref":"main","kind":"ci"}', "Building Demo App"),
+    ("build", '{"repo":"owner/word_list","kind":"xcode"}', "Building Word List"),
+    ("build", "by hand", "Building"), ("build", None, "Building"), ("build", '{"repo":5}', "Building"),
+    ("build", "[1]", "Building"), ("sim", "a test", "Simulator in use"), ("printer", None, "Printer in use"),
+    ("model", "local model", None),
+])
+def test_a_lease_says_what_the_machine_does(kind, why, label):
+    lease = {"key": f"{kind}:box-c", "kind": kind, "host": "box-c", "agent": "beta", "task_id": None,
+             "granted_at": ago(minutes=2), "why": why}
+    doc = build(leases=[lease])
+    host = {h["key"]: h for h in doc["hosts"]}["box-c"]
+    assert (host["leased"][0]["work"], host["running"], strip(doc)["Task"]) == (label, 0, 0)
+
+
 def test_hosts_carry_their_leases_and_the_rules_are_counted():
     leases = [{"key": "gpu:box-c", "kind": "gpu", "host": "box-c", "agent": "beta", "task_id": 1,
                "granted_at": ago(minutes=2)}]

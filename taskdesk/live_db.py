@@ -52,7 +52,8 @@ _LAST_NOTE = "SELECT task_id, max(updated_at) AS at FROM agent_notes WHERE task_
 _RUNS = ("SELECT id, task_id, worker, machine, used_model, started_at, ended_at FROM agent_task_runs"
          " WHERE ended_at IS NULL OR started_at >= %s OR ended_at >= %s ORDER BY id")
 # resource_board, not resource_requests: the app's role can read the view only.
-_LEASES = ("SELECT key, kind, host, holder_agent AS agent, holder_task_id AS task_id, granted_at FROM resource_board"
+_LEASES = ("SELECT key, kind, host, holder_agent AS agent, holder_task_id AS task_id, granted_at,"
+           " holder_why AS why FROM resource_board"
            " WHERE holder_request_id IS NOT NULL ORDER BY key")
 _LEASE_EVENTS = ("SELECT e.at, e.resource AS key, r.kind, r.host, e.agent, e.event FROM resource_events e"
                  " JOIN resources r ON r.key = e.resource"

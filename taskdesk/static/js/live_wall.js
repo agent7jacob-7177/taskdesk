@@ -217,6 +217,16 @@
 
   function capital(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
 
+  // What the machine does without a task card: a build, a simulator. The one held longest, and how many more.
+  function workOf(h) {
+    var all = h.leased.filter(function (l) { return l.work; }).sort(function (a, b) {
+      return (Date.parse(a.since) || Infinity) - (Date.parse(b.since) || Infinity) || 0;
+    });
+    if (!all.length) return "";
+    var s = seconds(all[0]);
+    return all[0].work + (s >= 60 ? " · " + duration(s) : "") + (all.length > 1 ? " +" + (all.length - 1) : "");
+  }
+
   function hostBox(h, here) {
     var awake = here.filter(function (c) { return !c.quiet; }).sort(longest);
     var running = awake.filter(function (c) { return c.state === "running"; });
@@ -226,14 +236,15 @@
     running.forEach(function (c) {
       if (c.model && models.indexOf(capital(c.model)) < 0) models.push(capital(c.model));
     });
+    var work = running.length ? "" : workOf(h);  // its cards and models say enough otherwise
     var note = [];
     if (running.length) note.push(running.length + " running");
     if (blocked) note.push(blocked + " blocked");
-    if (!awake.length) note.push("idle");
+    if (!awake.length && !work) note.push("idle");
     if (quiet && !blocked) note.push(quiet + " quiet");  // no room for both
-    var cls = running.length ? "s-prog lw-on" : blocked ? "s-prob lw-on" : "lw-idle";
+    var cls = running.length ? "s-prog lw-on" : blocked ? "s-prob lw-on" : work ? "s-prog lw-on" : "lw-idle";
     return {machine: true, key: h.key, line: h.key, cls: cls,
-      sections: [{box: "host:" + h.key, head: heading(h.label, note.join(" · "), models.join(", "), running.length > 0),
+      sections: [{box: "host:" + h.key, head: heading(h.label, note.join(" · "), work || models.join(", "), running.length > 0 || !!work),
         cards: awake}]};
   }
 
