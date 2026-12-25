@@ -4,8 +4,9 @@
 --       events: one row per 'done' event, from the first claimed/started/running event to it. A requeue, a retry, a
 --       reopen or a stop starts the clock again.
 --     - counts is false, and excluded says why, for rows closed with --retro (progress.retro), rows with no start, rows
---       of the main agent (entity_agents.is_main) and the parent of a lane copy. Those rows are left out of every
---       average.
+--       of the main agent (entity_agents.is_main) and the parent of a lane copy. Also for runs that crashed or were
+--       cancelled, runs under 30 seconds (trial tasks) and event times over 8 hours (a task left open while it
+--       waited). Those rows are left out of every average.
 --     - A lane copy is a child task that is not a review and has a countable row of its own. Its parent is left out
 --       unless the parent has its own run record, so the work counts once (the rule of the run coverage report).
 --     - The main agent: a worker label that is its key or starts "<key> main"; with no worker recorded, the lane
@@ -91,6 +92,9 @@ SELECT m.task_id, m.run_id, m.model, m.size, m.review, m.worker, m.result, m.sta
                WHEN m.started_at IS NULL THEN 'no start'
                WHEN m.by_main THEN 'main agent'
                WHEN m.source = 'events' AND m.task_id IN (SELECT c.task_id FROM copied c) THEN 'lane copy'
+               WHEN m.result IN ('crashed', 'cancelled') THEN 'not finished'
+               WHEN m.ended_at - m.started_at < interval '30 seconds' THEN 'too short'
+               WHEN m.source = 'events' AND m.ended_at - m.started_at > interval '8 hours' THEN 'too long'
           END AS excluded) x;
 
 CREATE TABLE IF NOT EXISTS task_time_predictions (
@@ -277,7 +281,7 @@ SELECT d.task_id, d.model, d.size, d.review, d.started_at, d.finished_at, d.runs
  CROSS JOIN LATERAL (SELECT coalesce(a.typical_minutes, p.typical_minutes * coalesce(a.factor, 1)) AS typical) v;
 
 -- Per model, size and review-or-not: each finished task once, in the group of its first counted run.
--- Accepted first time: done, and never failed, blocked, retried, reopened, reworked or sent back by a review (for a
+-- Accepted first time: done, and never crashed, failed, blocked, retried, reopened, reworked or sent back by a review (for a
 -- lane copy, what happened to the tracked task counts too).
 -- typical / limit: median and 90th percentile of the first run. Time to an accepted result = typical + share not
 -- accepted first time x median time of the later runs (the typical time when no later run is recorded).
@@ -299,7 +303,7 @@ judged AS (
                           WHERE EXISTS (SELECT 1 FROM agent_task_events e
                                          WHERE e.task_id = s.id
                                            AND e.kind IN ('failed', 'blocked', 'retried', 'reopened'))
-                             OR EXISTS (SELECT 1 FROM agent_task_runs r WHERE r.task_id = s.id AND r.rework)
+                             OR EXISTS (SELECT 1 FROM agent_task_runs r WHERE r.task_id = s.id AND (r.rework OR r.result = 'crashed'))
                              OR EXISTS (SELECT 1 FROM agent_tasks c
                                          WHERE c.parent_id = s.id
                                            AND c.result ~* '\mVERDICT\s*:?\s*CHANGES\M')) AS accepted
@@ -338,7 +342,7 @@ COMMENT ON COLUMN task_run_times.ended_at IS 'When the run ended.';
 COMMENT ON COLUMN task_run_times.minutes IS 'Run time in minutes, NULL with no start.';
 COMMENT ON COLUMN task_run_times.source IS 'Where the times come from: runs or events. Event times can include waiting.';
 COMMENT ON COLUMN task_run_times.counts IS 'true when the row may be used in an average.';
-COMMENT ON COLUMN task_run_times.excluded IS 'Why it does not count: retro, no start, main agent or lane copy.';
+COMMENT ON COLUMN task_run_times.excluded IS 'Why it does not count: retro, no start, main agent, lane copy, not finished, too short or too long.';
 
 COMMENT ON TABLE task_time_predictions IS
   'Predicted run time of a task per model (task 2500), written by the task advisor. Unchanged once the task has started.';

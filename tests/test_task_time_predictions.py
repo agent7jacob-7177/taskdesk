@@ -117,6 +117,31 @@ def test_retro_rows_are_marked_and_left_out(db, recorded):
     assert efficiency(db) is None and result(db, tid) is None
 
 
+@pytest.mark.parametrize("minutes,result_,why", [
+    (0, "done", "too short"), (1, "done", None), (12, "crashed", "not finished"), (12, "cancelled", "not finished"),
+    (600, "done", None)])
+def test_unfinished_and_trial_runs_are_marked(db, minutes, result_, why):
+    tid = task(db)
+    run(db, tid, minutes=minutes, result=result_)
+    assert [r["excluded"] for r in times(db, tid)] == [why]
+
+
+@pytest.mark.parametrize("minutes,why", [(480, None), (481, "too long")])
+def test_event_times_of_a_task_left_open_are_marked(db, minutes, why):
+    tid = task(db)
+    event(db, tid, "started", 0)
+    event(db, tid, "done", minutes)
+    assert [r["excluded"] for r in times(db, tid)] == [why]
+
+
+def test_a_crashed_run_is_no_time_but_not_accepted_first_time(db):
+    tid = task(db)
+    run(db, tid, minutes=2, result="crashed")
+    run(db, tid, start=10, minutes=20)
+    e = efficiency(db)
+    assert (e["tasks"], e["accepted_first_time"], float(e["typical_minutes"])) == (1, 0, 20.0)
+
+
 @pytest.mark.parametrize("worker,assignee,main", [
     ("alpha main (Opus)", "beta", True), ("alpha", "beta", True), ("Claude Code Opus, alpha main (Opus)", "beta", True),
     (None, "alpha", True), (None, "alpha-main", True),
