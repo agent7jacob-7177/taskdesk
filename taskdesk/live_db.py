@@ -41,6 +41,12 @@ _TASKS = (
 _DEPS = ("SELECT d.task_id, d.depends_on, t.status FROM agent_task_deps d JOIN agent_tasks t ON t.id = d.depends_on"
          " WHERE d.task_id = ANY(%s)")
 _EVENTS = "SELECT id, task_id, at, kind FROM agent_task_events WHERE at >= %s ORDER BY at, id"
+_STATE_EVENTS = (
+    "SELECT id, task_id, at, kind FROM agent_task_events"
+    " WHERE task_id = ANY(%s)"
+    "   AND kind IN ('created', 'released', 'requeued', 'claimed', 'started', 'running', 'blocked', 'failed', 'done')"
+    " ORDER BY at, id"
+)
 _LAST_EVENT = "SELECT task_id, max(at) AS at FROM agent_task_events WHERE task_id = ANY(%s) GROUP BY task_id"
 _LAST_NOTE = "SELECT task_id, max(updated_at) AS at FROM agent_notes WHERE task_id = ANY(%s) GROUP BY task_id"
 _RUNS = ("SELECT id, task_id, worker, machine, used_model, started_at, ended_at FROM agent_task_runs"
@@ -104,6 +110,7 @@ class LiveStore:
                 tasks=tasks,
                 deps=_all(conn, _DEPS, (ids,)),
                 events=_all(conn, _EVENTS, (since,)),
+                state_events=_all(conn, _STATE_EVENTS, (ids,)),
                 last_event={r["task_id"]: r["at"] for r in _all(conn, _LAST_EVENT, (ids,))},
                 last_note={r["task_id"]: r["at"] for r in _all(conn, _LAST_NOTE, (ids,))},
                 runs=_all(conn, _RUNS, (since, since)),

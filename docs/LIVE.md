@@ -86,7 +86,7 @@ A made-up example (lists shortened):
     {"id": 41, "copy_id": 42, "title": "Add a search box", "project": "demo-app", "size": "S",
      "state": "running", "quiet": false, "lane": "beta", "main_lane": "alpha-main", "machine": "box-b",
      "worker": "local Qwen on beta", "model": "local", "active_at": "2030-01-10T11:58:00+00:00",
-     "done_at": null, "url": null, "evidence": null}
+     "since": "2030-01-10T11:45:00+00:00", "done_at": null, "url": null, "evidence": null}
   ],
   "people": [
     {"id": 40, "title": "Pick a name", "project": "demo-app", "person": "Alex",
@@ -164,6 +164,7 @@ HTML.
 | `worker` | the open run's worker, else the last label of the working row, or `null` |
 | `model` | an `agent_models` key, or `null` when unknown |
 | `active_at` | newest sign of life (the Quiet rule's) |
+| `since` | when the card got its current state, or `null` when unknown |
 | `done_at` | for `done` cards, else `null` |
 | `url`, `evidence` | the result link (main task's, else the copy's) and its short name, or `null`. Link it only when it starts with `http://` or `https://` |
 
