@@ -14,6 +14,8 @@ window.lwMotion = function (stage) {
   stage.appendChild(layer);
   var flying = {};  // task id -> {ghost, node}
 
+  function unit() { return Math.min(window.innerHeight, window.innerWidth * 9 / 16) / 100; }  // --u in live_wall.css
+
   // Relative to the stage, so that the burn-in shift is no movement.
   function rect(node) {
     var o = stage.getBoundingClientRect(), r = node.getBoundingClientRect();
@@ -63,7 +65,7 @@ window.lwMotion = function (stage) {
     flying[id] = {ghost: ghost, node: node};
 
     var dx = from.rect.x - to.rect.x, dy = from.rect.y - to.rect.y, far = Math.sqrt(dx * dx + dy * dy) || 1;
-    var others = Math.max(1, all - 1), vh = window.innerHeight / 100;
+    var others = Math.max(1, all - 1), vh = unit();
     var swing = turn * vh * Math.min(BULGE_VH, WIDEST_VH / others);
     var sx = -dy / far * swing, sy = dx / far * swing;
     var timing = {duration: GLIDE_MS, delay: turn * Math.min(STAGGER_MS, ALL_STARTED_MS / others),
@@ -128,7 +130,7 @@ window.lwMotion = function (stage) {
     var seen = {}, sides = [0, 0];
     working = {};
     var boxes = main ? Array.prototype.slice.call(stage.querySelectorAll("[data-line]")) : [];
-    var m = main ? rect(main) : null, vh = window.innerHeight / 100;
+    var m = main ? rect(main) : null, vh = unit();
     boxes.forEach(function (box) {
       if (box === main) return;
       var key = box.getAttribute("data-line"), b = rect(box);

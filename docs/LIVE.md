@@ -256,10 +256,11 @@ server's time zone.
   buttons (full screen, back to Live flow) hide after 3 s without input; a shift of a few pixels every 5 minutes against
   burn-in; a reload every 6 hours, only once `/healthz` answers.
 - `/live` links here ("Wall view", not on phones).
+- Everything scales with the height, and with the width on a window narrower than 16:9.
 - TV browsers can be years old: the scripts and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
   flex `gap` and `color-mix()`. So the wall has its own small `live_wall_motion.js`, not `live_motion.js`.
 
-`uv run --with playwright python tests/e2e/live_wall.py [screenshot dir]` checks it in Chromium at four TV sizes with
-made-up documents; `tests/e2e/live_wall_motion.py` checks the motion, the lines and the wall-screen behaviour.
+`uv run --with playwright python tests/e2e/live_wall.py [screenshot dir]` checks it in Chromium at four TV sizes, a
+laptop and a tablet with made-up documents; `tests/e2e/live_wall_motion.py` checks the motion, the lines and the wall-screen behaviour.
 
 No inline script and nothing loaded from the internet (`docs/ARCHITECTURE.md`, CSP).
