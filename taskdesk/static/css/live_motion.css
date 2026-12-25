@@ -1,0 +1,33 @@
+/* Live flow motion and interaction (task 2459). Colours come from tokens.css only; every class starts with lv-. */
+.lv-page, .lv-board { position: relative; }
+.lv-col { position: relative; z-index: 1; }
+.lv-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lv-wire { fill: none; stroke: var(--bd); stroke-width: 2; }
+.lv-wire.lv-hot { stroke: var(--c); stroke-width: 2.6; stroke-dasharray: 7 7; animation: lv-dash .7s linear infinite; }
+@keyframes lv-dash { to { stroke-dashoffset: -14; } }
+
+.lv-layer { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.lv-ghost { position: absolute; box-sizing: border-box; box-shadow: 0 0 20px var(--c); }
+.lv-ghost.lv-two .lv-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; line-height: 1.25; overflow-wrap: anywhere; }
+.lv-cd[data-away] { opacity: 0; }
+
+/* The whole card follows its task: the title's button is stretched over it, the links lie above. */
+.lv-cd { position: relative; }
+.lv-follow { flex: 1; display: flex; min-width: 0; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.lv-follow::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-sm); }
+.lv-follow:focus-visible { outline: none; }
+.lv-follow:focus-visible::after { outline: 2px solid var(--acc); outline-offset: -2px; }
+.lv-cd a[href] { position: relative; z-index: 1; text-decoration: none; }
+.lv-cd a:focus-visible, .lv-fact:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.lv-extra[href] { text-decoration: underline; }
+.lv-cd.lv-sel { outline: 2px solid var(--tx); outline-offset: -2px; }
+.lv-fact[data-task] { cursor: pointer; }
+.lv-cd.lv-dim, .lv-bx.lv-dim { opacity: .22; }
+
+.lv-count { padding: 0; }
+.lv-count button { width: 100%; padding: 5px 9px; border: 0; border-radius: inherit; background: none; color: inherit;
+  font: inherit; text-align: left; white-space: inherit; cursor: pointer; }
+.lv-count.lv-lit { border-color: var(--c); box-shadow: 0 0 14px var(--c); }
+.lv-count.lv-pick { outline: 2px solid var(--tx); }

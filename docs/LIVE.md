@@ -206,8 +206,22 @@ task's previous fact is dropped, and a main task and its lane copy started withi
 |---|---|---|
 | 2455 | read layer (this) | `taskdesk/live.py`, `live_db.py`, `views/live.py`, `tests/test_live.py`, `docs/LIVE.md` |
 | 2456 | desktop page, live counts and boxes | `templates/live/`, `static/css/live.css`, `static/js/live.js`, the `GET /live` route added to `views/live.py`, the entry in `templates/graph/_views.html`, `tests/test_view_live.py` |
-| 2459 | motion, lines, click-to-follow | `static/js/live_motion.js`, `static/css/live_motion.css` |
+| 2459 | motion, lines, click-to-follow | `static/js/live_motion.js`, `static/css/live_motion.css`, `tests/e2e/live_motion.py`; hooks and clicks in `static/js/live.js` |
 | 2457 | phone layout, browser walk, smoke check | the phone rules in `live.css`, its section of `tests/e2e/walk.py` |
 | 2458 | deploy, check against live data, docs | the as-built notes in this page |
+
+## Motion and clicks
+
+- A card whose box changed glides there in about 1 s (a copy in a layer above the board, Web Animations API), also out
+  of and into "+N more". Cards of one update start one after the other and swing apart. No glide on first load, after a
+  hidden tab returns, on resize, or with `prefers-reduced-motion`.
+- A line joins the main lane's box to each machine, to finished work and to the person. It is dashed and coloured while
+  its machine is working, and for 5 s after a card or a new fact moved along it. No lines below 1100 px.
+- A count lights for 5 s when a new fact names it. Clicking it dims the boxes it is not about; clicking a card or a
+  fact follows that task. The same click again, or Escape, clears.
+- While a card is hovered a waiting update is held, for 3 polls at most.
+
+`uv run --with playwright python tests/e2e/live_motion.py [screenshot dir]` checks this in Chromium with made-up
+documents (no server or database).
 
 No inline script and nothing loaded from the internet (`docs/ARCHITECTURE.md`, CSP).
