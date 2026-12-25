@@ -66,6 +66,7 @@ anchor: attachment = 500
 | `400_flow.sql` | 8 days of flow events and the collector's heartbeat (Graph) |
 | `500_schedules.sql` | 14 jobs on the demo agents and host, one failing, one host that did not answer |
 | `600_finance.sql` | the ledger: subscriptions, a domain, electricity, hardware, one revenue line |
+| `700_live.sql` | the last hour (Live flow): two tasks finished, one back for review, with their run records |
 
 Run records and the agents' hosts are filled although no screen reads them yet.
 
