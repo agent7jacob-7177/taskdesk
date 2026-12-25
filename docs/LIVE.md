@@ -21,7 +21,7 @@ goes quiet and a finished card leaves by the clock alone, which changes no versi
 
 The version is the highest task event id, run id and resource event id, and the newest task update. The server reads
 it at most once a second, rebuilds the data when it moved or the copy is 30 seconds old, and reads the broken rules
-once a minute. All open tabs share these copies.
+every 10 minutes. All open tabs share these copies.
 
 ## Cards
 
@@ -57,8 +57,8 @@ every dependency that is not done is `running` or in `review`. Every other held 
 **Machine.** `agent_task_runs.machine` of the working row's open run, else the worker's host, else the lane's host.
 `null` when none of the three is known. The working row is the lane copy when there is one that decides the state.
 
-**Quiet.** A `running` card with no task update, heartbeat, event or comment on either row for more than 3 hours.
-Its state stays `running`, `quiet` is true, and no count treats it as busy.
+**Quiet.** A `running` or `review` card with no task update, heartbeat, event or comment on either row for more than 3 hours.
+Its state stays as it is, `quiet` is true, and no count treats it as busy or in review.
 
 ## `GET /live/data`
 
@@ -144,7 +144,7 @@ HTML.
 | Agent | registered agents | |
 | Worker | worker and machine pairs on busy cards | |
 | Model | models on busy cards | |
-| Host | machines with a busy card or a leased resource | `of`: machines |
+| Host | machines with a busy card or a leased resource; a loaded local model alone does not count | `of`: machines |
 | Resource | leased resources | |
 | Evidence | pull requests behind the `done` cards | |
 | Rule | open rule violations | `broken`: rule ids |
@@ -193,7 +193,8 @@ cards there; `leased[]`: `resource`, `kind`, `agent`, `task` (or `null`), `since
 
 Links: `picked up by` (a run began, or the row was claimed or started), `blocked on`, `handed back to` (the lane copy
 is done), `proven by` (the task is done), `queued on` (released or requeued), `assigned to` and `decided by` (a
-person), `leased by`, `taken over by`, `freed by`, `expired for` (a resource). A repeat of a task's previous fact is dropped.
+person), `leased by`, `taken over by` (a resource, its newest lease only; local models are left out). A repeat of a
+task's previous fact is dropped, and a main task and its lane copy started within 2 minutes are one pick-up, the copy's.
 
 ### `rules[]`
 

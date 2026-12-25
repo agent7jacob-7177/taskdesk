@@ -180,8 +180,12 @@ def test_any_sign_of_life_ends_quiet(sign):
     assert cards(build(*tasks, **extra))[1]["quiet"] is False
 
 
-def test_only_running_cards_go_quiet():
-    assert cards(build(row(1, updated_at=ago(days=4))))[1]["quiet"] is False
+def test_waiting_cards_never_go_quiet_but_a_forgotten_review_does():
+    old = ago(days=4)
+    assert cards(build(row(1, updated_at=old)))[1]["quiet"] is False
+    doc = build(row(1, status="running", updated_at=old), copy(2, 1, "done", updated_at=old))
+    assert (cards(doc)[1]["state"], cards(doc)[1]["quiet"]) == ("review", True)
+    assert (doc["counts"]["review"], doc["counts"]["quiet"], doc["hosts"][1]["quiet"]) == (0, 1, 0)
 
 
 # -- machine and model --------------------------------------------------------------------------
@@ -207,8 +211,8 @@ def test_facts_tell_one_pick_up_once_and_the_hand_back():
     tasks = [row(1, status="running"), copy(2, 1, "done", worker="local Qwen on beta")]
     doc = build(*tasks, events=[event(1, 2, "claimed", 30), event(2, 2, "started", 29), event(3, 2, "done", 5)],
                 runs=[run(1, 2, "box-b", ended=ago(minutes=5), minutes=30, worker="local Qwen on beta")],
-                lease_events=[{"at": ago(minutes=20), "key": "gpu:box-b", "host": "box-b", "agent": "beta",
-                               "event": "grant"}])
+                lease_events=[{"at": ago(minutes=20), "key": "gpu:box-b", "kind": "gpu", "host": "box-b",
+                               "agent": "beta", "event": "grant"}])
     assert [(f["subject"], f["link"], f["object"]) for f in doc["facts"]] == [
         ("Task 1", "handed back to", "alpha-main"),
         ("gpu:box-b", "leased by", "beta"),
@@ -229,6 +233,33 @@ def test_hosts_carry_their_leases_and_the_rules_are_counted():
     assert {s["kind"]: s for s in doc["strip"]}["Host"] == {"kind": "Host", "value": 2, "of": 3}
 
 
+def test_handing_out_is_one_pick_up_on_the_copys_machine():
+    tasks = [row(1, status="running"), copy(2, 1, "running")]
+    runs = [run(1, 1, "box-a", minutes=30), run(2, 2, "box-b", minutes=29)]
+    assert [f["machine"] for f in build(*tasks, runs=runs)["facts"]] == ["box-b"]
+    runs[0] = run(1, 1, "box-a", minutes=50)  # work on the main task itself, long before the copy
+    assert [f["machine"] for f in build(*tasks, runs=runs)["facts"]] == ["box-b", "box-a"]
+
+
+def test_an_epics_run_is_no_fact():
+    assert build(row(1, kind="epic", status="running"), runs=[run(1, 1)])["facts"] == []
+
+
+def test_only_the_newest_lease_of_a_resource_is_a_fact_and_models_are_none():
+    def lease(key, kind, minutes):
+        return {"at": ago(minutes=minutes), "key": key, "kind": kind, "host": "box-b",
+                "agent": "beta", "event": "grant"}
+    doc = build(lease_events=[lease("build:box-b.1", "build", 9), lease("build:box-b.1", "build", 3),
+                              lease("model:box-b", "model", 1)])
+    assert [(f["subject"], f["at"]) for f in doc["facts"]] == [("build:box-b.1", live.iso(ago(minutes=3)))]
+
+
+def test_a_loaded_model_does_not_make_a_machine_busy():
+    doc = build(leases=[{"key": "model:box-c", "kind": "model", "host": "box-c", "agent": "beta", "task_id": None,
+                         "granted_at": ago(hours=9)}])
+    assert (strip(doc)["Host"], strip(doc)["Resource"]) == (0, 1)
+
+
 def test_no_rows_at_all():
     doc = live.build(live.Snapshot(now=NOW))
     assert [s["kind"] for s in doc["strip"]] == list(live.STRIP_KINDS)
@@ -239,8 +270,8 @@ def test_no_rows_at_all():
 def test_facts_name_the_machine_of_the_run_and_a_taken_lease():
     doc = build(row(1, status="running"), copy(2, 1, "blocked"), events=[event(1, 2, "blocked", 5)],
                 runs=[run(1, 2, "box-c", ended=ago(minutes=5), minutes=90)],
-                lease_events=[{"at": ago(minutes=1), "key": "gpu:box-b", "host": "box-b", "agent": "beta",
-                               "event": "take"}])
+                lease_events=[{"at": ago(minutes=1), "key": "gpu:box-b", "kind": "gpu", "host": "box-b",
+                               "agent": "beta", "event": "take"}])
     assert [(f["link"], f["machine"]) for f in doc["facts"]] == [("taken over by", "box-b"), ("blocked on", "box-c")]
 
 

@@ -7,7 +7,8 @@ import datetime as dt
 import re
 from dataclasses import dataclass, field
 
-QUIET_AFTER = dt.timedelta(hours=3)  # running with no sign of life for this long: quiet, not busy
+QUIET_AFTER = dt.timedelta(hours=3)  # running or in review with no sign of life for this long: quiet, not busy
+SAME_PICK_UP = dt.timedelta(minutes=2)  # a main task and its lane copy started this close together: one pick-up
 WINDOW = dt.timedelta(hours=1)  # facts, and how long a finished card stays
 MAX_FACTS = 50
 STATES = ("waiting", "running", "blocked", "review", "done")
@@ -38,7 +39,7 @@ class Snapshot:
     last_note: dict = field(default_factory=dict)  # task id -> newest comment time
     runs: list = field(default_factory=list)  # open runs, and runs that started or ended in the last WINDOW
     leases: list = field(default_factory=list)  # resources held now
-    lease_events: list = field(default_factory=list)  # grant / take / release / expire of the last WINDOW
+    lease_events: list = field(default_factory=list)  # grant / take of the last WINDOW
     rules: list = field(default_factory=list)  # rule_violations rows
     entities: Entities = field(default_factory=Entities)
 
@@ -229,7 +230,7 @@ def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
             "project": main["project"],
             "size": main["size"],
             "state": state,
-            "quiet": state == "running" and active is not None and snap.now - active > QUIET_AFTER,
+            "quiet": state in ("running", "review") and active is not None and snap.now - active > QUIET_AFTER,
             "lane": work["assignee"],
             "main_lane": main["assignee"],
             "machine": machine,
@@ -266,7 +267,7 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
 
     ran = set()
     for r in snap.runs:
-        if r["started_at"] >= since and r["task_id"] in rows:
+        if r["started_at"] >= since and r["task_id"] in rows and rows[r["task_id"]][0]["kind"] == "task":
             ran.add(r["task_id"])
             picked(r["started_at"], r["id"], r["task_id"], r["worker"], r["machine"], r["used_model"])
 
@@ -302,6 +303,14 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
         elif kind in ("released", "requeued"):
             raw.append((e["at"], order, row_id, "queued on", row["assignee"], "waiting", machine, ["Task", "Lane"]))
 
+    # Handing a task out starts the main row and its copy together; the copy's pick-up names the right machine.
+    by_copy: dict[int, list] = {}
+    for at, _, row_id, link, *_ in raw:
+        if link == "picked up by" and row_id != rows[row_id][1]:
+            by_copy.setdefault(rows[row_id][1], []).append(at)
+    raw = [f for f in raw if f[3] != "picked up by" or f[2] != rows[f[2]][1]
+           or not any(abs(at - f[0]) <= SAME_PICK_UP for at in by_copy.get(f[2], ()))]
+
     facts, last = [], {}
     for at, _, row_id, link, obj, state, machine, kinds in sorted(raw, key=lambda f: (f[0], f[1])):
         top = rows[row_id][1]
@@ -311,12 +320,13 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
         facts.append({"at": iso(at), "subject": f"Task {top}", "link": link, "object": obj, "task": top,
                       "state": state, "machine": machine, "kinds": kinds})
 
-    hosts = {r["key"]: r["host"] for r in snap.lease_events}
-    words = {"grant": "leased by", "take": "taken over by", "release": "freed by", "expire": "expired for"}
-    for r in snap.lease_events:
-        if r["at"] >= since and r["event"] in words:
-            facts.append({"at": iso(r["at"]), "subject": r["key"], "link": words[r["event"]], "object": r["agent"],
-                          "task": None, "state": "needs", "machine": hosts[r["key"]], "kinds": ["Resource"]})
+    # Builds lease and free a slot many times an hour: only the newest lease of each resource is a fact.
+    words = {"grant": "leased by", "take": "taken over by"}
+    newest = {r["key"]: r for r in sorted(snap.lease_events, key=lambda r: r["at"])
+              if r["at"] >= since and r["event"] in words and r["kind"] != "model"}
+    for r in newest.values():
+        facts.append({"at": iso(r["at"]), "subject": r["key"], "link": words[r["event"]], "object": r["agent"],
+                      "task": None, "state": "needs", "machine": r["host"], "kinds": ["Resource"]})
     facts.sort(key=lambda f: f["at"], reverse=True)
     return facts[:MAX_FACTS]
 
@@ -346,7 +356,9 @@ def _hosts(snap: Snapshot, cards: list) -> list[dict]:
 
 def _strip(snap: Snapshot, cards: list, people: list, hosts: list) -> list[dict]:
     busy = [c for c in cards if c["state"] == "running" and not c["quiet"]]
-    using = {c["machine"] for c in busy if c["machine"]} | {r["host"] for r in snap.leases if r["host"]}
+    # a loaded local model holds its lease all day, so it does not make a machine busy
+    using = ({c["machine"] for c in busy if c["machine"]}
+             | {r["host"] for r in snap.leases if r["host"] and r["kind"] != "model"})
     pulls = {c["url"] for c in cards if c["state"] == "done" and c["url"] and _PR.search(c["url"])}
     values = {
         "Person": len(people),

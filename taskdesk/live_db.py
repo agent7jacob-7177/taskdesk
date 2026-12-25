@@ -14,7 +14,7 @@ from taskdesk.db import Database
 
 VERSION_TTL_S = 1.0
 DATA_TTL_S = 30.0
-RULES_TTL_S = 60.0
+RULES_TTL_S = 600.0  # the view takes over a second
 
 VERSION_QUERY = (
     "SELECT (SELECT coalesce(max(id), 0) FROM agent_task_events) AS events,"
@@ -48,9 +48,9 @@ _RUNS = ("SELECT id, task_id, worker, machine, used_model, started_at, ended_at 
 # resource_board, not resource_requests: the app's role can read the view only.
 _LEASES = ("SELECT key, kind, host, holder_agent AS agent, holder_task_id AS task_id, granted_at FROM resource_board"
            " WHERE holder_request_id IS NOT NULL ORDER BY key")
-_LEASE_EVENTS = ("SELECT e.at, e.resource AS key, r.host, e.agent, e.event FROM resource_events e"
+_LEASE_EVENTS = ("SELECT e.at, e.resource AS key, r.kind, r.host, e.agent, e.event FROM resource_events e"
                  " JOIN resources r ON r.key = e.resource"
-                 " WHERE e.at >= %s AND e.event IN ('grant', 'take', 'release', 'expire') ORDER BY e.id")
+                 " WHERE e.at >= %s AND e.event IN ('grant', 'take') ORDER BY e.id")
 _RULES = ("SELECT rule, subject_type, subject_id, title, detail FROM rule_violations"
           " ORDER BY length(rule), rule, subject_id")
 
