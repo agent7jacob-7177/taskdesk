@@ -29,10 +29,10 @@
 .lw-dot { flex: none; width: 1.4vh; height: 1.4vh; margin-right: 1.1vh; border-radius: 50%; background: var(--hold);
   opacity: .6; }
 .lw-dot.lw-up { background: var(--done); opacity: 1; }
-.lw-head h2 { flex: 0 1 auto; min-width: 9vh; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; }
-.lw-models { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right;
+.lw-head h2 { flex: 0 0 auto; max-width: 62%; padding: .4vh 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.6vh; }
+.lw-models { flex: 1 1 0; min-width: 0; padding-top: .4vh; padding-bottom: .4vh; overflow: hidden; text-overflow: ellipsis; text-align: right;
   padding-left: 1.5vh; font-size: 2.1vh; color: var(--mut); }
-.lw-note { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; font-size: 2.1vh; color: var(--mut);
+.lw-note { flex: none; max-width: 70%; padding: .4vh 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.1vh; color: var(--mut);
   white-space: pre; }
 .lw-idle h2 { color: var(--mut); }
 

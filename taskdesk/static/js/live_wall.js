@@ -11,6 +11,7 @@
   // first; the last also when nothing does.
   var SIZES = [{head: 5.6, gap: 1.7}, {head: 4.4, gap: 1}, {head: 3.6, gap: 0.7}];
   var BORDER = 0.4, FOOT = 0.6, SPACE = 0.6, MORE = 3, MIN = 3.8, TWO = 6.6, MAX = 8.5;  // MIN, TWO, MAX: card pitch
+  var DONE_MOST = 8;     // finished cards at most, so that they stay readable; the heading says how many there are
   var DONE_FIRST = 3;    // finished cards placed before the machines of that column get theirs
   var COLOUR = {waiting: "s-hold", running: "s-prog", blocked: "s-prob", review: "s-todo", done: "s-done",
     needs: "s-needs"};
@@ -220,7 +221,7 @@
     if (running.length) note.push(running.length + " running");
     if (blocked) note.push(blocked + " blocked");
     if (!awake.length) note.push("idle");
-    if (quiet) note.push(quiet + " quiet");
+    if (quiet && !blocked) note.push(quiet + " quiet");  // no room for both
     var cls = running.length ? "s-prog lw-on" : blocked ? "s-prob lw-on" : "lw-idle";
     return {machine: true, key: h.key, cls: cls,
       sections: [{head: heading(h.label, note.join(" · "), models.join(", "), running.length > 0), cards: awake}]};
@@ -234,8 +235,8 @@
     });
     var all = byState("review");
     var back = all.filter(function (c) { return !c.quiet; }).sort(longest);
-    var note = lead ? (lane || lead).label + " · main" : "";
-    if (all.length > back.length) note += (note ? " · " : "") + (all.length - back.length) + " quiet";
+    var note = (lane || lead || {label: ""}).label;
+    if (all.length > back.length) note = (all.length - back.length) + " quiet";
     var wait = byState("waiting");
     var sections = [
       {head: heading("Back for review", back.length || all.length ? note : "nothing"), cards: back},
@@ -264,7 +265,8 @@
     var half = Math.ceil(boxes.length / 2);
     var done = byState("done");
     var finished = {cls: done.length ? "s-done lw-on" : "",
-      sections: [{head: heading("Finished", "last hour"), cards: done, first: true}]};
+      sections: [{head: heading("Finished", done.length > DONE_MOST ? "newest " + DONE_MOST + " of " + done.length : "last hour"),
+        cards: done.slice(0, DONE_MOST), first: true}]};
     var lost = active.filter(function (c) {
       return !hosts.some(function (h) { return h.key === c.machine; });
     });

@@ -239,10 +239,10 @@ server's time zone.
 
 - Top: name, date, `counts` (running, waiting, to review, blocked, done in the last hour) and a clock. Left: the first
   half of the machines (those `/live` has boxes for, in the data's order). Middle: back for review, waiting, and "No
-  machine" when a busy card has none. Right: the other machines and finished work. Bottom: the newest fact.
+  machine" when a busy card has none. Right: the other machines and finished work. Finished shows the newest 8. Bottom: the newest fact.
 - A machine without a drawn card is one line. Running and blocked cards: longest in that state first (`since`). A
   running card fills from the left, full at 60 minutes; past that its time gets a solid label. Review and blocked cards
-  show the time without a fill. Models and "N quiet" go in the heading; quiet cards are not drawn.
+  show the time without a fill. Models and "N quiet" go in the heading (blocked ones before quiet ones when there is no room for both); quiet cards are not drawn.
 - Cards shrink before anything leaves the screen, then "+N more". With very many machines, "+N more machines".
 - TV browsers can be years old: the script and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
   flex `gap` and `color-mix()`.
