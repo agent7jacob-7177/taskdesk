@@ -5,7 +5,7 @@
 #   /login               the login page: 200 with a password field, or 303 home (open LAN mode signs
 #                        loopback in, task 947)
 #   /board /list /projects /wiki /graph /graph/now /graph/inout /graph/lanes /graph/clock /graph/clock/wall /scheduled
-#   /live /live/wall /finance/usage
+#   /live /live/wall /finance/usage /finance/efficiency
 #                        (/scheduled and the /graph/* views may 404 on an older build)
 #                        200 for a signed-in session and the page's own title (the Graph views are titled
 #                        "<main agent> now" and so on, after the registry's main agent: any name matches; page bodies are not
@@ -52,7 +52,7 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/scheduled:Scheduled" "/finance/usage:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/scheduled:Scheduled" "/finance/usage:Finance" "/finance/efficiency:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
             "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
   path=${page%%:*}
@@ -60,7 +60,7 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
   get "$path"
   if [ "$code" = 404 ] && [ "$path" = /scheduled ]; then
     check "$path" 1 "404: not in this build, skipped"
-  elif [ "$code" = 404 ] && { [ "$path" = /live ] || [ "$path" = /live/wall ]; }; then
+  elif [ "$code" = 404 ] && { [ "$path" = /live ] || [ "$path" = /live/wall ] || [ "$path" = /finance/efficiency ]; }; then
     check "$path" 1 "404: not in this build, skipped"
   elif [ "$code" = 404 ] && [ "${path#/graph/}" != "$path" ]; then
     # The flow views (tasks 1030, 1031) are newer than some commits this script judges on a rollback.

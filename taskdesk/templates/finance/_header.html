@@ -1,4 +1,4 @@
-{# Finance header (task 1592): title, one subtitle sentence, projects dropdown, then the Spend | Risk | Paths switcher.
+{# Finance header (task 1592): title, one subtitle sentence, projects dropdown, then the view switcher.
    Same place on every view: the dropdown is left of the switcher and the bar is top-aligned (task 1048 pattern).
    Context: view, path, subtitle, projects (menu), filtered, n_selected. The form is a GET filter; it changes nothing. #}
 {% from "components/icons.html" import icon %}
@@ -13,6 +13,7 @@
         <button type="button" class="gpop-t" data-select="all">All</button>
         <button type="button" class="gpop-t" data-select="none">None</button>
       </div>
+      {% if reviews %}<input type="hidden" name="kind" value="reviews">{% endif %}
       <ul>
         {% for p in projects %}
         <li data-pc="{{ project_colour(p.key) }}"><label>
@@ -27,7 +28,7 @@
   </details>
   {% endif %}
   <nav class="gviews fviews" aria-label="Finance view">
-    {% for key, href, label in [("spend", "/finance", "Spend"), ("risk", "/finance/risk", "Risk"), ("paths", "/finance/paths", "Paths"), ("usage", "/finance/usage", "Usage")] %}
+    {% for key, href, label in [("spend", "/finance", "Spend"), ("risk", "/finance/risk", "Risk"), ("paths", "/finance/paths", "Paths"), ("usage", "/finance/usage", "Usage"), ("efficiency", "/finance/efficiency", "Efficiency")] %}
     <a href="{{ href }}{{ '?project=' ~ sel|join(',')|urlencode if sel }}" data-label="{{ label }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>

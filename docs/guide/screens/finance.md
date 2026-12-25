@@ -1,12 +1,13 @@
 # Finance
 
 The Finance tab shows the project's cost, quota usage, and the cheapest way to route
-work. It has four views: Spend (a financial statement), Risk (how likely work finishes
+work. It has five views: Spend (a financial statement), Risk (how likely work finishes
 on time and within budget), Paths (numbered suggestions to save money) and Usage (quota
-windows, subscriptions and metered use). The owner opens Spend to track spending, Risk to
+windows, subscriptions and metered use) and Efficiency (time to an accepted result per
+model and size). The owner opens Spend to track spending, Risk to
 plan capacity, Paths to act on suggestions, and Usage to see how much of each allowance is
-left. A projects dropdown left of the Spend | Risk | Paths | Usage switcher filters the first
-three views; Usage is fleet-wide and says so.
+left. A projects dropdown left of the Spend | Risk | Paths | Usage | Efficiency switcher
+filters the first three views; Usage and Efficiency are fleet-wide.
 The figures are computed when the page loads; no model calls are made.
 
 ## Spend
@@ -232,3 +233,27 @@ I pay for" without opening Grafana.
 Prometheus does not answer, the tiles and cards say so and the subscriptions still show.
 `GET /api/usage` returns the same numbers as JSON for desktop clients.
 
+## Efficiency
+
+The Efficiency view is at route `/finance/efficiency`. It shows success and time together:
+how long each model takes to an accepted result, per task size.
+
+Route `/finance/efficiency` · template `taskdesk/templates/finance/efficiency.html` · view
+`taskdesk/views/finance.py` · data `taskdesk/finance_efficiency.py`
+
+**What you see.**
+
+- **Work | Reviews**: work and review tasks are never compared with each other. Work is
+  shown first.
+- **One panel per size** (S, M, XS, L). The header names the quickest model to an accepted
+  result, once two or more models have 20 tasks of that size.
+- **One row per model** with 3 or more tasks: a bar for the typical time, the expected redo
+  hatched after it, and a tick at the limit (9 in 10 are done by then). Then the time to an
+  accepted result, the limit, the share accepted the first time and the number of tasks.
+  Rows under 20 tasks are pale.
+- **Predicted against real**: one dot per finished task that had a prediction, the
+  predicted limit across and the real time up. Beside it: the share within the limit, the
+  share of typical times within half to double, and the number of tasks. It shows from 20
+  such tasks.
+
+Every number opens the task list with the tasks behind it.

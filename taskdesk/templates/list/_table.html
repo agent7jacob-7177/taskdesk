@@ -20,7 +20,7 @@ href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML"
 {%- endmacro %}
 {# follows task-changed with the query that produced this view #}
 <div hidden id="list-refresh" hx-get="{{ self_url }}" hx-trigger="task-changed from:body" hx-target="#list-body" hx-swap="innerHTML"></div>
-{% for name in ("project", "phase", "assignee", "kind", "week", "origin", "handoff", "due", "scheduled", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after", "done_before") %}
+{% for name in ("project", "phase", "assignee", "kind", "week", "origin", "handoff", "due", "scheduled", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after", "done_before", "efficiency", "accepted", "predicted", "pred_part") %}
 {% if chosen[name] %}<input type="hidden" form="list-search" name="{{ name }}" value="{{ chosen[name] }}">{% endif %}
 {% endfor %}
 {% if state != "all" %}<input type="hidden" form="list-search" name="state" value="{{ state }}">{% endif %}
@@ -54,6 +54,10 @@ href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML"
   {% if chosen.has_cost %}{{ filter_chip("Cost recorded ×", url(has_cost=""), on=True) }}{% endif %}
   {% if chosen.done_after %}{{ filter_chip("Done on or after " ~ chosen.done_after ~ " ×", url(done_after=""), on=True) }}{% endif %}
   {% if chosen.done_before %}{{ filter_chip("Done before " ~ chosen.done_before ~ " ×", url(done_before=""), on=True) }}{% endif %}
+  {% if chosen.efficiency %}{% set g = chosen.efficiency.split(".") %}{{ filter_chip("Efficiency: " ~ g[0] ~ ", size " ~ g[1] ~ ", " ~ g[2] ~ " ×", url(efficiency="", accepted=""), on=True) }}{% endif %}
+  {% if chosen.accepted %}{{ filter_chip("Accepted first time ×", url(accepted=""), on=True) }}{% endif %}
+  {% if chosen.predicted %}{{ filter_chip("Finished with a prediction: " ~ chosen.predicted ~ " ×", url(predicted="", pred_part=""), on=True) }}{% endif %}
+  {% if chosen.pred_part %}{{ filter_chip({"within": "Within the limit", "close": "Within half to double", "changed": "Prediction changed", "changed_within": "Changed: within the limit", "changed_close": "Changed: within half to double"}.get(chosen.pred_part, "All") ~ " ×", url(pred_part=""), on=True) }}{% endif %}
   {% if chosen.kind %}{{ filter_chip("Kind: " ~ chosen.kind ~ " ×", url(kind=""), on=True) }}{% endif %}
   {% if chosen.handoff %}{{ filter_chip("Handed to " ~ handoffs[chosen.handoff] ~ " in the last " ~ chosen.week ~ " days ×", url(handoff="", week=""), on=True) }}
   {% elif chosen.week %}{{ filter_chip("Worked on in the last " ~ chosen.week ~ " days ×", url(week="", origin=""), on=True) }}{% endif %}

@@ -1,0 +1,57 @@
+/* Finance, Efficiency (task 2507); tokens only. Model colours come from data-pc (tokens.css). */
+.ef-defs { position: absolute; }
+.ef-stripe { fill: var(--needs); }
+.ef-card { margin: 0 0 10px; min-width: 0; }
+.ef-card h2 { color: var(--tx); font-size: var(--fs-lg); margin: 0; }
+.ef-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ef-kind { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--bd); border-radius: var(--r-md); background: var(--surf2); }
+.ef-kind a { padding: 4px 12px; border-radius: var(--r-sm); color: var(--mut); font-weight: 600; }
+.ef-kind a:hover { text-decoration: none; color: var(--tx); }
+.ef-kind a[aria-current="page"] { background: var(--surf3); color: var(--tx); }
+.ef-leg { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0; color: var(--mut); font-size: var(--fs-md); }
+.ef-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.ef-k { display: inline-block; width: 22px; height: 11px; border-radius: 3px; }
+.ef-k.typ { background: var(--mut); }
+.ef-k.redo { background: repeating-linear-gradient(135deg, var(--needs) 0 4px, transparent 4px 7px); }
+.ef-k.lim { background: var(--surf3); border-right: 3px solid var(--mut); }
+.ef-note, .ef-changed { color: var(--mut); font-size: var(--fs-md); margin: 4px 0 12px; }
+.ef-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.ef-size { border: 1px solid var(--bd); border-radius: var(--r-lg); padding: 12px 14px; background: var(--surf2); min-width: 0; }
+.ef-size h3 { font-size: var(--fs-base); margin: 0; }
+.ef-best { margin: 2px 0 8px; font-size: var(--fs-md); color: var(--mut); }
+.ef-best b { color: var(--tx); }
+.ef-none { color: var(--mut); font-size: var(--fs-md); margin: 0; }
+.ef-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 96px 84px; grid-template-areas: "name bar time share"; gap: 12px; align-items: center; padding: 6px 0; }
+.ef-name { grid-area: name; display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ef-name i { width: 10px; height: 10px; border-radius: var(--r-pill); background: var(--pc); flex: none; }
+.ef-bar { grid-area: bar; display: block; overflow: visible; }
+.ef-bar .lim { fill: var(--surf3); }
+.ef-bar .redo { fill: url(#ef-hatch); }
+.ef-bar .typ { fill: var(--pc); }
+.ef-bar .tick { stroke: var(--mut); stroke-width: 3; }
+.ef-time { grid-area: time; }
+.ef-share { grid-area: share; }
+.ef-n { text-align: right; min-width: 0; }
+.ef-n small { display: block; }
+.fin-eff .ef-n small a.num, .fin-eff .ef-n small { color: var(--mut); }
+/* thin: pale marks and muted text, which keeps the text contrast */
+.ef-thin .ef-name, .fin-eff .ef-thin .ef-n a.num { color: var(--mut); }
+.ef-thin .ef-bar, .ef-thin .ef-name i { opacity: .45; }
+.ef-ep { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 34px; align-items: center; }
+.ef-plot { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
+.ef-plot text { font-size: 11px; fill: var(--mut); }
+.ef-plot .gr { stroke: var(--bd); }
+.ef-plot .dg { stroke: var(--mut); stroke-dasharray: 5 5; }
+.ef-plot .ok { fill: var(--done); opacity: .55; }
+.ef-plot .ov { fill: var(--prob); opacity: .85; }
+.ef-ep dl { margin: 0; display: grid; gap: 14px; }
+.ef-ep dt { color: var(--mut); font-size: var(--fs-md); }
+.ef-ep dd { margin: 0; font-size: 26px; font-weight: 700; }
+@media (max-width: 1100px) { .ef-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 719.98px) {
+  .ef-grid, .ef-ep { grid-template-columns: minmax(0, 1fr); }
+  .ef-ep { gap: 14px; }
+  .ef-card { padding: 12px; }
+  .ef-row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name time share" "bar bar bar"; gap: 6px 14px; }
+  .ef-share { min-width: 76px; }
+}

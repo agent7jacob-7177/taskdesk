@@ -76,6 +76,37 @@ _ROW_SELECT = sql.SQL(
     " FROM agent_task_dash d JOIN agent_tasks t ON t.id = d.id"
 )
 
+# Finance, Efficiency drill-downs (task 2507). One task per row of the group it counts in: the rules of the views
+# worker_efficiency and time_results (migration 050), which only give the numbers. tests/test_finance_efficiency.py
+# checks every group's list against the view.
+EFFICIENCY_GROUP = re.compile(r"([a-z][a-z0-9_-]*)\.(XS|S|M|L|XL)\.(work|review)")
+_EFFICIENCY_TASKS = (
+    "SELECT x.id FROM (SELECT r.task_id, r.size, r.review,"
+    " (array_agg(r.model ORDER BY r.started_at, r.run_id))[1] AS model"
+    " FROM task_run_times r WHERE r.counts GROUP BY r.task_id, r.size, r.review) k"
+    " JOIN agent_tasks x ON x.id = k.task_id AND x.status IN ('done', 'failed', 'blocked')"
+    " WHERE k.model = %s AND k.size = %s AND k.review = %s"
+)
+_ACCEPTED = (
+    " AND x.status = 'done' AND NOT EXISTS (SELECT 1"
+    " FROM unnest(ARRAY[x.id, CASE WHEN NOT k.review THEN x.parent_id END]) AS s(id)"
+    " WHERE EXISTS (SELECT 1 FROM agent_task_events e WHERE e.task_id = s.id"
+    " AND e.kind IN ('failed', 'blocked', 'retried', 'reopened'))"
+    " OR EXISTS (SELECT 1 FROM agent_task_runs a WHERE a.task_id = s.id AND (a.rework OR a.result = 'crashed'))"
+    " OR EXISTS (SELECT 1 FROM agent_tasks c WHERE c.parent_id = s.id"
+    r" AND c.result ~* '\mVERDICT\s*:?\s*CHANGES\M'))"
+)
+_CLOSE = "r.first_run_minutes BETWEEN r.{0}typical_minutes / 2 AND r.{0}typical_minutes * 2"
+# pred_part -> condition on time_results. "changed*" are the tasks whose prediction was changed, by the changed values.
+PREDICTED_PARTS = {
+    "all": "true",
+    "within": "r.first_run_minutes <= r.limit_minutes",
+    "close": _CLOSE.format(""),
+    "changed": "r.adjustment_id IS NOT NULL",
+    "changed_within": "r.adjustment_id IS NOT NULL AND r.first_run_minutes <= r.adjusted_limit_minutes",
+    "changed_close": "r.adjustment_id IS NOT NULL AND " + _CLOSE.format("adjusted_"),
+}
+
 _ID_QUERY = re.compile(r"#?([0-9]{1,18})")
 
 
@@ -106,6 +137,11 @@ class Filters:
     has_cost: bool = False  # cost_usd recorded (0 counts; unlike costed, which is above $0)
     done_after: date | None = None  # done at or after midnight Eastern of this date
     done_before: date | None = None  # done before midnight Eastern of this date
+    # Finance Efficiency drill-downs (task 2507).
+    efficiency: str | None = None  # "<model>.<size>.<work|review>": the tasks of one worker_efficiency group
+    accepted: bool = False  # with efficiency: only those accepted the first time
+    predicted: str | None = None  # "work" or "review": finished tasks that had a prediction (time_results)
+    pred_part: str | None = None  # with predicted: a key of PREDICTED_PARTS
 
 
 def project_keys(value: str | None) -> list[str]:
@@ -183,6 +219,16 @@ def _where(filters: Filters, extra: tuple[sql.Composable, ...] = (),
             "(t.status = 'done' AND (SELECT (max(e.at) AT TIME ZONE 'America/New_York')::date"
             " FROM agent_task_events e WHERE e.task_id = d.id AND e.kind = 'done') = %s)"))
         params.append(filters.done_on)
+    group = EFFICIENCY_GROUP.fullmatch(filters.efficiency or "")
+    if group:
+        query = _EFFICIENCY_TASKS + (_ACCEPTED if filters.accepted else "")
+        clauses.append(sql.SQL("d.id IN (" + query + ")"))
+        params += [group[1], group[2], group[3] == "review"]
+    if filters.predicted in ("work", "review"):
+        part = PREDICTED_PARTS.get(filters.pred_part or "all", PREDICTED_PARTS["all"])
+        clauses.append(sql.SQL("d.id IN (SELECT r.task_id FROM time_results r WHERE r.limit_minutes IS NOT NULL"
+                               " AND r.review = %s AND {})").format(sql.SQL(part)))
+        params.append(filters.predicted == "review")
     facts: list[sql.Composable] = []
     for column, value in (("lane", filters.lane), ("likely_lane", filters.likely), ("size", filters.size)):
         if value:

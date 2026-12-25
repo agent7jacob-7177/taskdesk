@@ -256,7 +256,8 @@ with sync_playwright() as p:
     check("nav: Finance sits between Scheduled and Wiki",
           "/finance" in hrefs and hrefs.index("/scheduled") + 1 == hrefs.index("/finance") == hrefs.index("/wiki") - 1, hrefs)
     boxes = {}
-    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths"), ("/finance/usage", "Usage")):
+    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths"), ("/finance/usage", "Usage"),
+                       ("/finance/efficiency", "Efficiency")):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".fviews").bounding_box()
         boxes[path] = tuple(round(bb[k]) for k in ("x", "y", "width", "height"))
@@ -719,9 +720,10 @@ with sync_playwright() as p:
     check("calendar past day: count = /list total it links to", list_total(cp) == n_cal, (n_cal, list_total(cp), href))
     cp.close()
 
-    # 12. Finance (tasks 1592-1595): Spend, Risk, Paths — dark desktop & phone, light desktop, switcher position,
+    # 12. Finance (tasks 1592-1595, 2507): Spend, Risk, Paths, Usage, Efficiency — dark desktop & phone, light desktop, switcher position,
     #     phone overflow, drill-down /list counts, comments panel
-    VIEWS = (("spend", "/finance"), ("risk", "/finance/risk"), ("paths", "/finance/paths"), ("usage", "/finance/usage"))
+    VIEWS = (("spend", "/finance"), ("risk", "/finance/risk"), ("paths", "/finance/paths"), ("usage", "/finance/usage"),
+             ("efficiency", "/finance/efficiency"))
     for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
         fp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
         ferrs = []

@@ -1,0 +1,80 @@
+{# Finance, Efficiency (task 2507). Context: finance_efficiency.context(). Read-only; bars and the chart are SVG, so
+   there is no inline style. #}
+{% macro plot(c, cls) %}
+<svg class="ef-plot {{ cls }}" viewBox="-52 -10 {{ c.width + 76 }} {{ c.height + 36 }}" role="img" aria-label="Predicted limit across against real time up, both on a log scale">
+  {% for t in c.ticks %}
+  <line class="gr" x1="{{ t.x }}" y1="0" x2="{{ t.x }}" y2="{{ c.height }}"/><line class="gr" x1="0" y1="{{ t.y }}" x2="{{ c.width }}" y2="{{ t.y }}"/>
+  <text x="{{ t.x }}" y="{{ c.height + 18 }}" text-anchor="middle">{{ t.label }}</text><text x="-8" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+  {% endfor %}
+  <line class="dg" x1="0" y1="{{ c.height }}" x2="{{ c.width }}" y2="0"/>
+  {% for d in c.dots %}<circle class="{{ 'ov' if d.over else 'ok' }}" cx="{{ d.x }}" cy="{{ d.y }}" r="3"><title>{{ d.title }}</title></circle>{% endfor %}
+</svg>
+{% endmacro %}
+{% macro share_of(s, what) %}<a class="num" href="{{ s.href }}" title="{{ s.n }} of {{ s.of }} tasks {{ what }}">{{ s.text }}</a>{% endmacro %}
+<svg class="ef-defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs><pattern id="ef-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ef-stripe" width="4" height="7"/></pattern></defs>
+</svg>
+<div class="fin-main fin-eff">
+<section class="gcard ef-card">
+  <div class="ef-head">
+    <h2>Time to an accepted result</h2>
+    <nav class="ef-kind" aria-label="Kind of task">
+      <a href="/finance/efficiency"{% if not reviews %} aria-current="page"{% endif %}>Work</a>
+      <a href="/finance/efficiency?kind=reviews"{% if reviews %} aria-current="page"{% endif %}>Reviews</a>
+    </nav>
+  </div>
+  <p class="ef-leg">
+    <span><i class="ef-k typ"></i>typical time (the big number adds redo)</span>
+    <span><i class="ef-k redo"></i>expected redo</span>
+    <span><i class="ef-k lim"></i>limit: 9 in 10 are done by here</span>
+  </p>
+  <p class="ef-note">Compare only within one size. Harder tasks may go to stronger models, so a slower time is not proof of a worse model. Pale rows have fewer than 20 tasks. The main agent's own tasks are left out.{% if split_note %} These figures are for all projects: they are not split by project.{% endif %}</p>
+  <div class="ef-grid">
+  {% for p in panels %}
+    <article class="ef-size" data-size="{{ p.size }}">
+      <h3>Size {{ p.size }}</h3>
+      {% if p.best %}
+      <p class="ef-best">Quickest to an accepted result: <b>{{ p.best.label }}</b>, <a class="num" href="{{ p.best.href }}" title="{{ p.best.tasks }} tasks">{{ p.best.time }}</a>, accepted first time <a class="num" href="{{ p.best.href_accepted }}" title="{{ p.best.accepted }} of {{ p.best.tasks }} tasks accepted first time">{{ p.best.share }}</a></p>
+      {% else %}
+      <p class="ef-best">Too few tasks per model to compare yet</p>
+      {% endif %}
+      {% for r in p.rows %}
+      <div class="ef-row{{ ' ef-thin' if r.thin }}" data-pc="{{ r.slot }}">
+        <span class="ef-name"><i></i>{{ r.label }}</span>
+        <svg class="ef-bar" width="100%" height="20" role="img" aria-label="{{ r.label }}: typical {{ r.typical }}, to accepted {{ r.time }}, limit {{ r.limit }}">
+          <rect class="lim" width="{{ r.w_limit }}%" height="20" rx="5"/>
+          {% if r.w_redo %}<rect class="redo" x="{{ r.w_typical }}%" width="{{ r.w_redo }}%" height="20"/>{% endif %}
+          <rect class="typ" width="{{ r.w_typical }}%" height="20" rx="5"/>
+          <line class="tick" x1="{{ r.w_limit }}%" x2="{{ r.w_limit }}%" y1="0" y2="20"/>
+        </svg>
+        <span class="ef-n ef-time"><b><a class="num" href="{{ r.href }}" title="{{ r.tasks }} tasks">{{ r.time }}</a></b><small>limit <a class="num" href="{{ r.href }}" title="{{ r.tasks }} tasks">{{ r.limit }}</a></small></span>
+        <span class="ef-n ef-share"><b><a class="num" href="{{ r.href_accepted }}" title="{{ r.accepted }} of {{ r.tasks }} tasks accepted first time">{{ r.share }}</a></b><small>of <a class="num" href="{{ r.href }}">{{ r.tasks }}</a> tasks</small></span>
+      </div>
+      {% else %}
+      <p class="ef-none">No model has 3 tasks of this size yet.</p>
+      {% endfor %}
+    </article>
+  {% endfor %}
+  </div>
+</section>
+
+<section class="gcard ef-card ef-pred">
+  <h2>Predicted against real</h2>
+  {% if not pred.ready %}
+  <p class="ef-note">{% if pred.n %}<a class="num" href="{{ pred.href }}">{{ pred.n }}</a>{% else %}0{% endif %} finished {{ "review" if reviews else "work" }} {{ "task" if pred.n == 1 else "tasks" }} with a prediction so far; the chart shows from {{ pred.min }}.</p>
+  {% else %}
+  <p class="ef-note">Each dot is one finished task: predicted limit across, real time of its first run up, both on a log scale. Red dots took longer than their limit.</p>
+  <div class="ef-ep">
+    <div>{{ plot(pred.desk, "desk-only") }}{{ plot(pred.phone, "phone-only") }}</div>
+    <dl>
+      <div><dt>Stayed within the limit</dt><dd>{{ share_of(pred.within, "stayed within the limit") }}</dd><small>goal {{ pred.goal[0] }} to {{ pred.goal[1] }} %</small></div>
+      <div><dt>Typical time within half to double</dt><dd>{{ share_of(pred.close, "within half to double of the typical time") }}</dd><small>a rough guide only</small></div>
+      <div><dt>Finished tasks with a prediction</dt><dd><a class="num" href="{{ pred.href }}">{{ pred.n }}</a></dd></div>
+    </dl>
+  </div>
+  {% if pred.changed %}
+  <p class="ef-changed">Predictions changed afterwards: <a class="num" href="{{ pred.changed.href }}">{{ pred.changed.n }}</a>. With the changed values, {{ share_of(pred.changed.within, "stayed within the changed limit") }} stayed within the limit and {{ share_of(pred.changed.close, "within half to double of the changed typical time") }} of typical times within half to double.</p>
+  {% endif %}
+  {% endif %}
+</section>
+</div>
