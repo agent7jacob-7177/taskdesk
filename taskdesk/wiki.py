@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import escapeHtml
 from markdown_it.token import Token
 
 from taskdesk.ui import RenderedMarkdown
@@ -136,6 +137,17 @@ def _make_md() -> MarkdownIt:
 
     md.add_render_rule("table_open", table_open)
     md.add_render_rule("table_close", table_close)
+
+    default_fence = md.renderer.fence
+
+    def fence(self, tokens, idx, options, env):
+        token = tokens[idx]
+        if token.info.strip() == "mermaid":
+            env["has_mermaid"] = True
+            return f'<pre class="mermaid">{escapeHtml(token.content)}</pre>\n'
+        return default_fence(tokens, idx, options, env)
+
+    md.add_render_rule("fence", fence)
     return md
 
 
@@ -233,6 +245,7 @@ def render(root: Path, rel: str, text: str) -> dict:
         "meta": meta,
         "title": title_of(text, posixpath.basename(rel)),
         "html": RenderedMarkdown(_md.renderer.render(tokens, _md.options, env)),
+        "has_mermaid": bool(env.get("has_mermaid")),
     }
 
 

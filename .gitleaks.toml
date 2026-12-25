@@ -1,0 +1,15 @@
+# Secret scan settings. All default rules stay on.
+[extend]
+useDefault = true
+
+# Two false positives of generic-api-key in the vendored, minified mermaid 13.0.0: plain code after the word "tokens".
+# Only these exact strings, only in this file; its sha256 is pinned in docs/DESIGN_SYSTEM.md.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)taskdesk/static/vendor/mermaid\.min\.js$''']
+regexTarget = "match"
+regexes = [
+  '''^this\.lexed\.tokens,a=this\.probe=new $''',
+  '''^t\.tokens,o=r\.length-1;$''',
+]

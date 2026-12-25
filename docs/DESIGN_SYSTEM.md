@@ -302,6 +302,8 @@ from the internet.
 |---|---|---|---|
 | `htmx.min.js` | htmx 2.0.11 | unpkg.com/htmx.org@2.0.11/dist/htmx.min.js | `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` |
 | `htmx-LICENSE` | 0BSD | unpkg.com/htmx.org@2.0.11/LICENSE | `d3d2456f76414f2456104660ebd65aff1c04cd7966b942bdabd63f3cdb316a38` |
+| `mermaid.min.js` | mermaid 13.0.0 | unpkg.com/mermaid@13.0.0/dist/mermaid.min.js | `bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5` |
+| `mermaid-LICENSE` | MIT | unpkg.com/mermaid@13.0.0/LICENSE | `15df3015b013b1cf80d70fcc108c59d5acb281dac7571379dc45c4e4e5be4aaf` |
 
 ## Screens and their files (from docs/ARCHITECTURE.md)
 

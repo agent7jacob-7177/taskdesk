@@ -83,7 +83,7 @@ Read-only view of the notes folder in `TASKDESK_WIKI_DIR` (optional). Task Desk 
 
 - **Path safety** (`wiki.resolve`): no component may start with a dot, and the real path, symlinks followed, must stay under the root. Anything else is 404. Pages over 2 MB are not rendered (413).
 - **Hidden** from listings and search: dotfiles, `_Archive`, `00_Raw_Sources`, `scripts`, `services`, `skills`, `tests`, `draft_sql`, `04_Templates`. Their pages still open by URL, so links into them work.
-- **Rendering**: markdown-it (CommonMark, tables, strikethrough, linkify for full URLs) with `html=False`. The `METADATA BLOCK` becomes a Status / Updated / Keywords line; relative links point at the routes above; images from other sites become links.
+- **Rendering**: markdown-it (CommonMark, tables, strikethrough, linkify for full URLs) with `html=False`. The `METADATA BLOCK` becomes a Status / Updated / Keywords line; relative links point at the routes above; images from other sites become links. Fences whose language is `mermaid` become `<pre class="mermaid">` with escaped source and load vendored `mermaid.min.js` + `static/js/wiki.js` only on pages that have one (`securityLevel: "strict"`, theme follows dark/light, parse errors keep the source visible).
 - **Search** (`qmd.py`): one MCP streamable-HTTP session per search, `query` with a single `lex` search, no rerank, 5 s in total. On any failure the visible `.md` files are scanned (substring, 50 results at most). The page says which one answered.
 
 ## Database

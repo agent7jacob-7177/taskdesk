@@ -392,7 +392,7 @@ def test_reduced_motion_turns_animation_off():
     assert "animation: none" in block and "transition: none" in block
 
 
-@pytest.mark.parametrize("name", ["htmx.min.js"])
+@pytest.mark.parametrize("name", ["htmx.min.js", "mermaid.min.js"])
 def test_vendored_files_match_the_recorded_sha256(name):
     doc = (ROOT / "docs" / "DESIGN_SYSTEM.md").read_text()
     digest = hashlib.sha256((VENDOR / name).read_bytes()).hexdigest()

@@ -420,3 +420,57 @@ def test_wiki_attachment_without_a_folder_has_no_link():
     row = {"kind": "wiki", "name": None, "ref": "guides/guide.md", "size_bytes": None, "sha256": None,
            "added_at": datetime(2026, 1, 1, tzinfo=UTC), "removed_at": None}
     assert present_attachment(row, Path("/nonexistent"), None)["wiki_href"] is None
+
+
+# --- mermaid diagrams (task 2432) ---------------------------------------------------------------------------------
+
+def test_mermaid_fence_output_and_other_fences_unchanged(root):
+    from taskdesk import wiki as wiki_mod
+
+    diagram = wiki_mod.render(root, "m.md", "```mermaid\ngraph TD\n  A --> B\n```\n")
+    assert diagram["has_mermaid"] is True
+    assert '<pre class="mermaid">graph TD\n  A --&gt; B\n</pre>' in str(diagram["html"])
+    assert "language-mermaid" not in str(diagram["html"])
+
+    for fence_lang in ("mermaid foo", "mermaid-js", "sh"):
+        other = wiki_mod.render(root, "o.md", f"```{fence_lang}\nA --> B\n```\n")
+        assert other["has_mermaid"] is False
+        assert '<pre class="mermaid">' not in str(other["html"])
+        assert f'class="language-{fence_lang.split()[0]}"' in str(other["html"])
+
+
+def test_mermaid_hostile_labels_are_escaped_and_html_stays_false(root):
+    from taskdesk import wiki as wiki_mod
+
+    md = (
+        "<script>alert(0)</script>\n\n"
+        "```mermaid\n"
+        "graph TD\n"
+        '  A["<script>alert(1)</script>"] --> B["<img src=x onerror=alert(2)>"]\n'
+        '  B --> C["<a href=\\"javascript:alert(3)\\">x</a>"]\n'
+        '  click A "javascript:alert(4)"\n'
+        "```\n"
+    )
+    rendered = str(wiki_mod.render(root, "hostile.md", md)["html"])
+    assert "<script" not in rendered and "<img" not in rendered and "<a " not in rendered
+    assert '&lt;script&gt;alert(1)&lt;/script&gt;' in rendered
+    assert '&lt;img src=x onerror=alert(2)&gt;' in rendered
+    assert 'click A &quot;javascript:alert(4)&quot;' in rendered
+
+
+def test_mermaid_scripts_loaded_only_when_needed_and_csp_unchanged(client, root):
+    from taskdesk.csp import CSP
+
+    plain_page = get(client, "/wiki/guides/guide.md")
+    assert "/static/vendor/mermaid.min.js" not in plain_page
+    assert "/static/js/wiki.js" not in plain_page
+
+    (root / "notes" / "diagram.md").write_text("# Diagram\n\n```mermaid\ngraph LR\n  A --> B\n```\n")
+    response = client.get("/wiki/notes/diagram.md")
+    assert response.status_code == 200
+    assert response.headers.get("content-security-policy") == CSP
+    html = response.text
+    assert '<meta charset="utf-8">' in html
+    assert '<script src="/static/vendor/mermaid.min.js" defer></script>' in html
+    assert '<script src="/static/js/wiki.js" defer></script>' in html
+    assert '<pre class="mermaid">graph LR\n  A --&gt; B\n</pre>' in html
