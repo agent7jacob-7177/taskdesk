@@ -112,7 +112,7 @@ def test_list_href():
 def test_nav_has_finance_between_scheduled_and_wiki(client):
     html = client.get("/finance").text
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-    assert nav[:8] == ["/board", "/list", "/projects", "/graph/now", "/calendar", "/scheduled", "/finance", "/wiki"]
+    assert nav[:8] == ["/board", "/list", "/projects", "/live", "/calendar", "/scheduled", "/finance", "/wiki"]
     assert 'href="/finance" aria-current="page"' in html
 
 

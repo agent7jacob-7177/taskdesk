@@ -180,7 +180,7 @@ def test_nav_and_no_forms(client, db):
     for url in ("/scheduled", f"/scheduled/{jid}"):
         html = page(client, url)
         nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-        assert nav[:8] == ["/board", "/list", "/projects", "/graph/now", "/calendar", "/scheduled", "/finance", "/wiki"]
+        assert nav[:8] == ["/board", "/list", "/projects", "/live", "/calendar", "/scheduled", "/finance", "/wiki"]
         assert 'href="/scheduled" aria-current="page"' in html
         for form in re.findall(r"<form\b[^>]*>", html):
             assert 'action="/logout"' in form, form

@@ -13,7 +13,7 @@ Route `/board` · template `taskdesk/templates/board/page.html` ·
 view `taskdesk/views/board.py`
 
 **Purpose.** The Board gives the owner a quick overview of all tasks grouped into six columns by
-status. (The app's landing page, `/`, is the main agent's "now" view on the Graph tab.)
+status. (The app's landing page, `/`, is the "Live flow" view on the Graph tab.)
 
 **What you see.** At the top, the page title, the project count, and a search box. Below that, a
 row of chips for each project (the project filter), a Phase dropdown, an Assignee dropdown, a Kind

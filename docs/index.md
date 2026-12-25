@@ -3,7 +3,7 @@
 Task Desk is a web UI for an agent task queue stored in PostgreSQL. It was built for one home lab's agents and is
 shared as is: no support, no promise that it fits another setup.
 
-![The landing page: what the main agent is doing now](guide/shots/graph-now.png)
+![The landing page: what every machine is doing now](guide/shots/live.png)
 
 ![The board: tasks grouped by state](guide/shots/board.png)
 

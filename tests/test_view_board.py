@@ -114,10 +114,10 @@ def get_board(client, url="/board"):
 
 # -- routes ------------------------------------------------------------------------------------
 
-def test_root_redirects_to_main_agent_now(client):
+def test_root_redirects_to_live_flow(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/graph/now"
+    assert response.headers["location"] == "/live"
 
 
 def test_board_requires_login(data, tmp_path, monkeypatch):

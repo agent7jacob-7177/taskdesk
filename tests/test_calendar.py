@@ -268,7 +268,7 @@ def test_page_has_no_forms_or_write_links(client, db):
 def test_nav_has_calendar_between_graph_and_scheduled(client):
     html = page(client, "/calendar")
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-    assert nav[:8] == ["/board", "/list", "/projects", "/graph/now", "/calendar", "/scheduled", "/finance", "/wiki"]
+    assert nav[:8] == ["/board", "/list", "/projects", "/live", "/calendar", "/scheduled", "/finance", "/wiki"]
     assert 'href="/calendar" aria-current="page"' in html
     assert nav.count("/calendar") == 2  # sidebar and phone nav
 

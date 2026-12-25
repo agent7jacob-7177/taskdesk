@@ -231,13 +231,13 @@ with sync_playwright() as p:
 
     # 6b. the main agent's flow views (tasks 1030-1032): switcher, live block, strip = DB, task lanes click through to
     # exactly the number shown (the list's handoff filter = the chart's SQL)
-    # task 1048: the Graph nav item lands on <main agent> now, and the switcher sits in the same place on every view
+    # task 2474: the Graph nav item lands on Live flow, and the switcher sits in the same place on every view
     pg.goto(BASE + "/board"); pg.wait_for_timeout(800)
-    pg.locator('.navlink[href^="/graph"]').first.click(); pg.wait_for_load_state()
-    check("nav Graph lands on <main agent> now", pg.url.endswith("/graph/now")
-          and pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN} now", pg.url)
+    pg.locator('.navlink[href="/live"]').first.click(); pg.wait_for_load_state()
+    check("nav Graph lands on Live flow", pg.url.endswith("/live")
+          and pg.locator('.gviews a[aria-current="page"]').inner_text() == "Live flow", pg.url)
     spots = set()
-    for path in ("/graph", "/graph/inout", "/graph/now"):
+    for path in ("/live", "/graph", "/graph/inout", "/graph/now"):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".gviews").bounding_box()
         spots.add((round(bb["x"]), round(bb["y"]), round(bb["width"])))
@@ -590,7 +590,7 @@ with sync_playwright() as p:
     watch_errors(ph, perrs)
     ph.goto(BASE + f"/board?project={PROJ}"); ph.wait_for_timeout(1500)
     check("phone: bottom nav shows Board, List, Projects, Graph",
-          all(ph.locator(f'.bnav a[href="{h}"]').is_visible() for h in ("/board", "/list", "/projects", "/graph/now")))
+          all(ph.locator(f'.bnav a[href="{h}"]').is_visible() for h in ("/board", "/list", "/projects", "/live")))
     check("phone: bottom nav badge = needs count", ph.locator(".bnav .nbadge").is_visible() and badge(ph, ".bnav") == n0,
           (badge(ph, ".bnav"), n0))
     check("phone: sidebar hidden", not ph.locator(".sidebar").is_visible())

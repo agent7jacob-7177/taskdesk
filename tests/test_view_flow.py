@@ -162,10 +162,10 @@ def test_switcher_on_tasks_view(client, db):
     assert 'aria-current="page">Tasks this week' in html and 'href="/graph/now"' in html
 
 
-def test_nav_graph_lands_on_main_agent_now(client, db):
-    # Task 1048: the Graph item in the sidebar and the phone nav opens "alpha now".
+def test_nav_graph_lands_on_live_flow(client, db):
+    # Task 2474: the Graph item in the sidebar and the phone nav opens Live flow, the landing page.
     shell = client.get("/graph/inout").text.split('class="gviews"')[0]  # sidebar + phone nav, before the switcher
-    assert 'href="/graph/now"' in shell and 'href="/graph"' not in shell
+    assert 'href="/live"' in shell and 'href="/graph' not in shell
 
 
 def test_projects_menu_sits_left_of_the_switcher(client, db):
