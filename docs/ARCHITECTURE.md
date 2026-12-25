@@ -45,6 +45,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `taskdesk/flow_db.py`, the `handoff` filter in `db.py` (`HANDOFF_TASKS`) and `views/list.py` | 1029 flow data | see Main-agent flow views |
 | `taskdesk/flow.py`, `taskdesk/views/flow.py`, `templates/graph/_views.html`, `now.html`, `_now_live.html`, `inout.html`, `lanes.html`, `_lanes_live.html`, `clock.html`, `_clock_live.html`, `_clock_dial.html`, `clock_wall.html`, `_clock_wall_live.html`, `static/css/flow.css`, `static/css/wall.css`, `static/js/clock.js`, `static/js/wall.js`, `static/js/flowpick.js`, `tests/test_flow_layout.py`, `tests/test_view_flow.py`, the design archive | 1030, 1031, 1033, 1034, 1099, 1114, 1251, 1286, 1304, 1312 flow views | see Main-agent flow views. Adding `taskdesk.views.flow` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | `taskdesk/scheduled_db.py`, `taskdesk/views/scheduled.py`, `templates/scheduled/`, `static/css/scheduled.css`, `tests/test_view_scheduled.py` | 1517 scheduled page | see Scheduled page. Adding `taskdesk.views.scheduled` to `ROUTER_MODULES` in `app.py` was the one line outside these files (plus the nav entry in `base.html` and the task panel's dates and jobs block in `views/task.py`, `templates/task/_panel.html`). |
+| `taskdesk/live.py`, `live_db.py`, `views/live.py`, `tests/test_live.py`, `docs/LIVE.md` | 2455 live flow read layer | see `docs/LIVE.md` (state rules, JSON shape, files of the later pieces). Adding `taskdesk.views.live` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | Finance tab: `taskdesk/finance*.py`, `fin_db.py`, `views/finance.py`, `templates/finance/`, `static/css/finance*.css`, `db/migrations/027_*finance.sql`, the design archive | 1586 contract, 1587-1600 | see `docs/FINANCE.md` (definitions, files per task, routes). |
 | `taskdesk/registry.py`, the registry tables and SQL switch (in `db/migrations/000_baseline.sql`), `db/seed/example/` | 1655, 1656a | Entity registry: people, agents, hosts, lanes and worker labels live in the database, loaded by `registry.py` (after tasks 1655 and 1656). Design: `docs/ENTITIES.md`. |
 | `deploy/setup.sh` | 1656 | First-time setup for a new install |
@@ -262,6 +263,8 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /healthz` | auth | `200 {"ok": true}` when the database answers, else `503` |
 | `GET /api/summary` | summary | JSON for desktop clients (task 1746): `{"needs_you": <int, the nav badge count>, "questions": [{"id", "task_id", "project", "first_line", "url"}] (open agent questions, newest first, max 20), "build": <40-char sha or "unknown">, "server_time": <ISO 8601 UTC>}`; behind the login like every page |
 || `GET /api/usage` | usage_api | JSON for desktop clients (task 1798): `{ok: bool, read: string, allowances: array, today: object, subscriptions_month_usd: number, subscriptions_unknown: number, url: string}`; behind the login like every page |
+| `GET /live/data` | live | JSON for the Live flow page: cards, strip counts, facts, hosts and a version string (`docs/LIVE.md`) |
+| `GET /live/version` | live | `{"version": str}`; the page polls it and loads the data when it changed |
 
 The only POSTs left are `/login`, `/logout` and the notes routes (see Phase 6).
 

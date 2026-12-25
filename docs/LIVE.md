@@ -1,0 +1,212 @@
+# Live flow
+
+One page that shows what every machine is doing: tasks as cards that move from the main lane to a machine, back for
+review and on to finished work, under a strip of counts, beside a list of facts. It only reads.
+
+This page is the contract between the read layer (`taskdesk/live.py`, `taskdesk/live_db.py`,
+`taskdesk/views/live.py`) and the page built on it.
+
+## Routes
+
+Both are behind the login like every page and send `Cache-Control: no-store`.
+
+| Route | Returns |
+|---|---|
+| `GET /live/data` | the document below |
+| `GET /live/version` | `{"version": "<string>"}` |
+
+**How the page stays current:** ask for `/live/version` every 2 seconds and load `/live/data` when the string
+differs from the last document's `version`. Compare for equality only. Also load the data every 60 seconds: a card
+goes quiet and a finished card leaves by the clock alone, which changes no version.
+
+The version is the highest task event id, run id and resource event id, and the newest task update. The server reads
+it at most once a second, rebuilds the data when it moved or the copy is 30 seconds old, and reads the broken rules
+once a minute. All open tabs share these copies.
+
+## Cards
+
+A card is one piece of work: a row of kind `task` that is not on a person's lane.
+
+**Folding.** A *lane copy* is a child row of kind `task` on another lane, one that an agent takes work from
+(`entity_agents` kind `agent`, or `dispatches`). It is folded into its parent (the *main task*), so the two rows are
+one card with the main task's id and title. Not folded: children of an epic or an XL task, a child on the parent's own
+lane, and an open child of a done or cancelled task (that work must stay visible). With several children the card
+follows one that is not cancelled: the newest running one, else the newest that is blocked, queued or done, else the
+newest held one.
+
+**State.** "Running" below means status `claimed` or `running`, or `queued` with `started_at` set. "Blocked" means
+`blocked` or `failed`. The first line that fits wins:
+
+| Main task | Lane copy | State |
+|---|---|---|
+| cancelled | any | no card |
+| done | any | `done`, for one hour after its `done` event; no card after that |
+| any open | running | `running` |
+| any open | blocked | `blocked` |
+| blocked | any other | `blocked` |
+| any open | done | `review` |
+| any open | queued | `waiting` |
+| running | held or none | `running` |
+| any open | held | the hold rule, on the copy |
+| queued | none | `waiting` |
+| held | none | the hold rule, on the main task |
+
+**Hold rule.** A held row is `waiting` when it is held for dependencies, its planned start is not in the future, and
+every dependency that is not done is `running` or in `review`. Every other held row is left out.
+
+**Machine.** `agent_task_runs.machine` of the working row's open run, else the worker's host, else the lane's host.
+`null` when none of the three is known. The working row is the lane copy when there is one that decides the state.
+
+**Quiet.** A `running` card with no task update, heartbeat, event or comment on either row for more than 3 hours.
+Its state stays `running`, `quiet` is true, and no count treats it as busy.
+
+## `GET /live/data`
+
+A made-up example (lists shortened):
+
+```json
+{
+  "version": "5012.310.877.1893456000.123456",
+  "at": "2030-01-10T12:00:00+00:00",
+  "strip": [
+    {"kind": "Person", "value": 1},
+    {"kind": "Project", "value": 1},
+    {"kind": "Task", "value": 1},
+    {"kind": "Lane", "value": 1},
+    {"kind": "Agent", "value": 3},
+    {"kind": "Worker", "value": 1},
+    {"kind": "Model", "value": 1},
+    {"kind": "Host", "value": 1, "of": 3},
+    {"kind": "Resource", "value": 1},
+    {"kind": "Evidence", "value": 0},
+    {"kind": "Rule", "value": 1, "broken": ["R8"]}
+  ],
+  "counts": {"waiting": 0, "running": 1, "blocked": 0, "review": 0, "done": 0, "quiet": 0},
+  "cards": [
+    {"id": 41, "copy_id": 42, "title": "Add a search box", "project": "demo-app", "size": "S",
+     "state": "running", "quiet": false, "lane": "beta", "main_lane": "alpha-main", "machine": "box-b",
+     "worker": "local Qwen on beta", "model": "local", "active_at": "2030-01-10T11:58:00+00:00",
+     "done_at": null, "url": null, "evidence": null}
+  ],
+  "people": [
+    {"id": 40, "title": "Pick a name", "project": "demo-app", "person": "Alex",
+     "since": "2030-01-10T09:00:00+00:00"}
+  ],
+  "hosts": [
+    {"key": "box-b", "label": "box-b", "role": "task lane", "power": "on_demand", "agents": ["beta"],
+     "running": 1, "quiet": 0,
+     "leased": [{"resource": "gpu:box-b", "kind": "gpu", "agent": "beta", "task": 42,
+                 "since": "2030-01-10T11:50:00+00:00"}]}
+  ],
+  "agents": [
+    {"key": "beta", "label": "beta", "kind": "agent", "main": false, "machine": "box-b"}
+  ],
+  "facts": [
+    {"at": "2030-01-10T11:45:00+00:00", "subject": "Task 41", "link": "picked up by",
+     "object": "Local model on box-b", "task": 41, "state": "running", "machine": "box-b",
+     "kinds": ["Task", "Worker", "Model", "Host", "Agent"]}
+  ],
+  "rules": [
+    {"rule": "R8", "subject_type": "task", "subject_id": "12", "title": "Fix the login page",
+     "detail": "pull request is open"}
+  ]
+}
+```
+
+All times are ISO 8601 in UTC. Titles and other text come from the database: put them on the page as text, never as
+HTML.
+
+### Top level
+
+| Field | Meaning |
+|---|---|
+| `version` | as `/live/version` had it when this document was built |
+| `at` | when it was built |
+| `strip` | always these eleven entries, in this order |
+| `counts` | cards per state; a quiet card counts under `quiet` only |
+| `cards` | ordered waiting, running, blocked, review, done; done newest first, the others by id |
+| `people` | queued rows on a person's lane, by id |
+| `hosts` | every `entity_hosts` row, in its sort order |
+| `agents` | agents and their extra lanes |
+| `facts` | what happened in the last hour, newest first, at most 50 |
+| `rules` | the open rows of `rule_violations` |
+
+### `strip[]`
+
+`kind`, `value`, and for two kinds one more field. *Busy* means a `running` card that is not quiet.
+
+| `kind` | `value` | Extra |
+|---|---|---|
+| Person | rows in `people` | |
+| Project | projects with a busy card | |
+| Task | busy cards | |
+| Lane | lanes with a busy card | |
+| Agent | registered agents | |
+| Worker | worker and machine pairs on busy cards | |
+| Model | models on busy cards | |
+| Host | machines with a busy card or a leased resource | `of`: machines |
+| Resource | leased resources | |
+| Evidence | pull requests behind the `done` cards | |
+| Rule | open rule violations | `broken`: rule ids |
+
+### `cards[]`
+
+| Field | Meaning |
+|---|---|
+| `id` | the main task; the card's key on the page |
+| `copy_id` | the folded lane copy (also when the main row does the work), or `null` |
+| `title`, `project`, `size` | the main task's; `project` and `size` can be `null` |
+| `state` | `waiting`, `running`, `blocked`, `review` or `done` |
+| `quiet` | see Quiet |
+| `lane` | the working row's lane |
+| `main_lane` | the main task's lane |
+| `machine` | a host key, or `null` |
+| `worker` | the open run's worker, else the last label of the working row, or `null` |
+| `model` | an `agent_models` key, or `null` when unknown |
+| `active_at` | newest sign of life (the Quiet rule's) |
+| `done_at` | for `done` cards, else `null` |
+| `url`, `evidence` | the result link (main task's, else the copy's) and its short name, or `null`. Link it only when it starts with `http://` or `https://` |
+
+### `people[]`
+
+`id`, `title`, `project`, `person` (display name) and `since` (last update).
+
+### `hosts[]`
+
+`key`, `label`, `role`, `power` from `entity_hosts`; `agents`: agent keys running there; `running`, `quiet`: running
+cards there; `leased[]`: `resource`, `kind`, `agent`, `task` (or `null`), `since`.
+
+### `agents[]`
+
+`key`, `label`, `kind` (`agent` or `lane`), `main` (true for the main agent), `machine` (host key or `null`).
+
+### `facts[]`
+
+| Field | Meaning |
+|---|---|
+| `at` | when |
+| `subject`, `link`, `object` | the sentence, for example "Task 41", "picked up by", "Local model on box-b" |
+| `task` | the card id to follow, or `null` for a lease. The card may be gone from `cards` |
+| `state` | colour: `waiting`, `running`, `blocked`, `review`, `done`, or `needs` (a person or a lease) |
+| `machine` | where the row's last run was, else the worker's or lane's host, or `null` |
+| `kinds` | the strip entries this fact lights up |
+
+Links: `picked up by` (a run began, or the row was claimed or started), `blocked on`, `handed back to` (the lane copy
+is done), `proven by` (the task is done), `queued on` (released or requeued), `assigned to` and `decided by` (a
+person), `leased by`, `taken over by`, `freed by`, `expired for` (a resource). A repeat of a task's previous fact is dropped.
+
+### `rules[]`
+
+`rule`, `subject_type`, `subject_id` (a string), `title`, `detail`.
+
+## Files of the later pieces
+
+| Task | Piece | Files it owns |
+|---|---|---|
+| 2455 | read layer (this) | `taskdesk/live.py`, `live_db.py`, `views/live.py`, `tests/test_live.py`, `docs/LIVE.md` |
+| 2456 | desktop page, live counts and boxes | `templates/live/`, `static/css/live.css`, `static/js/live.js`, the `GET /live` route added to `views/live.py`, the entry in `templates/graph/_views.html`, `tests/test_view_live.py` |
+| 2459 | motion, lines, click-to-follow | `static/js/live_motion.js`, `static/css/live_motion.css` |
+| 2457 | phone layout, browser walk, smoke check | the phone rules in `live.css`, its section of `tests/e2e/walk.py` |
+| 2458 | deploy, check against live data, docs | the as-built notes in this page |
+
+No inline script and nothing loaded from the internet (`docs/ARCHITECTURE.md`, CSP).
