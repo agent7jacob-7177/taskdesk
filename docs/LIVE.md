@@ -251,7 +251,8 @@ server's time zone.
   returns, on resize (a glide under way ends at once), with `prefers-reduced-motion`, or in a browser without the Web
   Animations API. A card that had no box before (new, or quiet until now) just appears.
 - A line joins the main lane's box to each machine and to finished work. It is dashed and coloured while its machine has
-  a running card, and for 5 s after a card moved along it.
+  a running card, and for 5 s after a card moved along it. Its dashes have the length and pace of `/live` on a laptop,
+  and scale with the screen.
 - As on the clock wall, by the same script (`static/js/wall.js`): full-screen button and F key; the pointer and the
   buttons (full screen, back to Live flow) hide after 3 s without input; a shift of a few pixels every 5 minutes against
   burn-in; a reload every 6 hours, only once `/healthz` answers.
