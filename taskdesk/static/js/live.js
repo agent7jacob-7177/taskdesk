@@ -1,9 +1,11 @@
 /* Live flow (task 2456, docs/LIVE.md): counts, machine boxes, the person's box, the main lane, finished work, facts.
    Every text from the database goes in with textContent. A card element is made once per task id and moved between
-   boxes, never rebuilt (task 2459 animates that move). */
+   boxes, never rebuilt, so that live_motion.js can glide it there (task 2459). Clicks: a count dims the boxes it has
+   nothing to do with, a card or a fact follows its task. */
 (() => {
   "use strict";
   const POLL_MS = 2000, RELOAD_MS = 60000, STALE_MS = 30000, TIMEOUT_MS = 10000;
+  const LIGHT_MS = 5000, HELD_POLLS = 3;
   const CARD = 24, TWO = 37, GAP = 4, MORE = 16, HEADING = 29;  // px, as in live.css
   const COLOUR = {waiting: "s-hold", running: "s-prog", blocked: "s-prob", review: "s-todo", done: "s-done", needs: "s-needs"};
   const SUB = {Person: "to do", Project: "active", Task: "running", Lane: "busy", Agent: "agents", Worker: "working",
@@ -12,7 +14,7 @@
   const board = document.getElementById("lv-board");
   const strip = document.getElementById("lv-strip");
   const fresh = document.getElementById("lv-fresh");
-  if (!board || !strip || !fresh) return;
+  if (!board || !strip || !fresh || !window.lvMotion) return;
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -78,13 +80,22 @@
 
   const facts = el("section", "lv-bx lv-facts");
   const factList = el("div", "lv-list");
-  facts.append(el("h2", "lv-facts-head", "What just happened"), factList);
+  const factsHead = el("h2", "lv-facts-head", "What just happened");
+  facts.append(factsHead, factList);
   columns[3].append(facts);
 
   const hosts = new Map();  // host key -> its box
   const drawn = new Set();  // hosts that have a box; once drawn a box stays, so the others keep their size
   const cards = new Map();  // task id -> card element
+  const homes = new Map();  // task id -> the list it belongs to, shown there or under its "+N more"
+  const factNodes = new Map();  // fact key -> its element
+  const lit = new Map();  // strip kind -> {colour, until}
+  const motion = window.lvMotion(board.parentElement, board);
   let doc = null;
+  let follow = null;  // task id being followed
+  let pick = null;    // count clicked
+  let still = true;   // the next data appears without movement: first load, or the tab was hidden
+  const factKey = (f) => [f.at, f.subject, f.link, f.object].join("|");
 
   /* ---------- cards ---------- */
   function card(c) {
@@ -92,10 +103,16 @@
     if (!node) {
       node = el("div");
       node.dataset.id = c.id;
-      node.append(el("b", "lv-id", `#${c.id}`), el("span", "lv-title"), el("a", "lv-extra"));
+      const id = el("a", "lv-id", `#${c.id}`), button = el("button", "lv-follow");
+      id.href = `/task/${encodeURIComponent(c.id)}`;
+      button.type = "button";
+      button.append(el("span", "lv-title"));
+      node.append(id, button, el("a", "lv-extra"));
       cards.set(c.id, node);
     }
-    const [, title, extra] = node.children;
+    const [, button, extra] = node.children;
+    const title = button.firstChild;
+    button.setAttribute("aria-pressed", String(follow === c.id));
     set(node, "className", `lv-cd ${COLOUR[c.state]}`);
     set(node, "title", `#${c.id} ${c.title}`);
     set(title, "textContent", c.title);
@@ -119,10 +136,14 @@
     let shown = n;
     if (!two && n * (CARD + GAP) - GAP > room) shown = Math.max(0, Math.floor((room - MORE) / (CARD + GAP)));
     list.node.classList.toggle("lv-two", two);
-    const nodes = items.slice(0, shown).map(card);
+    const visible = items.slice(0, shown), rest = items.slice(shown);
+    const followed = rest.findIndex((c) => c.id === follow);
+    if (shown && followed >= 0) [visible[shown - 1], rest[followed]] = [rest[followed], visible[shown - 1]];
+    for (const c of items) { card(c); homes.set(c.id, list); }
+    const nodes = visible.map((c) => cards.get(c.id));
     if (shown < n) {
       set(list.more, "textContent", `+${n - shown} more`);
-      set(list.more, "title", titles(items.slice(shown)));
+      set(list.more, "title", titles(rest));
       nodes.push(list.more);
     }
     place(list.node, nodes);
@@ -140,17 +161,27 @@
       let node = strip.children[i];
       if (!node) {
         node = el("li");
-        node.append(el("span"), el("b"), el("small"));
+        const button = el("button");
+        button.type = "button";
+        button.append(el("span"), el("b"), el("small"));
+        node.append(button);
       }
       let sub = SUB[entry.kind] || "";
       if (entry.kind === "Host") sub = `of ${entry.of} busy`;
       if (entry.kind === "Rule") sub = entry.broken.length ? `broken: ${entry.broken.join(", ")}` : "none broken";
-      const [kind, value, small] = node.children;
-      set(node, "className", entry.kind === "Rule" && entry.value ? "lv-count s-prob" : "lv-count");
+      const button = node.firstChild;
+      const [kind, value, small] = button.children;
+      const light = lit.get(entry.kind);
+      const on = light && light.until > Date.now();
+      const colour = on ? light.colour : entry.kind === "Rule" && entry.value ? "s-prob" : "";
+      set(node, "className", ["lv-count", colour, on ? "lv-lit" : "", pick === entry.kind ? "lv-pick" : ""]
+        .filter(Boolean).join(" "));
+      button.dataset.kind = entry.kind;
+      button.setAttribute("aria-pressed", String(pick === entry.kind));
       set(kind, "textContent", entry.kind);
       set(value, "textContent", String(entry.value));
       set(small, "textContent", sub);
-      set(node, "title", entry.kind === "Rule"
+      set(button, "title", entry.kind === "Rule"
         ? doc.rules.map((r) => `${r.rule} ${r.title}: ${r.detail}`).join("\n") || sub
         : `${entry.kind}: ${entry.value} ${sub}`);
       return node;
@@ -189,8 +220,42 @@
     owner.classList.toggle("lv-on", people.length > 0);
   }
 
-  function draw() {
+  // The boxes a count is about.
+  function related(kind, shown, lost) {
+    const busy = doc.cards.filter((c) => c.state === "running" && !c.quiet);
+    const lostIds = new Set(lost.map((c) => c.id));
+    const holding = (list) => list.map((c) => lostIds.has(c.id) ? main
+      : c.state === "done" ? finished : c.state === "waiting" || c.state === "review" ? main
+      : hosts.get(c.machine)?.box);
+    const where = (test) => shown.filter(test).map((h) => hosts.get(h.key).box);
+    if (kind === "Person") return [owner];
+    if (kind === "Evidence") return [finished];
+    if (kind === "Agent") return [main, ...where((h) => h.agents.length)];
+    if (kind === "Resource") return where((h) => h.leased.length);
+    if (kind === "Host") {
+      return [...holding(busy), ...where((h) => h.leased.some((lease) => lease.kind !== "model"))];
+    }
+    if (kind === "Worker") return holding(busy.filter((c) => c.worker));
+    if (kind === "Model") return holding(busy.filter((c) => c.model));
+    if (kind === "Rule") {
+      const about = (type) => new Set(doc.rules.filter((r) => r.subject_type === type).map((r) => r.subject_id));
+      const tasks = about("task"), projects = about("project"), machines = about("host"), agents = about("agent");
+      return [
+        ...holding(doc.cards.filter((c) => tasks.has(String(c.id)) || tasks.has(String(c.copy_id))
+          || projects.has(c.project))),
+        ...where((h) => machines.has(h.key) || h.agents.some((a) => agents.has(a))),
+      ];
+    }
+    return holding(busy);  // Project, Task, Lane
+  }
+
+  function draw(before = null) {
     if (!doc) return;
+    const focused = document.activeElement;
+    homes.clear();
+    if (follow !== null && !doc.cards.some((c) => c.id === follow) && !doc.facts.some((f) => f.task === follow)) {
+      follow = null;
+    }
     const byState = (state) => doc.cards.filter((c) => c.state === state);
     const active = [...byState("running"), ...byState("blocked")];
     const shown = arrangeHosts(active);
@@ -258,20 +323,73 @@
     for (const [part, items] of sections) fill(part.list, items);
     fill(finishedList, done);
     drawFacts();
+
+    for (const [id, node] of cards) {
+      node.classList.toggle("lv-dim", follow !== null && id !== follow);
+      node.classList.toggle("lv-sel", id === follow);
+    }
+    const about = pick === null ? null : new Set(related(pick, shown, lost));
+    for (const box of [owner, main, finished, ...shown.map((h) => hosts.get(h.key).box)]) {
+      box.classList.toggle("lv-dim", about !== null && !about.has(box));
+    }
+
+    const ends = [
+      ...shown.map((h) => ({key: h.key, node: hosts.get(h.key).box, working: h.running > 0})),
+      {key: "ev", node: finished}, {key: "person", node: owner},
+    ];
+    const lineOf = (list) => list === finishedList ? "ev" : shown.find((h) => hosts.get(h.key).list === list)?.key;
+    const moves = motion.glide(before, cards, homes);
+    for (const move of moves) {
+      const state = doc.cards.find((c) => c.id === move.id)?.state;
+      for (const key of [lineOf(move.from), lineOf(move.to)]) {
+        if (key) motion.heat(key, COLOUR[state] || "s-prog", LIGHT_MS);
+      }
+    }
+    motion.wires(main, ends);  // after the glide, so that its lines are marked
+
+    // Moving an element drops its focus.
+    if (focused && focused !== document.activeElement && focused.isConnected
+        && (board.contains(focused) || strip.contains(focused))) focused.focus({preventScroll: true});
   }
 
-  function drawFacts() {
-    const nodes = doc.facts.map((f) => {
-      const node = el("div", `lv-fact ${COLOUR[f.state] || ""}`), when = el("time"), line = el("p");
+  function factNode(f) {
+    const key = factKey(f);
+    let node = factNodes.get(key);
+    if (!node) {
+      node = el("div");
+      const when = el("time"), line = el("p");
       when.dateTime = f.at;
       when.textContent = new Date(f.at).toLocaleTimeString([], {hour12: false});
       line.append(`${f.subject} `, el("strong", "", f.link), ` ${f.object}`);
       line.title = line.textContent;
       node.append(when, line);
-      return node;
-    });
-    if (!nodes.length) nodes.push(el("div", "lv-more", "Nothing in the last hour"));
-    factList.replaceChildren(...nodes);
+      if (f.task !== null) {
+        node.dataset.task = f.task;
+        node.tabIndex = 0;
+        node.setAttribute("role", "button");
+      }
+      factNodes.set(key, node);
+    }
+    set(node, "className", `lv-fact ${COLOUR[f.state] || ""}`);
+    if (f.task !== null) node.setAttribute("aria-pressed", String(follow === f.task));
+    return node;
+  }
+
+  function drawFacts() {
+    if (follow === null) set(factsHead, "textContent", "What just happened");
+    else if (factsHead.dataset.task !== String(follow) || !factsHead.firstElementChild) {
+      const link = el("a", "", `Task ${follow}`);
+      link.href = `/task/${encodeURIComponent(follow)}`;
+      factsHead.replaceChildren(link, ", as facts");
+      factsHead.dataset.task = follow;
+    }
+    const keys = new Set(doc.facts.map(factKey));
+    for (const key of factNodes.keys()) if (!keys.has(key)) factNodes.delete(key);
+    const nodes = doc.facts.filter((f) => follow === null || f.task === follow).map(factNode);
+    if (!nodes.length) {
+      nodes.push(el("div", "lv-more", follow === null ? "Nothing in the last hour" : "Nothing about it in the last hour"));
+    }
+    place(factList, nodes);
     const more = el("div", "lv-more");
     let hidden = 0;
     while (factList.scrollHeight > factList.clientHeight && factList.children.length > (hidden ? 1 : 0)) {
@@ -284,7 +402,31 @@
   }
 
   /* ---------- staying current ---------- */
-  let timer = 0, busy = false, loadedAt = 0, answeredAt = Date.now(), failed = false;
+  let timer = 0, busy = false, loadedAt = 0, answeredAt = Date.now(), failed = false, held = 0;
+
+  // A fact that was not there lights the counts it uses and the line it travels along.
+  function announce(next) {
+    const seen = new Set(doc.facts.map(factKey));
+    for (const f of next.facts) {
+      if (seen.has(factKey(f))) continue;
+      const colour = COLOUR[f.state] || "s-prog";
+      for (const kind of f.kinds) lit.set(kind, {colour, until: Date.now() + LIGHT_MS});
+      const line = f.kinds.includes("Person") ? "person" : f.state === "done" ? "ev" : f.machine;
+      if (line) motion.heat(line, colour, LIGHT_MS);
+      setTimeout(drawStrip, LIGHT_MS + 20);
+    }
+  }
+
+  function apply(next) {
+    const glide = !still && !document.hidden;
+    const before = glide ? motion.measure(cards, homes) : null;
+    if (glide) announce(next);
+    else motion.stop();
+    doc = next;
+    drawStrip();
+    draw(before);
+    still = document.hidden;
+  }
 
   async function get(url) {
     const response = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS)});
@@ -300,12 +442,12 @@
       // Cards also go quiet and leave by the clock alone, so the data is loaded every minute whatever the version.
       let load = !doc || failed || Date.now() - loadedAt >= RELOAD_MS;
       if (!load) load = (await get("/live/version")).version !== doc.version;
-      if (load) {
-        const next = await get("/live/data");
-        doc = next;
+      // Nothing moves under the pointer: an update waits while a card is hovered, for a few polls at most.
+      if (load && doc && !still && held < HELD_POLLS && board.querySelector(".lv-cd:hover")) held += 1;
+      else if (load) {
+        apply(await get("/live/data"));
         loadedAt = Date.now();
-        drawStrip();
-        draw();
+        held = 0;
       }
       failed = false;
       answeredAt = Date.now();
@@ -327,7 +469,12 @@
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { clearTimeout(timer); return; }
+    if (document.hidden) {
+      clearTimeout(timer);
+      still = true;
+      motion.stop();
+      return;
+    }
     loadedAt = 0;  // catch up now
     age();
     poll();
@@ -335,7 +482,34 @@
   let resizing = 0;
   window.addEventListener("resize", () => {
     cancelAnimationFrame(resizing);
-    resizing = requestAnimationFrame(draw);
+    resizing = requestAnimationFrame(() => { motion.stop(); draw(); });
+  });
+
+  function redraw() { drawStrip(); draw(); }
+  function followTask(id) {
+    follow = follow === id ? null : id;
+    redraw();
+  }
+  strip.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-kind]");
+    if (!button) return;
+    pick = pick === button.dataset.kind ? null : button.dataset.kind;
+    redraw();
+  });
+  board.addEventListener("click", (event) => {
+    if (event.target.closest("a")) return;
+    const node = event.target.closest(".lv-cd[data-id], .lv-fact[data-task]");
+    if (node) followTask(Number(node.dataset.id || node.dataset.task));
+  });
+  board.addEventListener("keydown", (event) => {
+    if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".lv-fact[data-task]")) return;
+    event.preventDefault();
+    followTask(Number(event.target.dataset.task));
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || (follow === null && pick === null)) return;
+    follow = pick = null;
+    redraw();
   });
   setInterval(age, 1000);
   poll();

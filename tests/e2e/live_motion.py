@@ -1,0 +1,337 @@
+"""Browser check of the Live flow page's motion and clicks (task 2459). The real template and static files with made-up
+documents, every request answered here (no server, no database):
+
+    uv run --with playwright python tests/e2e/live_motion.py [screenshot dir]
+"""
+import copy
+import os
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+os.environ["TASKDESK_CONFIG_DIR"] = tempfile.mkdtemp()
+
+from fastapi.testclient import TestClient  # noqa: E402
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+from taskdesk import deps  # noqa: E402
+from taskdesk.app import create_app  # noqa: E402
+
+BASE = "http://live.test"
+SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png"}
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok)))
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  {detail}"))
+
+
+def page_html():
+    app = create_app()
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    app.state.db = None
+    response = TestClient(app).get("/live")
+    return response.text, response.headers["content-security-policy"]
+
+
+class World:
+    """The made-up document; every change gets a new version."""
+
+    def __init__(self):
+        self.n = 0
+        self.cards, self.facts = {}, []
+        for i in range(101, 131):
+            self.add(i, "waiting")
+        self.add(201, "running", "box-b")
+        self.add(202, "running", "box-c")
+        for i in range(301, 304):
+            self.add(i, "done", "box-b")
+
+    def add(self, i, state, machine=None):
+        self.cards[i] = {"id": i, "copy_id": None, "title": f"Made-up task number {i}", "project": "demo-app",
+                         "size": "S", "state": state, "quiet": False, "lane": "beta", "main_lane": "alpha",
+                         "machine": machine, "worker": "Local model on beta", "model": "local", "active_at": None,
+                         "done_at": None, "url": f"https://example.com/demo/pull/{i}" if state == "done" else None,
+                         "evidence": f"demo PR #{i}" if state == "done" else None}
+
+    def move(self, i, state, machine=None, link="picked up by"):
+        card = self.cards[i]
+        card["state"] = state
+        card["machine"] = machine or card["machine"]
+        if state == "done":
+            card["url"], card["evidence"] = f"https://example.com/demo/pull/{i}", f"demo PR #{i}"
+        kinds = {"running": ["Task", "Worker", "Model", "Host", "Agent"], "done": ["Task", "Evidence"]}
+        self.n += 1
+        self.facts.insert(0, {"at": datetime.now(UTC).isoformat(), "subject": f"Task {i}", "link": link,
+                              "object": f"step {self.n}", "task": i, "state": state, "machine": card["machine"],
+                              "kinds": kinds.get(state, ["Task", "Lane"])})
+
+    def doc(self):
+        order = ("waiting", "running", "blocked", "review", "done")
+        cards = sorted(self.cards.values(), key=lambda c: (order.index(c["state"]), c["id"]))
+        busy = [c for c in cards if c["state"] == "running"]
+        values = {"Person": 1, "Project": 1, "Task": len(busy), "Lane": 1, "Agent": 3, "Worker": 1, "Model": 1,
+                  "Host": 2, "Resource": 1, "Evidence": sum(c["state"] == "done" for c in cards), "Rule": 0}
+        strip = [{"kind": k, "value": v} for k, v in values.items()]
+        strip[7]["of"], strip[10]["broken"] = 4, []
+        hosts = [{"key": k, "label": k, "role": "made-up machine", "power": "on_demand", "agents": [a],
+                  "running": sum(c["machine"] == k for c in busy), "quiet": 0, "leased": []}
+                 for k, a in (("box-a", "alpha"), ("box-b", "beta"), ("box-c", "gamma"), ("box-d", "delta"))]
+        hosts[2]["leased"] = [{"resource": "gpu:box-c", "kind": "gpu", "agent": "gamma", "task": 202, "since": None}]
+        return copy.deepcopy({
+            "version": str(self.n), "at": datetime.now(UTC).isoformat(), "strip": strip, "counts": {},
+            "cards": cards, "hosts": hosts, "facts": self.facts, "rules": [],
+            "people": [{"id": 90, "title": "Pick a name", "project": "demo-app", "person": "Alex", "since": None}],
+            "agents": [{"key": "alpha", "label": "alpha", "kind": "agent", "main": True, "machine": "box-a"},
+                       {"key": "beta", "label": "beta", "kind": "agent", "main": False, "machine": "box-b"}]})
+
+
+def open_page(browser, html, csp, world, errors, **options):
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, **options)
+
+    def answer(route):
+        path = urlparse(route.request.url).path
+        if path == "/live":
+            route.fulfill(body=html, content_type="text/html", headers={"content-security-policy": csp})
+        elif path == "/live/version":
+            route.fulfill(json={"version": str(world.n)})
+        elif path == "/live/data":
+            route.fulfill(json=world.doc())
+        elif path.startswith("/static/") and (ROOT / "taskdesk" / path[1:]).is_file():
+            file = ROOT / "taskdesk" / path[1:]
+            route.fulfill(body=file.read_bytes(), content_type=TYPES.get(file.suffix, "application/octet-stream"))
+        else:
+            route.fulfill(status=204, body="")
+
+    context.route("**/*", answer)
+    page = context.new_page()
+    page.on("console", lambda m: m.type == "error" and errors.append(m.text))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{BASE}/live")
+    page.wait_for_selector(".lv-cd")
+    return context, page
+
+
+BOXES = {"waiting": ".lv-waiting", "review": ".lv-review", "done": ".lv-finished"}
+
+
+def box(state, machine=None):
+    return BOXES.get(state) or f'[data-host="{machine}"]'
+
+
+def updated(page, world):
+    """Wait until the page has drawn the world's newest fact."""
+    text = f"step {world.n}"
+    page.wait_for_function("t => document.querySelector('.lv-facts').textContent.includes(t)", arg=text, timeout=15000)
+
+
+def landed(page):
+    page.wait_for_function("() => !document.querySelector('.lv-ghost, .lv-cd[data-away]')", timeout=5000)
+
+
+def ghosts(page):
+    return sorted(page.eval_on_selector_all(".lv-ghost", "nodes => nodes.map(n => Number(n.dataset.ghost))"))
+
+
+def in_box(page, i, selector):
+    return page.locator(f'{selector} .lv-cd[data-id="{i}"]').count() == 1
+
+
+def closest_pass(page):
+    """Smallest distance between two visible copies over the whole flight, stepping the animations' clock."""
+    return page.evaluate("""() => {
+      const all = document.getAnimations().filter(a => a.effect.target.classList.contains('lv-ghost'));
+      all.forEach(a => a.pause());
+      let least = Infinity;
+      for (let t = 0; t <= 2000; t += 20) {
+        all.forEach(a => { a.currentTime = t; });
+        const seen = [...document.querySelectorAll('.lv-ghost')].filter(n => Number(getComputedStyle(n).opacity) > .3)
+          .map(n => n.getBoundingClientRect());
+        for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
+          least = Math.min(least, Math.hypot(seen[i].x - seen[j].x, seen[i].y - seen[j].y));
+        }
+      }
+      all.forEach(a => { a.currentTime = 0; a.play(); });
+      return least;
+    }""")
+
+
+def step(page, world, name, moves, hot=()):
+    """Apply `moves` as one update: each moved card glides, then sits in the box of its new state."""
+    for move in moves:
+        world.move(*move)
+    updated(page, world)
+    ids = [m[0] for m in moves]
+    check(f"{name}: the moved cards glide", ghosts(page) == sorted(ids), ghosts(page))
+    durations = page.evaluate("() => document.getAnimations().filter(a => a.effect.target.matches('.lv-ghost'))"
+                              ".map(a => a.effect.getTiming().duration)")
+    check(f"{name}: about a second, by the Web Animations API", durations and set(durations) == {1000}, durations)
+    for key in hot:
+        cls = page.get_attribute(f'[data-line="{key}"]', "class")
+        check(f"{name}: line {key} is dashed and coloured", "lv-hot s-" in cls, cls)
+    if len(ids) > 1:
+        gap = closest_pass(page)
+        check(f"{name}: the cards never travel stacked", gap > 12, gap)
+    landed(page)
+    for i in ids:
+        card = world.cards[i]
+        where = box(card["state"], card["machine"])
+        shown = page.locator(f'.lv-cd[data-id="{i}"]').count()
+        if shown:
+            check(f"{name}: #{i} is in {where}", in_box(page, i, where))
+        else:
+            check(f"{name}: #{i} is under +N more of {where}",
+                  f"#{i} " in (page.locator(f"{where} .lv-more").get_attribute("title") or ""))
+
+
+def walk(browser, html, csp, errors):
+    world = World()
+    context, page = open_page(browser, html, csp, world, errors)
+    check("first load: nothing glides", not ghosts(page))
+    check("lines: one per machine, finished work and the person", page.locator(".lv-wire").count() == 6)
+    check("lines: a working machine's line is dashed",
+          "lv-hot s-prog" in page.get_attribute('[data-line="box-b"]', "class"))
+    check("lines: an idle one is not", page.get_attribute('[data-line="box-d"]', "class") == "lv-wire")
+
+    step(page, world, "hand-out", [(101, "running", "box-b"), (102, "running", "box-b")], hot=["box-b"])
+    lit = page.eval_on_selector_all(".lv-count.lv-lit button", "nodes => nodes.map(n => n.dataset.kind)")
+    check("counts: those the new fact uses light up", lit == ["Task", "Agent", "Worker", "Model", "Host"], lit)
+    step(page, world, "review", [(101, "review", None, "handed back to")], hot=["box-b"])
+    step(page, world, "done", [(101, "done", None, "proven by")], hot=["ev"])
+    step(page, world, "blocked", [(103, "blocked", "box-d", "blocked on")], hot=["box-d"])
+    check("out of +N more: #130 starts hidden", not in_box(page, 130, ".lv-waiting"))
+    step(page, world, "out of +N more", [(130, "running", "box-d")])
+    step(page, world, "two out of +N more", [(128, "running", "box-a"), (129, "running", "box-a")])
+    step(page, world, "into +N more", [(201, "waiting", None, "queued on")])
+    check("into +N more: #201 is hidden", not page.locator('.lv-cd[data-id="201"]').count())
+    step(page, world, "two swap machines", [(202, "running", "box-b"), (102, "running", "box-c")])
+    if SHOTS:
+        page.screenshot(path=SHOTS / "desktop.png")
+
+    # Counts
+    count = page.locator('button[data-kind="Evidence"]')
+    count.click()
+    dimmed = page.eval_on_selector_all(".lv-bx.lv-dim", "nodes => nodes.length")
+    check("count: other boxes dim", dimmed == 6 and "lv-dim" not in page.get_attribute(".lv-finished", "class"), dimmed)
+    check("count: says it is pressed", count.get_attribute("aria-pressed") == "true")
+    count.click()
+    check("count: clicked again, clear", not page.locator(".lv-dim").count())
+    count.focus()
+    page.keyboard.press("Enter")
+    check("count: works by keyboard", count.get_attribute("aria-pressed") == "true")
+    ring = count.evaluate("n => getComputedStyle(n).outlineStyle")
+    check("count: focus is visible", ring == "solid", ring)
+    page.keyboard.press("Escape")
+    check("escape clears", not page.locator(".lv-dim").count())
+
+    # Following a task
+    card = page.locator('.lv-cd[data-id="101"]')
+    card.click(position={"x": 120, "y": 8})
+    facts = page.eval_on_selector_all(".lv-fact", "nodes => nodes.map(n => n.dataset.task)")
+    check("follow: the facts list shows only that task", facts == ["101"] * 3, facts)
+    check("follow: the other cards dim",
+          page.locator(".lv-cd.lv-dim").count() == page.locator(".lv-cd").count() - 1)
+    check("follow: the number links to the task", card.locator("a.lv-id").get_attribute("href") == "/task/101")
+    check("follow: the finished card keeps its pull request link",
+          card.locator("a.lv-extra").get_attribute("href") == "https://example.com/demo/pull/101")
+    check("follow: so does the facts heading", page.locator(".lv-facts-head a").get_attribute("href") == "/task/101")
+    card.click(position={"x": 120, "y": 8})
+    check("follow: clicked again, clear", not page.locator(".lv-dim, .lv-sel").count())
+
+    button = page.locator('.lv-cd[data-id="103"] button')
+    button.focus()
+    page.keyboard.press("Space")
+    check("card by keyboard: followed", button.get_attribute("aria-pressed") == "true")
+    check("card by keyboard: focus stays",
+          page.evaluate("() => document.activeElement.closest('.lv-cd')?.dataset.id") == "103")
+    outline = button.evaluate("n => getComputedStyle(n, '::after').outlineStyle")
+    check("card by keyboard: focus is visible", outline == "solid", outline)
+    world.move(104, "running", "box-a")
+    page.wait_for_selector('[data-host="box-a"] .lv-cd[data-id="104"]', state="attached", timeout=15000)
+    landed(page)
+    check("card by keyboard: focus survives an update",
+          page.evaluate("() => document.activeElement.closest('.lv-cd')?.dataset.id") == "103")
+    page.keyboard.press("Escape")
+
+    fact = page.locator('.lv-fact[data-task="103"]').first
+    fact.focus()
+    page.keyboard.press("Enter")
+    check("fact by keyboard: follows its task", page.locator('.lv-cd.lv-sel[data-id="103"]').count() == 1)
+    check("fact by keyboard: focus stays",
+          page.evaluate("() => document.activeElement.dataset.task") == "103")
+    page.locator('.lv-fact[data-task="103"]').first.click()
+    check("fact clicked again: clear", not page.locator(".lv-sel").count())
+    page.locator(".lv-fact[data-task='130']").first.click()
+    check("fact click: follows its task", page.locator('.lv-cd.lv-sel[data-id="130"]').count() == 1)
+    page.keyboard.press("Escape")
+
+    # Holding an update under the pointer
+    asked = []
+    page.on("request", lambda r: urlparse(r.url).path in ("/live/version", "/live/data")
+            and asked.append(urlparse(r.url).path))
+    page.locator('.lv-cd[data-id="104"]').hover()
+    world.move(105, "running", "box-a")
+    page.wait_for_timeout(4500)
+    check("hover: the update waits", in_box(page, 105, ".lv-waiting"))
+    updated(page, world)
+    polls = asked.index("/live/data")
+    check("hover: at most 3 polls", polls == 4, asked)  # three held, the fourth loads
+    landed(page)
+    check("hover: then it is applied", in_box(page, 105, '[data-host="box-a"]'))
+    page.mouse.move(2, 2)
+
+    # A tab that comes back
+    hide = "v => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => v});" \
+           " document.dispatchEvent(new Event('visibilitychange')); }"
+    page.evaluate(hide, True)
+    world.move(106, "running", "box-a")
+    page.evaluate(hide, False)
+    updated(page, world)
+    check("tab return: no glide", not ghosts(page) and in_box(page, 106, '[data-host="box-a"]'))
+    step(page, world, "the update after it", [(107, "running", "box-b")])
+
+    # Resize
+    before = page.get_attribute('[data-line="box-b"]', "d")
+    page.set_viewport_size({"width": 1200, "height": 820})
+    page.wait_for_function("d => document.querySelector('[data-line=\"box-b\"]').getAttribute('d') !== d", arg=before)
+    check("resize: the lines are redrawn", True)
+    page.set_viewport_size({"width": 1000, "height": 820})
+    page.wait_for_function("() => !document.querySelector('.lv-wire')")
+    check("narrow: no lines", True)
+    context.close()
+
+
+def reduced(browser, html, csp, errors):
+    world = World()
+    context, page = open_page(browser, html, csp, world, errors, reduced_motion="reduce")
+    for move in ((101, "running", "box-b"), (101, "review"), (101, "done"), (103, "blocked", "box-d")):
+        world.move(*move)
+        updated(page, world)
+        count = page.evaluate("() => document.getAnimations().length")
+        card = world.cards[move[0]]
+        check(f"reduced motion, {card['state']}: no animation, card in its box",
+              count == 0 and not ghosts(page) and in_box(page, move[0], box(card["state"], card["machine"])), count)
+    context.close()
+
+
+def main():
+    html, csp = page_html()
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        walk(browser, html, csp, errors)
+        reduced(browser, html, csp, errors)
+        browser.close()
+    check("no console errors", not errors, errors)
+    failed = [name for name, ok in results if not ok]
+    print(f"{len(results) - len(failed)}/{len(results)} passed" + "".join(f"\n  {n}" for n in failed))
+    sys.exit(1 if failed else 0)
+
+
+main()

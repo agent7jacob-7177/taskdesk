@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {# Graph tab, "Live flow" (task 2456, docs/LIVE.md). Context: page_context + view. static/js/live.js builds the counts,
-   the boxes and the cards from /live/data. #}
+   the boxes and the cards from /live/data; live_motion.js glides the cards and draws the lines (task 2459). #}
 {% block title %}Live flow · Graph{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/live.css"><script src="/static/js/live.js" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/live.css"><link rel="stylesheet" href="/static/css/live_motion.css"><script src="/static/js/live_motion.js" defer></script><script src="/static/js/live.js" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
   <div class="ttl"><h1>Graph</h1><small>Live flow · what every machine is doing now.</small></div>
