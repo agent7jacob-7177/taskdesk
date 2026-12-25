@@ -34,7 +34,9 @@ def test_page_has_its_own_files_no_app_chrome_and_no_inline_script(app):
     assert response.status_code == 200
     html = response.text
     for part in ('href="/static/css/tokens.css"', 'href="/static/css/live_wall.css"',
-                 'src="/static/js/live_wall.js" defer', 'data-utc-offset="'):
+                 'src="/static/js/live_wall.js" defer', 'data-utc-offset="',
+                 'src="/static/js/live_wall_motion.js" defer', 'src="/static/js/wall.js" defer',
+                 'data-wall-full', 'href="/live"'):
         assert part in html, part
     for part in ("sidebar", "theme.js", "app.js", "live.js", " style=", "base.css"):
         assert part not in html, part
@@ -53,8 +55,13 @@ def code(name):
     return re.sub(r"/\*.*?\*/|(?<![:\"'])//[^\n]*", "", (STATIC / name).read_text(), flags=re.S)
 
 
-def test_script_runs_in_old_tv_browsers_and_never_parses_html():
-    script = code("js/live_wall.js")
+def test_live_flow_links_to_the_wall(app):
+    assert 'href="/live/wall"' in get(app, "/live").text
+
+
+@pytest.mark.parametrize("name", ["js/live_wall.js", "js/live_wall_motion.js", "js/wall.js"])
+def test_script_runs_in_old_tv_browsers_and_never_parses_html(name):
+    script = code(name)
     for part in ("?.", "??", "AbortSignal", "AbortController", "async ", "await ", "replaceChildren", "catch {",
                  "...", "innerHTML", "insertAdjacentHTML", "eval("):
         assert part not in script, part
@@ -65,6 +72,7 @@ def test_css_uses_tokens_its_own_class_names_and_nothing_new():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", css)
     assert not re.search(r"color-mix|\bgap:|\binset:|\b(min|max|clamp)\(|aspect-ratio", css)
     classes = set(re.findall(r"\.([a-z][\w-]*)", css))
+    classes -= {"idle", "on"}  # set by wall.js
     assert classes and all(name.startswith(("lw-", "s-")) for name in classes), sorted(classes)  # s-*: tokens.css
     sizes = [float(n) for n in re.findall(r"font(?:-size)?:[^;}]*?([\d.]+)vh", css)]
     assert sizes and min(sizes) >= 2

@@ -125,7 +125,7 @@ LAYOUT = """() => {
   for (const parent of [document.querySelector('.lw-top'), document.querySelector('.lw-counts'),
       document.querySelector('.lw-board'), document.querySelector('.lw-stage'),
       ...document.querySelectorAll('.lw-col, .lw-box, .lw-head, .lw-card')]) {
-    const kids = [...parent.children].filter(n => !n.matches('.lw-fill') && rect(n).width && rect(n).height);
+    const kids = [...parent.children].filter(n => !n.matches('.lw-fill, .lw-wires, .lw-layer') && rect(n).width && rect(n).height);
     for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
       const a = rect(kids[i]), b = rect(kids[j]);
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&

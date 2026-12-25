@@ -6,6 +6,9 @@
 .lv-fresh { padding: 3px 10px; border: 1px solid var(--bd); border-radius: var(--r-pill); font-variant-numeric: tabular-nums; }
 .lv-fresh.lv-stale { color: var(--prob); border-color: var(--prob); font-weight: 650; }
 .lv-key { display: flex; flex-wrap: wrap; gap: 12px; }
+.lv-end { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.lv-wall { font-weight: 600; white-space: nowrap; }
+@media (max-width: 820px) { .lv-wall { display: none; } }  /* the wall is for a TV, as the clock wall's link */
 .lv-key i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: var(--r-pill); background: var(--c); }
 
 .lv-strip { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; }

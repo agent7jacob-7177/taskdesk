@@ -1,10 +1,12 @@
 /* Live flow wall view (task 2496, docs/LIVE.md): counts, a clock, one box per machine in two columns, back for review
-   and waiting between them, finished work and the newest fact. It only shows; no motion yet.
+   and waiting between them, finished work and the newest fact. It only shows. Cards glide to their new box and lines join
+   the boxes (live_wall_motion.js, task 2497); full screen, burn-in shift and reload are the clock wall's wall.js.
    For TV browsers that can be years old: no optional chaining, ??, async, AbortSignal or replaceChildren.
    Every text from the database goes in with textContent. A card element is made once per task id and reused. */
 (function () {
   "use strict";
   var POLL_MS = 2000, RELOAD_MS = 60000, STALE_MS = 30000, TIMEOUT_MS = 10000, AGE_MS = 10000;
+  var LIGHT_MS = 5000;   // a line stays dashed this long after a card moved along it
   var SKEW_MS = 120000;  // trust this device's clock unless it is further off than this from the server's
   var FULL_S = 3600;     // a full card
   // Sizes in vh (1 = 1 % of the screen's height). Headings and gaps: the first that lets every card in, the normal look
@@ -27,7 +29,10 @@
   var counts = Array.prototype.slice.call(document.querySelectorAll("[data-count]"));
   var offset = Number(stage.getAttribute("data-utc-offset")) || 0;
 
+  var motion = window.lwMotion(stage);
   var doc = null, skew = 0, u = 1;
+  var homes = {};         // task id -> {box, more}: the list it is in, and that list's "+N more" if it is under it
+  var still = true, hides = 0;  // the next data appears without movement: first load, or the tab was hidden
   var cards = {};         // task id -> card element
   var drawn = {};         // host key -> true; once a machine has a box it keeps it
 
@@ -165,11 +170,14 @@
     boxes.forEach(function (box, b) {
       var section = el("section", "lw-box " + box.cls + (two ? " lw-two" : ""));
       if (box.key) section.setAttribute("data-host", box.key);
+      if (box.line) section.setAttribute("data-line", box.line);
       if (b) section.style.marginTop = px(size.gap);
       box.sections.forEach(function (s) {
         s.head.style.height = px(size.head);
         section.appendChild(s.head);
         var shown = plan.shown[index++];
+        s.cards.forEach(function (c) { homes[c.id] = {box: s.box, more: null}; });
+        s.cards.slice(shown).forEach(card);  // not drawn, but a copy of it may glide into "+N more"
         s.cards.slice(0, shown).forEach(function (c) {
           var item = card(c);
           item.style.height = px(plan.pitch - SPACE);
@@ -180,6 +188,7 @@
           var more = el("div", "lw-more", "+" + (s.cards.length - shown) + " more");
           more.style.height = more.style.lineHeight = px(MORE);
           section.appendChild(more);
+          s.cards.slice(shown).forEach(function (c) { homes[c.id].more = more; });
         }
         if (s.cards.length) {
           var foot = el("div");
@@ -223,8 +232,9 @@
     if (!awake.length) note.push("idle");
     if (quiet && !blocked) note.push(quiet + " quiet");  // no room for both
     var cls = running.length ? "s-prog lw-on" : blocked ? "s-prob lw-on" : "lw-idle";
-    return {machine: true, key: h.key, cls: cls,
-      sections: [{head: heading(h.label, note.join(" · "), models.join(", "), running.length > 0), cards: awake}]};
+    return {machine: true, key: h.key, line: h.key, cls: cls,
+      sections: [{box: "host:" + h.key, head: heading(h.label, note.join(" · "), models.join(", "), running.length > 0),
+        cards: awake}]};
   }
 
   function mainBox(byState, lost) {
@@ -239,14 +249,14 @@
     if (all.length > back.length) note = (all.length - back.length) + " quiet";
     var wait = byState("waiting");
     var sections = [
-      {head: heading("Back for review", back.length || all.length ? note : "nothing"), cards: back},
-      {head: heading("Waiting", wait.length ? "" : "nothing"), cards: wait}];
+      {box: "review", head: heading("Back for review", back.length || all.length ? note : "nothing"), cards: back},
+      {box: "waiting", head: heading("Waiting", wait.length ? "" : "nothing"), cards: wait}];
     var awake = lost.filter(function (c) { return !c.quiet; }).sort(longest);
     if (lost.length) {
       var quiet = lost.length - awake.length;
-      sections.push({head: heading("No machine", quiet ? quiet + " quiet" : ""), cards: awake});
+      sections.push({box: "lost", head: heading("No machine", quiet ? quiet + " quiet" : ""), cards: awake});
     }
-    return {cls: back.length ? "s-todo lw-on" : "", sections: sections};
+    return {line: "main", cls: back.length ? "s-todo lw-on" : "", sections: sections};
   }
 
   function drawBoard() {
@@ -264,8 +274,8 @@
     });
     var half = Math.ceil(boxes.length / 2);
     var done = byState("done");
-    var finished = {cls: done.length ? "s-done lw-on" : "",
-      sections: [{head: heading("Finished", done.length > DONE_MOST ? "newest " + DONE_MOST + " of " + done.length : "last hour"),
+    var finished = {line: "ev", cls: done.length ? "s-done lw-on" : "",
+      sections: [{box: "done", head: heading("Finished", done.length > DONE_MOST ? "newest " + DONE_MOST + " of " + done.length : "last hour"),
         cards: done.slice(0, DONE_MOST), first: true}]};
     var lost = active.filter(function (c) {
       return !hosts.some(function (h) { return h.key === c.machine; });
@@ -273,6 +283,7 @@
     var present = {};
     doc.cards.forEach(function (c) { present[c.id] = true; });
     Object.keys(cards).forEach(function (id) { if (!present[id]) delete cards[id]; });
+    homes = {};
     column(columns[0], boxes.slice(0, half));
     column(columns[1], [mainBox(byState, lost)]);
     column(columns[2], boxes.slice(half).concat([finished]));
@@ -308,12 +319,27 @@
     fact.appendChild(line);
   }
 
-  function draw() {
+  // The line a list's cards travel on; the lists of the main lane's own box have none.
+  function lineOf(box) {
+    return box === "done" ? "ev" : box.indexOf("host:") === 0 ? box.slice(5) : null;
+  }
+
+  function draw(glide) {
     u = window.innerHeight / 100;
     if (!doc) return;
+    var before = glide ? motion.measure(homes, cards) : null;
+    if (!glide) motion.stop();
     drawCounts();
     drawBoard();
     drawFact();
+    motion.glide(before, homes, cards).forEach(function (move) {
+      var state = "";
+      doc.cards.forEach(function (c) { if (String(c.id) === move.id) state = c.state; });
+      [lineOf(move.from), lineOf(move.to)].forEach(function (key) {
+        if (key !== null) motion.heat(key, COLOUR[state] || "s-prog", LIGHT_MS);
+      });
+    });
+    motion.wires();  // after the glide, so that its lines are marked
   }
 
   function tick() {
@@ -358,12 +384,14 @@
   }
 
   function load() {
+    var started = hides;
     get("/live/data", function (next) {
       try {
         var apart = Date.parse(next.at) - Date.now();
         skew = Math.abs(apart) > SKEW_MS ? apart : 0;
         doc = next;
-        draw();
+        draw(!still);
+        if (started === hides) still = false;  // an answer asked for before the tab was hidden does not count
       } catch (error) {
         settle(error);
         return;
@@ -391,14 +419,17 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       window.clearTimeout(timer);
+      still = true;
+      hides += 1;
+      motion.stop();
       return;
     }
     loadedAt = 0;  // catch up now
     poll();
   });
-  window.addEventListener("resize", draw);
+  window.addEventListener("resize", function () { draw(false); });
   window.setInterval(tick, 500);
-  window.setInterval(draw, AGE_MS);  // the times and fills move on between loads
+  window.setInterval(function () { draw(true); }, AGE_MS);  // the times and fills move on between loads
   tick();
   poll();
 })();

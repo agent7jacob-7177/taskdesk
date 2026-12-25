@@ -212,6 +212,7 @@ task's previous fact is dropped, and a main task and its lane copy started withi
 | 2457 | phone layout, browser walk, smoke check | the phone rules in `live.css`, its section of `tests/e2e/walk.py` |
 | 2458 | deploy, check against live data, docs | the as-built notes in this page |
 | 2496 | wall view, without motion | `templates/live/wall.html`, `static/css/live_wall.css`, `static/js/live_wall.js`, the `GET /live/wall` route in `views/live.py`, `tests/test_view_live_wall.py`, `tests/e2e/live_wall.py` |
+| 2497 | wall motion, lines, wall-screen behaviour | `static/js/live_wall_motion.js`, `tests/e2e/live_wall_motion.py`; hooks in `live_wall.js`, the link in `templates/live/page.html` and `live.css`, its lines in `tests/e2e/walk.py` and `deploy/smoke.sh` |
 
 ## Motion and clicks
 
@@ -233,7 +234,8 @@ documents (no server or database).
 
 ## Wall view
 
-`GET /live/wall` (task 2496) is the page for a TV: no app chrome, no clicks, no motion yet. It reads the same two
+`GET /live/wall` (tasks 2496, 2497) is the page for a TV: no app chrome, and nothing to click but its two buttons. It
+reads the same two
 routes on the same timing, and shows "not live" in red after 30 s without an answer. Its clock and times are in the
 server's time zone.
 
@@ -244,10 +246,20 @@ server's time zone.
   running card fills from the left, full at 60 minutes; past that its time gets a solid label. Review and blocked cards
   show the time without a fill. Models and "N quiet" go in the heading (blocked ones before quiet ones when there is no room for both); quiet cards are not drawn.
 - Cards shrink before anything leaves the screen, then "+N more". With very many machines, "+N more machines".
-- TV browsers can be years old: the script and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
-  flex `gap` and `color-mix()`.
+- A card whose box changed (a machine, back for review, waiting, no machine, finished) glides there in about 1.5 s, also
+  out of and into "+N more"; cards of one update start one after the other. No glide on first load, after a hidden tab
+  returns, on resize (a glide under way ends at once), with `prefers-reduced-motion`, or in a browser without the Web
+  Animations API. A card that had no box before (new, or quiet until now) just appears.
+- A line joins the main lane's box to each machine and to finished work. It is dashed and coloured while its machine has
+  a running card, and for 5 s after a card moved along it.
+- As on the clock wall, by the same script (`static/js/wall.js`): full-screen button and F key; the pointer and the
+  buttons (full screen, back to Live flow) hide after 3 s without input; a shift of a few pixels every 5 minutes against
+  burn-in; a reload every 6 hours, only once `/healthz` answers.
+- `/live` links here ("Wall view", not on phones).
+- TV browsers can be years old: the scripts and styles avoid optional chaining, `??`, `async`, `AbortSignal`,
+  flex `gap` and `color-mix()`. So the wall has its own small `live_wall_motion.js`, not `live_motion.js`.
 
 `uv run --with playwright python tests/e2e/live_wall.py [screenshot dir]` checks it in Chromium at four TV sizes with
-made-up documents.
+made-up documents; `tests/e2e/live_wall_motion.py` checks the motion, the lines and the wall-screen behaviour.
 
 No inline script and nothing loaded from the internet (`docs/ARCHITECTURE.md`, CSP).
