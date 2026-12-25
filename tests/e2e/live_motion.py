@@ -83,7 +83,8 @@ class World:
         hosts = [{"key": k, "label": k, "role": "made-up machine", "power": "on_demand", "agents": [a],
                   "running": sum(c["machine"] == k for c in busy), "quiet": 0, "leased": []}
                  for k, a in (("box-a", "alpha"), ("box-b", "beta"), ("box-c", "gamma"), ("box-d", "delta"))]
-        hosts[2]["leased"] = [{"resource": "gpu:box-c", "kind": "gpu", "agent": "gamma", "task": 202, "since": None}]
+        hosts[2]["leased"] = [{"resource": "gpu:box-c", "kind": "gpu", "agent": "gamma", "task": 202, "since": None,
+                               "work": "Graphics card in use"}]
         return copy.deepcopy({
             "version": str(self.n), "at": datetime.now(UTC).isoformat(), "strip": strip, "counts": {},
             "cards": cards, "hosts": hosts, "facts": self.facts, "rules": [],
@@ -198,6 +199,8 @@ def walk(browser, html, csp, errors):
     check("lines: a working machine's line is dashed",
           "lv-hot s-prog" in page.get_attribute('[data-line="box-b"]', "class"))
     check("lines: an idle one is not", page.get_attribute('[data-line="box-d"]', "class") == "lv-wire")
+    note = page.text_content('[data-host="box-c"] .lv-note')
+    check("a machine that works without a task is not idle", "Graphics card in use" in note and "idle" not in note, note)
 
     step(page, world, "hand-out", [(101, "running", "box-b"), (102, "running", "box-b")], hot=["box-b"])
     lit = page.eval_on_selector_all(".lv-count.lv-lit button", "nodes => nodes.map(n => n.dataset.kind)")

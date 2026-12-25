@@ -197,6 +197,15 @@
     place(strip, nodes);
   }
 
+  // What a machine does without a task card: a build, a simulator. The one held longest, and how many more.
+  function workOf(h) {
+    const all = h.leased.filter((l) => l.work).sort((a, b) => (a.since || "~").localeCompare(b.since || "~"));
+    if (!all.length) return "";
+    const m = all[0].since ? Math.floor((Date.parse(doc.at) - Date.parse(all[0].since)) / 60000) : 0;
+    const time = m < 1 ? "" : m < 60 ? ` · ${m} min` : ` · ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+    return all[0].work + time + (all.length > 1 ? ` +${all.length - 1}` : "");
+  }
+
   // Which boxes exist and in which column. The first half of the machines go left, the rest above finished work.
   function arrangeHosts(active) {
     const busy = new Set(active.map((c) => c.machine));
@@ -214,7 +223,7 @@
       const busyHosts = [], idleHosts = [];
       shown.forEach((h, i) => {
         const hasBlocked = active.some((c) => c.machine === h.key && c.state === "blocked");
-        (h.running > 0 || hasBlocked ? busyHosts : idleHosts).push(nodes[i]);
+        (h.running > 0 || hasBlocked || workOf(h) ? busyHosts : idleHosts).push(nodes[i]);
       });
       place(columns[0], [owner, ...busyHosts, ...idleHosts, main, finished, facts]);
       place(columns[1], []);
@@ -314,12 +323,14 @@
       const box = hosts.get(h.key);
       const here = active.filter((c) => c.machine === h.key);
       set(box.name, "textContent", h.label);
-      set(box.note, "textContent", `${h.running ? `${h.running} running` : "idle"} · ${h.role || ""}`);
+      const work = workOf(h);
+      const doing = [h.running ? `${h.running} running` : "", work].filter(Boolean).join(" · ") || "idle";
+      set(box.note, "textContent", `${doing} · ${h.role || ""}`);
       set(box.note, "title", h.role || "");
       const leased = h.leased.filter((lease) => lease.kind !== "model");  // a loaded local model is no work
       box.dot.classList.toggle("lv-up", h.running > 0 || leased.length > 0);
-      box.box.classList.toggle("lv-on", h.running > 0);
-      box.box.classList.toggle("lv-idle", h.running === 0 && !here.some((c) => c.state === "blocked"));
+      box.box.classList.toggle("lv-on", h.running > 0 || !!work);
+      box.box.classList.toggle("lv-idle", h.running === 0 && !work && !here.some((c) => c.state === "blocked"));
       const chips = [];
       const quiet = here.filter((c) => c.quiet);
       if (quiet.length) {
@@ -329,7 +340,7 @@
       }
       for (const lease of leased) {
         const chip = el("span", "lv-chip s-needs", lease.kind);
-        chip.title = `${lease.resource} leased by ${lease.agent}`;
+        chip.title = `${lease.work}: ${lease.resource} leased by ${lease.agent}`;
         chips.push(chip);
       }
       box.chips.replaceChildren(...chips);
@@ -357,7 +368,7 @@
     }
 
     const ends = [
-      ...shown.map((h) => ({key: h.key, node: hosts.get(h.key).box, working: h.running > 0})),
+      ...shown.map((h) => ({key: h.key, node: hosts.get(h.key).box, working: h.running > 0 || !!workOf(h)})),
       {key: "ev", node: finished}, {key: "person", node: owner},
     ];
     const lineOf = (list) => list === finishedList ? "ev" : shown.find((h) => hosts.get(h.key).list === list)?.key;

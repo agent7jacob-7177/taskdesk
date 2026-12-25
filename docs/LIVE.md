@@ -97,7 +97,7 @@ A made-up example (lists shortened):
     {"key": "box-b", "label": "box-b", "role": "task lane", "power": "on_demand", "agents": ["beta"],
      "running": 1, "quiet": 0,
      "leased": [{"resource": "gpu:box-b", "kind": "gpu", "agent": "beta", "task": 42,
-                 "since": "2030-01-10T11:50:00+00:00"}]}
+                 "since": "2030-01-10T11:50:00+00:00", "work": "Graphics card in use"}]}
   ],
   "agents": [
     {"key": "beta", "label": "beta", "kind": "agent", "main": false, "machine": "box-b"}
@@ -176,7 +176,11 @@ HTML.
 ### `hosts[]`
 
 `key`, `label`, `role`, `power` from `entity_hosts`; `agents`: agent keys running there; `running`, `quiet`: running
-cards there; `leased[]`: `resource`, `kind`, `agent`, `task` (or `null`), `since`.
+cards there; `leased[]`: `resource`, `kind`, `agent`, `task` (or `null`), `since`, `work`:
+what the machine does with it in words ("Building Demo", from the repository a build slot is held for; "Simulator in
+use"), or `null` for a loaded local model. Builds have no task, so `running` and the counts leave them out; a machine
+with `work` is not idle: both pages show the lease held longest, its minutes and "+N" for the others (the wall only when
+the machine has no running card, task 2556).
 
 ### `agents[]`
 
@@ -242,7 +246,7 @@ server's time zone.
 - Top: name, date, `counts` (running, waiting, to review, blocked, done in the last hour) and a clock. Left: the first
   half of the machines (those `/live` has boxes for, in the data's order). Middle: back for review, waiting, and "No
   machine" when a busy card has none. Right: the other machines and finished work. Finished shows the newest 8. Bottom: the newest fact.
-- A machine without a drawn card is one line. Running and blocked cards: longest in that state first (`since`). A
+- A machine without a drawn card is one line; while it builds or its simulator is in use the line says so. Running and blocked cards: longest in that state first (`since`). A
   running card fills from the left, full at 60 minutes; past that its time gets a solid label. Review and blocked cards
   show the time without a fill. Models and "N quiet" go in the heading (blocked ones before quiet ones when there is no room for both); quiet cards are not drawn.
 - Cards shrink before anything leaves the screen, then "+N more". With very many machines, "+N more machines".

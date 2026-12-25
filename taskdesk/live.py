@@ -4,6 +4,7 @@
 database or a clock: the current time is ``snapshot.now``.
 """
 import datetime as dt
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -16,6 +17,10 @@ STRIP_KINDS = ("Person", "Project", "Task", "Lane", "Agent", "Worker", "Model", 
 
 _CLOSED = ("done", "cancelled")
 _PR = re.compile(r"/([^/]+)/pull/(\d+)")
+_PLATFORM = re.compile(r"[-_](android|ios|app|site)$")
+# What a machine does while one of its resources is held; the local model is loaded all day and is no work.
+_IN_USE = {"sim": "Simulator in use", "emulator": "Emulator in use", "chrome": "Chrome in use",
+           "desktop": "Desktop in use", "gpu": "Graphics card in use", "lab": "Lab in use"}
 
 
 @dataclass(frozen=True)
@@ -384,6 +389,22 @@ def _people(snap: Snapshot, names: _Names) -> list[dict]:
             if t["assignee"] in names.people and t["status"] == "queued"]
 
 
+def work_label(kind: str, why: str | None) -> str | None:
+    """What holding a resource means in words. A build slot's reason is JSON that names the repository."""
+    if kind == "model":
+        return None
+    if kind != "build":
+        return _IN_USE.get(kind, f"{kind.capitalize()} in use")
+    try:
+        repo = json.loads(why or "")["repo"]
+    except (ValueError, KeyError, TypeError):
+        repo = None
+    if not isinstance(repo, str) or not repo.strip():
+        return "Building"
+    words = re.split(r"[-_\s]+", _PLATFORM.sub("", repo.strip().rsplit("/", 1)[-1]))
+    return "Building " + " ".join(w[:1].upper() + w[1:] for w in words if w)
+
+
 def _hosts(snap: Snapshot, cards: list) -> list[dict]:
     out = []
     for h in snap.entities.hosts:
@@ -394,7 +415,8 @@ def _hosts(snap: Snapshot, cards: list) -> list[dict]:
             "running": sum(not c["quiet"] for c in here),
             "quiet": sum(c["quiet"] for c in here),
             "leased": [{"resource": r["key"], "kind": r["kind"], "agent": r["agent"], "task": r["task_id"],
-                        "since": iso(r["granted_at"])} for r in snap.leases if r["host"] == h["key"]],
+                        "since": iso(r["granted_at"]), "work": work_label(r["kind"], r.get("why"))}
+                       for r in snap.leases if r["host"] == h["key"]],
         })
     return out
 
