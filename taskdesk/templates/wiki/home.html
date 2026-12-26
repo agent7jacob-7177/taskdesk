@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}Wiki{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/wiki.css">{% endblock %}
+{% block content %}
+<div class="whome">
+  <header class="topbar">
+    <div class="ttl"><h1>Wiki</h1></div>
+    {% if has_readme %}<a class="btn ghost sm wabout" href="/wiki/README.md">About this wiki</a>{% endif %}
+  </header>
+
+  <form class="search wsearch" role="search" method="get" action="/wiki/search">
+    {{ icon("search", 18) }}
+    <input type="search" name="q" placeholder="Search every page" aria-label="Search every page" maxlength="200" data-search>
+    <kbd class="wkbd" aria-hidden="true">/</kbd>
+  </form>
+
+  <div class="wgrid">
+    <section class="wcard" aria-labelledby="wh-changed">
+      <div class="wlab" id="wh-changed">
+        <h2>What changed</h2>
+        {% if changes_source == "files" and changes %}<span class="wsub">newest files</span>{% endif %}
+      </div>
+      {% if changes %}
+      {% for item in changes %}
+      <div class="wchg">
+        <time datetime="{{ item.when.iso }}" title="{{ item.when.full }}">{{ item.when.short }}</time>
+        <div class="wchg-b">
+          {% if changes_source == "git" %}
+          <b class="wmsg">{{ item.summary }}</b>
+          <p class="wpages">
+            {% for p in item.pages %}<a href="{{ p.href }}">{{ p.title }}</a>{% endfor %}
+            {% if item.more %}<span class="wmore" title="{{ item.more_titles|join(', ') }}">+{{ item.more }} page{{ "" if item.more == 1 else "s" }}</span>{% endif %}
+          </p>
+          {% else %}
+          <a class="wfile" href="{{ item.href }}">{{ item.title }}</a>
+          <small class="mono wpath">{{ item.path }}</small>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <p class="wempty">No pages yet.</p>
+      {% endif %}
+    </section>
+
+    <div class="wside">
+      {% if pins %}
+      <section class="wcard" aria-labelledby="wh-pinned">
+        <div class="wlab" id="wh-pinned"><h2>Pinned</h2></div>
+        {% for p in pins %}
+        <a class="wpin" href="{{ p.href }}">{{ p.title }}</a>
+        {% endfor %}
+      </section>
+      {% endif %}
+
+      <section class="wcard" aria-labelledby="wh-folders">
+        <div class="wlab" id="wh-folders"><h2>Folders</h2></div>
+        {% if folders %}
+        {% for f in folders %}
+        <a class="wfold" href="{{ f.href }}">
+          <b>{{ f.name }}</b>
+          {% if f.desc %}<small>{{ f.desc }}</small>{% endif %}
+        </a>
+        {% endfor %}
+        {% else %}
+        <p class="wempty">No folders.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

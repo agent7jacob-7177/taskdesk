@@ -251,3 +251,15 @@ Each piece adds what it did differently, and why.
   in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
 - Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
 - `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.
+
+### B7 (task 2727): Wiki
+
+- "About this wiki" opens `/wiki/README.md` and is left out when the wiki folder has no `README.md`. On desktop and
+  tablet it sits at the top right; on a phone it moves below Folders so search, what changed, pinned and folders stack
+  at the top.
+- Each top folder shows the `# ` heading of its `README.md`, falling back to its directory name when none is present.
+  Its summary is cut at a word boundary to at most 90 characters.
+- `Pinned` supports an optional `"path | name"` label per line in `entity_settings` (`wiki_pins`) and drops missing or
+  unsafe paths.
+- `What changed` shows up to 7 commits (or newest files when `git log` is unavailable or times out); commits touching
+  only `README.md`, `index.md`, `log.md` or hidden folders are skipped.

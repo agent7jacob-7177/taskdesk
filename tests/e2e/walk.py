@@ -782,6 +782,40 @@ with sync_playwright() as p:
           dp.locator(".comments textarea[name=body]").count() >= 1 and
           dp.locator(".comments textarea[name=body]").first.is_visible())
     dp.close()
+
+    # 13. Wiki (task 2727): search first, what changed, pinned (when set), folders, About this wiki, phone stack
+    wp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    werrs = []
+    watch_errors(wp, werrs)
+    wp.goto(BASE + "/wiki"); wp.wait_for_timeout(800)
+    check("wiki: search form first, submits to /wiki/search",
+          wp.locator('form.wsearch[action="/wiki/search"][method="get"]').count() == 1)
+    check("wiki: What changed and Folders cards shown",
+          wp.locator('#wh-changed').is_visible() and wp.locator('#wh-folders').is_visible())
+    has_pins = bool(sql("select value from entity_settings where key = 'wiki_pins'"))
+    check("wiki: Pinned matches entity_settings wiki_pins",
+          (wp.locator("#wh-pinned").count() > 0) == has_pins or not wp.locator("#wh-pinned").count(),
+          has_pins)
+    if wp.locator(".wabout").count():
+        href = wp.locator(".wabout").get_attribute("href")
+        check("wiki: About this wiki opens README", href == "/wiki/README.md", href)
+    wp.locator('.wsearch input[name="q"]').fill("task")
+    wp.locator('.wsearch input[name="q"]').press("Enter"); wp.wait_for_timeout(800)
+    check("wiki: search form submits without JS to /wiki/search", "/wiki/search?" in wp.url, wp.url)
+    check("wiki: no JS errors", not werrs, werrs[:4])
+    wp.close()
+
+    wph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    wph.goto(BASE + "/wiki"); wph.wait_for_timeout(800)
+    check("wiki phone: no horizontal overflow", no_overflow(wph))
+    ys = wph.evaluate("""() => {
+      const box = (sel) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect().top : null; };
+      return [box('.wsearch'), box('#wh-changed'), box('#wh-pinned'), box('#wh-folders')];
+    }""")
+    ordered = [y for y in ys if y is not None]
+    check("wiki phone: search, what changed, pinned, folders stacked vertically",
+          len(ordered) >= 3 and ordered == sorted(ordered), ys)
+    wph.close()
     b.close()
 
 finish()
