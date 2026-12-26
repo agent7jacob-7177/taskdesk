@@ -58,7 +58,7 @@
       {% if prediction.real %}<p>Took <b>{{ prediction.real }}</b>{% if prediction.model %} with {{ prediction.model }}{% endif %}</p>{% endif %}
       {% if prediction.typical %}
       <p>{{ "Expected" if prediction.real or prediction.adjusted else "Usually" }} <b>{{ prediction.typical }}</b>{% if prediction.limit %}, 9 in 10 within <b>{{ prediction.limit }}</b>{% endif %}{% if prediction.model and not prediction.real %} with {{ prediction.model }}{% endif %}</p>
-      {% if prediction.adjusted %}<p class="predmeta" title="{{ prediction.adjusted_by }}">changed by {{ prediction.adjusted_by|lane_label }}: {{ prediction.reason }}{% if prediction.predicted %} (predicted {{ prediction.before }}){% endif %}</p>
+      {% if prediction.adjusted %}<p class="predmeta" title="{{ prediction.adjusted_by }}">changed by {{ prediction.adjusted_by|host_label }}: {{ prediction.reason }}{% if prediction.predicted %} (predicted {{ prediction.before }}){% endif %}</p>
       {% elif prediction.predicted %}<p class="predmeta">{% if prediction.thin %}rough: only {{ prediction.similar }} similar task{{ "" if prediction.similar == 1 else "s" }}{% else %}from {{ prediction.similar }} similar tasks{% endif %}</p>{% endif %}
       {% endif %}
     </div>
@@ -87,7 +87,7 @@
     {% endif %}
     {% if sched_jobs %}
     <section class="sec" id="sched-{{ task.id }}"><h4>Scheduled jobs <span class="count">{{ sched_jobs|length }}</span></h4>
-      <ul class="dv col">{% for j in sched_jobs %}<li><a href="/scheduled/{{ j.id }}">{{ j.name }}</a> · <span title="{{ j.host }}">{{ j.host|lane_label }}</span> · next {{ j.next }}{% if j.rel %} ({{ j.rel }}){% endif %}</li>{% endfor %}</ul>
+      <ul class="dv col">{% for j in sched_jobs %}<li><a href="/scheduled/{{ j.id }}">{{ j.name }}</a> · <span title="{{ j.host }}">{{ j.host|host_label }}</span> · next {{ j.next }}{% if j.rel %} ({{ j.rel }}){% endif %}</li>{% endfor %}</ul>
     </section>
     {% endif %}
     <section class="sec" id="comments-{{ task.id }}"><h4>Comments</h4><div hx-get="/notes/task/{{ task.id }}" hx-trigger="load" hx-swap="innerHTML"></div></section>

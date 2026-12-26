@@ -18,8 +18,8 @@
 {%- endmacro %}
 
 {# The letters are those of the label. They name nobody by themselves, so the title gives the label and the key. #}
-{% macro avatar(assignee, large=False) -%}
-{% set name = assignee|lane_label %}
+{% macro avatar(assignee, large=False, name=none) -%}
+{% set name = name or assignee|lane_label %}
 <span class="av{{ ' lg' if large }}" data-pc="{{ project_colour(assignee) }}" title="{{ (name if name == assignee else name ~ ' · ' ~ assignee) if assignee else 'unassigned' }}" aria-label="{{ name or 'unassigned' }}">{{ initials(name) }}</span>
 {%- endmacro %}
 
@@ -80,7 +80,7 @@
 {% macro question_card(q, i=0) -%}
 {% set attrs = {"hx-get": "/task/%d"|format(q.task_id|int), "hx-target": "#panel", "hx-swap": "innerHTML", "hx-push-url": "true"} if q.task else {} %}
 <article class="card qcard s-needs" data-question="{{ q.id }}" style="--i:{{ i|int }}"{{ attrs|xmlattr }}>
-  <div class="r1"><span class="qwho">{{ icon("warn", 13) }}<b title="{{ q.created_by }}">{{ q.created_by|lane_label }}</b> asks</span>{{ project_pill(q.project, q.project_name) }}</div>
+  <div class="r1"><span class="qwho">{{ icon("warn", 13) }}<b title="{{ q.created_by }}">{{ q.created_by|host_label }}</b> asks</span>{{ project_pill(q.project, q.project_name) }}</div>
   <a class="t" href="{{ q.href }}">{{ q.excerpt }}</a>
   <div class="r3">{% if q.task %}<span class="qon"><span class="id">#{{ q.task.id }}</span> {{ q.task.title }}</span>{% else %}<span class="qon">{{ icon("folder", 12) }} {{ short_name(q.project_name) or q.project }}</span>{% endif %}</div>
 </article>

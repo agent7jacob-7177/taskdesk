@@ -24,6 +24,7 @@ DEMO = DB_DIR / "seed" / "demo"
 OWN_SCHEMA = f"taskdesk_test_{SCHEMA.split('_')[2]}_{int(SCHEMA.split('_')[3]) + 2}"
 AGENTS = {"alpha": "Anvil", "alpha-main": "Headquarters", "beta": "Birch", "gamma": "Cedar", "delta": "Dogwood",
           "omega": "Elm", "owner": "Alex"}
+HOSTS = {"alpha": "Workshop", "beta": "Barn", "gamma": "Cellar", "delta": "Dairy", "omega": "Attic"}  # machines
 FIN_LANES = {"Claude Code Opus": ("Deep desk", "Deep"), "Claude Code Sonnet": ("Steady desk", "Steady"),
              "Local Qwen": ("Home model", "Home"), "alpha main (Opus)": ("Lead desk", "Lead"),
              "alpha subagent (Opus)": ("Lead helpers", "Helpers"), "Gemini (Antigravity)": ("Twin desk", "Twin"),
@@ -57,6 +58,9 @@ def renamed(schema):
             for key, label in AGENTS.items():
                 conn.execute("UPDATE entity_agents SET label = %s WHERE key = %s", (label, key))
                 conn.execute("UPDATE entity_flow_lanes SET label = %s WHERE agent_key = %s", (label, key))
+            for key, label in HOSTS.items():
+                conn.execute("INSERT INTO entity_hosts (key, label, os, role) VALUES (%s, %s, 'linux', 'test')"
+                             " ON CONFLICT (key) DO UPDATE SET label = excluded.label", (key, label))
             for key, (label, short) in FIN_LANES.items():
                 conn.execute("UPDATE entity_fin_lanes SET label = %s, short = %s WHERE key = %s", (label, short, key))
             conn.execute("UPDATE entity_flow_lanes SET label = 'Home model' WHERE key = 'qwen'")
@@ -127,7 +131,7 @@ def keys_shown(markup: str, workers: set[str]) -> list[str]:
         if title in LABELS or title in workers:
             continue
         for match in KEY.finditer(title.replace("the owner", "")):
-            if LABELS[match[1]] not in title:
+            if LABELS[match[1]] not in title and HOSTS.get(match[1], LABELS[match[1]]) not in title:
                 found.append(f"title: {title!r}")
     return found
 
@@ -169,3 +173,16 @@ def test_the_pages_do_show_the_new_labels(client, url):
     """The check above means nothing on a page that shows no lane at all."""
     text = " ".join(Shown(client.get(url).text).texts)
     assert any(label in text for label in LABELS.values() if label != "Alex")
+
+
+def test_machines_and_signers_show_the_machines_name(client, renamed):
+    """A job table is about a machine, and a history line is signed with the machine's key: not the lane's label."""
+    shown = Shown(client.get("/scheduled").text).texts
+    assert any(text in HOSTS.values() for text in shown)
+    task = renamed.execute("SELECT id FROM agent_tasks WHERE assignee = 'beta' AND kind = 'task' LIMIT 1").fetchone()
+    renamed.execute("INSERT INTO agent_task_events (task_id, actor, kind) VALUES (%s, 'alpha', 'requeued')",
+                    (task["id"],))
+    texts = Shown(client.get(f"/task/{task['id']}", headers={"HX-Request": "true"}).text).texts
+    history = texts[texts.index("History"):]
+    assert "Workshop" in history and "Anvil" not in history
+    assert "Birch" in texts  # the assignee is a lane and keeps the lane's label

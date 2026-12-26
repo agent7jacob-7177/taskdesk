@@ -263,7 +263,9 @@ Notes:
   `Registry.main_name`: the label of its interactive lane (kind `lane`, `host_key` = the main agent), else its key.
 - **Names.** A lane, agent or worker is shown by `Registry.label(key)` (the template filter `lane_label`): the
   agent's label, else the Finance lane's, else the person's name; other text, such as a worker's, keeps its wording
-  with the agents named in it labelled. Addresses, filters, forms and `data-*` keep the key; `title` shows it.
+  with the machines and agents named in it labelled. A machine, and whoever signed an event, a note or a file, is
+  shown by `Registry.host_label(key)` (filter `host_label`): the `entity_hosts` label. An agent's key also names its
+  machine, and it signs with that key whichever of its lanes worked, so the lane's label would be wrong there. Addresses, filters, forms and `data-*` keep the key; `title` shows it.
 - **Avatars** take their initials from the label (`ui.initials`) and their colour from the key; no column is
   needed.
 - **Keys = stored values.** Every key equals a value already in `agent_tasks.assignee`, `agent_tasks.worker`,

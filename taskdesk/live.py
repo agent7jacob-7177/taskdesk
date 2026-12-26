@@ -84,9 +84,10 @@ class _Names:
         self.hosts = {h["key"]: h["label"] for h in entities.hosts}
 
     def label(self, text: str) -> str:
-        """An agent's or lane's label; any other text (a worker) with the agents named in it labelled."""
+        """An agent's or lane's label; any other text (a worker) with the machines and agents named in it labelled."""
         agent = self.agents.get(text)
-        return agent["label"] if agent else relabel(text, {k: a["label"] for k, a in self.agents.items()})
+        return agent["label"] if agent else relabel(text, {**{k: a["label"] for k, a in self.agents.items()},
+                                                           **self.hosts})
 
     def machine(self, key: str) -> str:
         return self.hosts.get(key) or self.label(key)

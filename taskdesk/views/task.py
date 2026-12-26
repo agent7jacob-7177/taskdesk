@@ -142,15 +142,15 @@ def describe(event: dict, label: Callable[[str], str] = str) -> dict:
 
 
 def history(events: list[dict], actor: str, names: dict[str, str] | None = None,
-            label: Callable[[str], str] = str) -> list[dict]:
+            label: Callable[[str], str] = str, signer: Callable[[str], str] = str) -> list[dict]:
     """The timeline rows. *actor* is the UI's own actor: its events are "mine" and show its display name from
-    *names* (the registry's people), else the key capitalised. Others show *label* of their actor; ``key`` keeps
-    the actor as stored."""
+    *names* (the registry's people), else the key capitalised. Others show *signer* of their actor (an agent signs
+    with its machine's key, whichever of its lanes worked); ``key`` keeps the actor as stored."""
     rows = []
     for event in events:
         mine = event["actor"] == actor
         shown = (names or {}).get(actor) or event["actor"][:1].upper() + event["actor"][1:]
-        name = shown if mine else label(event["actor"])
+        name = shown if mine else signer(event["actor"])
         rows.append({"actor": name, "key": event["actor"], "mine": mine, "at": short_time(event["at"]),
                      "iso": _iso(event["at"]), "kind": event["kind"], **describe(event, label)})
     return rows
@@ -198,7 +198,8 @@ def _panel_context(request: Request, db: Database | None, task: dict | None, in_
     ctx = {"request": request, "in_page": in_page, "host": f"#{PAGE_HOST}" if in_page else "#panel", "task": task}
     if task is not None and db is not None:
         ctx.update(
-            events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}, db.reg.label),
+            events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}, db.reg.label,
+                           db.reg.host_label),
             created=short_time(task.get("created_at")),
             updated=short_time(task["updated_at"]),
             prediction=_prediction_context(db, task),

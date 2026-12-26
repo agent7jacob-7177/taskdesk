@@ -77,6 +77,18 @@ def test_label_of_an_assignee_a_lane_or_a_worker():
     assert reg.label("somebody") == "somebody" and reg.label(None) == "" and reg.label("") == ""
 
 
+def test_a_machine_and_a_signer_are_not_named_after_a_lane():
+    """An agent's key also names its machine, and it signs with that key whichever of its lanes worked."""
+    reg = replace(EXAMPLE, hosts={"alpha": "alpha"},
+                  agents=tuple(replace(a, label="alpha · local") if a.key == "alpha" else a for a in EXAMPLE.agents))
+    assert reg.label("alpha") == "alpha · local" and reg.host_label("alpha") == "alpha"
+    assert reg.label("local Qwen on alpha") == "local Qwen on alpha"  # a worker names the machine it runs on
+    subagent = next(f for f in reg.fin_lanes if f.key.startswith("alpha subagent"))
+    assert subagent.label == subagent.key and reg.label(subagent.key) == subagent.key  # a label that equals its key
+    assert reg.host_label("alpha-main") == reg.label("alpha-main") and reg.host_label("owner") == "Alex"
+    assert reg.host_label(None) == ""
+
+
 def test_owner_states_cover_both_view_values():
     reg = Registry(people=(Person("zed", "Zed", "owner"),))
     assert reg.owner_states == ("needs owner", "needs zed")

@@ -74,6 +74,11 @@ def lane_label(key: str | None) -> str:
     return _rendering.get().label(key)
 
 
+def host_label(key: str | None) -> str:
+    """A machine, or whoever signed an event, a note or a file (Registry.host_label)."""
+    return _rendering.get().host_label(key)
+
+
 def initials(assignee: str | None) -> str:
     """Avatar letters: 'Claude Code' -> 'CC', 'owner' -> 'O', empty -> '?'. Numbered names keep their
     full number, because node7, node07 and node007 are three different hosts: '7', '07', '007'."""
@@ -202,7 +207,8 @@ def _make_env() -> Environment:
                        is_scheduled=is_scheduled, safe_url=safe_url, render_markdown=render_markdown,
                        short_name=short_name)
     env.filters.update(short_name=short_name, markdown=render_markdown, safe_url=safe_url, initials=initials,
-                       state_class=state_class, project_colour=project_colour, lane_label=lane_label)
+                       state_class=state_class, project_colour=project_colour, lane_label=lane_label,
+                       host_label=host_label)
     return env
 
 
