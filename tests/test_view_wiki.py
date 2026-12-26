@@ -312,7 +312,7 @@ def test_search_through_qmd(client, fake_qmd):
     page = get(client, "/wiki/search?q=needle")
     assert "answered by QMD" in page
     assert results(page) == [("/wiki/guides/guide.md", "The Guide"), ("/wiki/guides/other.md", "Other page")]
-    assert "<p>Goal: &lt;i&gt;x&lt;/i&gt;</p>" not in page and "@@" not in page
+    assert "Goal:" not in page.split('class="wresults"')[1] and "@@" not in page
     assert [m["method"] for m, _ in fake_qmd.seen] == ["initialize", "notifications/initialized", "tools/call"]
     assert [s for _, s in fake_qmd.seen] == [None, "s-1", "s-1"]
     arguments = fake_qmd.seen[-1][0]["params"]["arguments"]
@@ -494,7 +494,7 @@ def test_clean_and_plain_strip_markdown_and_metadata():
         "13: | val1 | val2 |\n"
     )
     cleaned = qmd._clean(raw)
-    assert cleaned == "Heading text bullet item col1 col2 val1 val2"
+    assert "@@" not in cleaned and cleaned.startswith("Goal: ship it\nStatus: Done\n")  # line numbers gone
     assert wiki.plain(cleaned) == "Heading text bullet item col1 col2 val1 val2"
 
 
@@ -530,8 +530,46 @@ def test_search_hostile_text_and_regex_query_escaped(client, root):
     assert "<mark>a(b[</mark>" in page
 
 
-def test_search_first_20_results_label(client, root):
+def test_qmd_snippets_are_cleaned_marked_and_escaped(client, fake_qmd):
+    fake_qmd.hits = [hit("agent-notes/guides/guide.md",
+                         "1: @@ -1,4 @@ (0 before, 3 after)\n2: Status: Done\n3: ### The <b>needle</b>\n"
+                         "4: | a | <img onerror=x> |\n5: |---|---|")]
+    page = get(client, "/wiki/search?q=needle")
+    assert "<p>The &lt;b&gt;<mark>needle</mark>&lt;/b&gt; a &lt;img onerror=x&gt;</p>" in page
+
+
+def test_a_hit_in_the_metadata_block_shows_the_pages_own_text(client, fake_qmd, root):
+    (root / "notes/meta.md").write_text("# 📊 METADATA BLOCK\nStatus: Done\nKeywords: quorum\n\n---\n\n# Votes\n\n"
+                                        "Three members make a quorum.\n")
+    fake_qmd.hits = [hit("agent-notes/notes/meta.md", "1: @@ -1,3 @@\n2: # 📊 METADATA BLOCK\n3: Keywords: quorum")]
+    snippet = re.search(r"<p>(.*)</p></li>", get(client, "/wiki/search?q=quorum")).group(1)
+    assert snippet == "Votes Three members make a <mark>quorum</mark>."
+
+
+def test_short_words_are_marked_only_without_a_longer_one():
+    from taskdesk import wiki
+    marked = lambda q: [t for t, m in wiki.snippet_parts("All about a lane and an agent", q) if m]  # noqa: E731
+    assert marked("what is a lane") == ["lane"]
+    assert marked("an") == ["an", "an"]
+
+
+def test_result_count_says_first_only_at_the_limit(client, fake_qmd, root):
     for i in range(20):
         (root / "notes" / f"twenty_{i:02}.md").write_text("# T\n\nquorum\n")
+    pages = [hit(f"agent-notes/notes/twenty_{i:02}.md", "1: quorum") for i in range(20)]
+    fake_qmd.hits = pages
+    assert "first 20 results for" in get(client, "/wiki/search?q=quorum")
+    fake_qmd.hits = pages[:19]
     page = get(client, "/wiki/search?q=quorum")
-    assert "first 20 results" in page
+    assert "19 results for" in page and "first 19" not in page
+    # QMD returned its limit, one of them a page the wiki hides: there may still be more.
+    fake_qmd.hits = [*pages[:19], hit("agent-notes/_Archive/old.md")]
+    assert "first 19 results for" in get(client, "/wiki/search?q=quorum")
+
+
+def test_scan_count_says_first_only_at_its_own_limit(client, root):
+    for i in range(50):
+        (root / "notes" / f"many_{i:02}.md").write_text("# T\n\n" + ("quorum zebra\n" if i < 20 else "zebra\n"))
+    page = get(client, "/wiki/search?q=quorum")
+    assert "20 results for" in page and "first 20" not in page  # all there are, not a cut list
+    assert "first 50 results for" in get(client, "/wiki/search?q=zebra")

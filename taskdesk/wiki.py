@@ -112,7 +112,7 @@ def plain(text: str) -> str:
     lines = []
     for line in text.splitlines():
         line = line.strip()
-        if not line or line == "---" or _META_RE.match(line) or _TABLE_SEP_RE.match(line):
+        if not line or line == "---" or line.startswith("# 📊") or _META_RE.match(line) or _TABLE_SEP_RE.match(line):
             continue
         line = re.sub(r"^#{1,6}\s+", "", line)
         line = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", line)
@@ -126,7 +126,10 @@ def plain(text: str) -> str:
 
 
 def _match_pattern(query: str) -> re.Pattern[str] | None:
-    words = sorted({w for w in query.split() if w}, key=len, reverse=True)
+    """Any searched word, at a word start. Words of one or two letters ("a", "is") count only when there is no
+    longer one: they would mark the start of every other word."""
+    words = sorted(set(query.split()), key=len, reverse=True)
+    words = [w for w in words if len(w) > 2] or words
     if not words:
         return None
     return re.compile("|".join(r"(?<!\w)" + re.escape(w) for w in words), re.IGNORECASE)
