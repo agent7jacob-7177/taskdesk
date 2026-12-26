@@ -71,7 +71,7 @@ def projects_page(request: Request, db: Annotated[Database, Depends(deps.get_db)
         ("prog", counts["prog"], "in progress"),
         ("todo", counts["todo"], "ready to start"),
         ("hold", counts["hold"], "on hold"),
-        ("done", len(db.board(Filters())["done"]), "done in 7 days"),
+        ("done", db.done_count(), "done in 7 days"),
     )
     context = {
         **page_context(request, "projects"),

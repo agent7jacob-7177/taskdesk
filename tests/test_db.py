@@ -493,3 +493,17 @@ def test_create_passes_model_and_thinking(data, db):
     assert row == {"suggested_model": "haiku", "suggested_thinking": "high", "suggested_default": False}
     assert data.edit(tid, {"suggested_thinking": "low"}, None) == "ok"
     assert data.edit(tid, {"suggested_model": "nope"}, None) == "invalid:suggested_model"
+
+
+def test_pool_disables_jit(data):
+    assert data._read(lambda conn: conn.execute("SHOW jit").fetchone()["jit"]) == "off"
+
+
+def test_done_count_matches_board(data, db):
+    recent = make(data, "recent done")
+    old = make(data, "old done")
+    data.done(recent, "ok", None, None)
+    data.done(old, "ok", None, None)
+    db.execute("UPDATE agent_tasks SET updated_at = now() - interval '8 days' WHERE id = %s", (old,))
+    assert data.done_count() == len(data.board(Filters())["done"])
+    assert data.done_count() == 1
