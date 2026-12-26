@@ -38,6 +38,8 @@ Pages stay read-only except for notes, comments and display settings. There are 
 
 A lane, agent or worker is shown by its label from the entity registry, never by its key. The key stays in addresses, in filters and in the `title` of the label. The two Graph views of the main agent's own work are named after its interactive lane: the registry row of kind `lane` whose `host_key` is the main agent; without one, the main agent's key. `Registry.main_name` returns that name.
 
+An agent's key also names its machine, and the agent signs with it whichever of its lanes worked. So a machine, and whoever signed an event, a note, a file or a lease, is shown by the machine's name (`Registry.host_label`, filter `host_label`); an assignee, a lane or a worker by `Registry.label` (filter `lane_label`).
+
 ## Live (`/live`)
 
 Question: what is happening now? The tiles, the machine map, the TV control and the switcher stay where they are. Data and state rules: `docs/LIVE.md`.
@@ -185,10 +187,19 @@ For every piece, in both themes, at 1470x923, 820x1180 and 390x844:
 
 Each piece adds what it did differently, and why.
 
-N1 names (labels, not keys):
+### T0 (task 2703): preview, pictures, wall check
+
+- `tests/e2e/page_shots.py` and `tests/e2e/wall_check.py`, listed under L1 in "Files and owners", are made here with
+  `tests/e2e/preview.py`, because every later piece needs them. L1 changes them where it has to.
+- `wall_check.py` compares computed values (not used ones), so that texts and times may differ. It also loads the 1-hour
+  clock face and the light theme.
+- `page_shots.py` finds, on the pages as they are before the redesign: the "$ a day" axis label on Spend; at 820 px its
+  month column header and ledger tags; on the live wall the model names of a busy machine, squeezed to one letter.
+
+### N1 (task 2705): names
+
 - Graph lane names come from `entity_flow_lanes.label`, the lane's own label: renaming an agent does not rename its flow lane.
 - Free text written by people and agents (titles, briefs, notes, result texts, rule details, resource keys such as `gpu:<host>`) is shown as written, so a key in it stays.
 - A worker's name is its own label (`entity_workers.label`); only the agents named in it are replaced, and a worker that is also a Finance lane's key shows that lane's label.
 - An avatar's tooltip is "label · key"; its colour still follows the key.
 - Changed beyond the named files, for the same rule: the finance, flow and live text builders, event history, notes and attachments.
-

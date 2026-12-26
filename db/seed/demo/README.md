@@ -17,7 +17,10 @@ example file has no link here), the files `100` and up are the demo data. They l
 database that already has tasks. Run them through `db/apply.py`, which uses one session for all files (the files share
 temporary helper functions).
 
-## Start the app for screenshots
+## Start the app
+
+`uv run python tests/e2e/preview.py` does all of this on a throwaway database, with made-up quota readings and the
+wiki below (`tests/e2e/README.md`). By hand:
 
 ```sh
 export TZ=America/New_York PGTZ=America/New_York     # see "Time"
@@ -31,7 +34,7 @@ done
 uv run uvicorn taskdesk.app:app --host 127.0.0.1 --port 8790
 ```
 
-The database holds only the attachment rows. The loop above puts the two files where the app looks for them
+The database holds only the attachment rows. The loop above puts the three files where the app looks for them
 (`<first two characters of the sha256>/<sha256>`). Without it the task panel says the files are missing.
 
 Take the pictures right after loading: the Graph views call the flow collector stale 5 minutes after the load.
@@ -67,6 +70,8 @@ anchor: attachment = 500
 | `500_schedules.sql` | 14 jobs on the demo agents and host, one failing, one host that did not answer |
 | `600_finance.sql` | the ledger: subscriptions, a domain, electricity, hardware, one revenue line |
 | `700_live.sql` | the last hour (Live flow): two tasks finished, one back for review, with their run records |
+| `800_pages.sql` | what `docs/PAGES.md` needs on top (24 rows): owner items that hold up work and ones not yet due to start, starts and due dates in the next 14 days, quiet and review cards on every host, three leases, one broken rule, the pinned wiki pages |
+| `wiki/` | the wiki's pages. `tests/e2e/preview.py` makes a git repository of them with five commits |
 
 Run records and the agents' hosts are filled although no screen reads them yet.
 
@@ -86,5 +91,5 @@ On the first days of a month the current month's figures and the month view are 
 
 The quota readings and power use come from Prometheus. Without it, these say that there is no reading, and no data is
 faked for them: the quota panel of Finance Risk, the subscription comparison of Finance Paths, the 7-day window on
-Finance Spend, Finance Usage, and the quota resets on the Calendar. The Wiki page needs a folder of notes
-(`TASKDESK_WIKI_DIR`); this data set has none.
+Finance Spend, Finance Usage, and the quota resets on the Calendar. `tests/e2e/preview.py` answers for Prometheus with
+invented readings. The Wiki page needs a folder of notes (`TASKDESK_WIKI_DIR`), for example a copy of `wiki/`.
