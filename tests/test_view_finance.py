@@ -232,7 +232,6 @@ def test_spend_charts_hide_legend_and_chart_sub_on_phones(client, rows):
     html = client.get("/finance").text
     assert html.count('class="leg desk-only"') == 2
     assert '<p class="desk-only">Bars: metered dollars a day' in html
-    assert '<p class="phone-only">Metered dollars to date by project' in html
+    assert '<p class="phone-only">Metered dollars by project since ' in html
     assert '<p class="desk-only">Which way of working used the quota.' in html
     assert '<p class="phone-only">Metered dollars by lane.' in html
-

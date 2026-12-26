@@ -1,7 +1,7 @@
 {% from "finance/_macros.html" import sec, legend, stacked_svg, pbars %}
 {% if charts %}
 {% set first = charts.first.strftime("%b %-d") %}{% set last = charts.last.strftime("%b %-d") %}
-{% call sec("Metered dollars by day and project", "Bars: metered dollars a day (left axis), " ~ first ~ " to " ~ last ~ ". Line: Claude Max 7-day quota, own right axis. Bands: quota windows, reset to reset.", phone_sub="Metered dollars to date by project and per quota window, " ~ first ~ " to " ~ last ~ ".") %}
+{% call sec("Metered dollars by day and project", "Bars: metered dollars a day (left axis), " ~ first ~ " to " ~ last ~ ". Line: Claude Max 7-day quota, own right axis. Bands: quota windows, reset to reset.", phone_sub="Metered dollars by project since " ~ charts.since.strftime("%b %-d") ~ ", then per quota window.") %}
 {{ legend(charts.project_legend, "quota used, 7-day window (right axis, %)", cls="desk-only") }}
 {{ stacked_svg(charts.project) }}
 <div class="phone-only"><h3 class="mini">To date, by project</h3>{{ pbars(phone.projects) }}<h3 class="mini">Per quota window</h3>{{ pbars(phone.windows) }}</div>

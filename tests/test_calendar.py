@@ -572,4 +572,4 @@ def test_month_loads_calendar_js_for_phone_scroll(client, db):
     assert "location.hash" in js.text
     assert "719.98px" in js.text
     assert ".mc.today:not(.out)" in js.text
-
+    assert "offsetTop" in js.text  # the drawn box is 12 px off while the cells rise into place
