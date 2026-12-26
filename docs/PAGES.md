@@ -346,9 +346,8 @@ Each piece adds what it did differently, and why.
 - `Filters.week`, `Filters.origin` and `FLOW_EVENT_KINDS` stay in `taskdesk/db.py` and `taskdesk/views/list.py`
   because the `handoff` filter and the `list-filtered` docs shot still use them; only `Database.week_flow` was
   removed.
-- On phones (`max-width: 719.98px`), `.gviews` uses three equal columns (`repeat(3, minmax(0, 1fr))`) with wrapped text
-  so all three switcher entries stand in one row at 390 px without cutting words or leaving an entry alone on a second
-  row.
+- On phones (`max-width: 719.98px`), the entries of `.gviews` share one row, each as wide as its name needs, so that
+  Live's three and Finance's four entries keep one line whichever is chosen.
 
 ### B4 (task 2721 / 2722): Calendar: Agenda
 
