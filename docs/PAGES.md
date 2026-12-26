@@ -195,7 +195,7 @@ Question: how far is it, and what is open?
 
 | Element | Tells the reader |
 |---|---|
-| Ring and three numbers | how far it is. "Open" counts the same rows as the list below it |
+| Ring and three numbers | how far it is: the ring, "done" and "in progress" count finished and in-progress `task`/`admin` work (`agent_project_progress`); "open" counts every non-done, non-cancelled row in the five open board columns (including in-progress work, epics and gates), the same rows as the Open tasks list below it |
 | Phases | the unfinished ones with their progress; finished ones are one line ("17 finished phases") that opens them |
 | Open tasks | what is next, in the order of the board; of the tasks on hold the first eight, then "show 12 more" |
 | Notes | what was said, and the box to say something |
@@ -448,3 +448,18 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### D5 (task 2801): Project page
+
+- Why "open" differed (24 vs 31): `views/projects._card` (`agent_project_progress`) counts `total - done - in_progress`
+  over `kind IN ('task', 'admin')` and `status <> 'cancelled'`, whereas `views/project._groups` lists all non-done,
+  non-cancelled rows across the five open board columns (`needs`, `todo`, `prog`, `hold`, `prob`), including
+  in-progress tasks, epics and gates. On `/project/<key>`, the ring's `"open"` count now uses `open_count` so it
+  always equals the Open tasks list below it, while `views/projects._card` and `/projects` remain unchanged.
+- Finished phases (`total > 0` and `done >= total`) fold into `<details id="pphases-done">` (`"N finished phases"`)
+  when two or more phases are finished; with one or none finished, all phases stay visible, and a project with only
+  finished phases shows that line without an empty phase list.
+- On hold tasks show the first 8 rows in priority order, with the rest inside `<details id="pgroup-hold-more">`
+  (`"show N more"`).
+- `static/css/project.css` drops the old `border: 1px solid var(--bd)` rules on `.pdesc` and `.psec` in favour of
+  `box-shadow: var(--shadow-card)` (matching L2) and styles the folded `<details>` summaries.

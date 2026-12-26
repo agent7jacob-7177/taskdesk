@@ -134,12 +134,83 @@ def test_open_tasks_grouped_by_board_column(client, data, db):
     groups = re.findall(pattern, tasks, re.S)
     assert groups == [("needs", "1"), ("todo", "2"), ("prog", "1"), ("hold", "1"), ("prob", "1")]
     assert re.search(r'<h2 id="ptasks-h">Open tasks <span class="count">6</span>', tasks)
+    assert re.search(r'<span><b>6</b> open</span>', tasks)
     shown = {int(i) for i in re.findall(r'id="prow-(\d+)"', tasks)}
     assert shown == {needs, todo, todo2, prog, hold, prob}
     assert not shown & {done, cancelled, other}
     in_todo = {int(i) for i in re.findall(r'id="prow-(\d+)"', section(tasks, "pgroup-todo"))}
     assert in_todo == {todo, todo2}
     assert 'class="prow running"' in section(tasks, "pgroup-prog")
+
+
+def test_open_number_matches_open_tasks_with_epics_and_running(client, data, db):
+    make(data, db, title="finished", phase="1 Build", status="done")
+    make(data, db, title="running", phase="1 Build", status="running", assignee="alpha")
+    make(data, db, title="queued", phase="1 Build")
+    make(data, db, title="held epic", phase="1 Build", kind="epic", hold=True)
+    tasks = section(page(client), "pwork")
+    assert re.search(
+        r'<span><b>1</b> done</span>\s*<span><b>1</b> in progress</span>\s*<span><b>3</b> open</span>', tasks)
+    assert re.search(r'<h2 id="ptasks-h">Open tasks <span class="count">3</span>', tasks)
+
+
+def test_finished_phases_fold_only_when_two_or_more(client, data, db):
+    # One finished phase + one unfinished: no fold line, both shown directly.
+    make(data, db, phase="1 Done", status="done")
+    make(data, db, phase="2 Open")
+    work = section(page(client), "pwork")
+    assert 'id="pphases-done"' not in work
+    assert re.findall(r'class="phn" title="[^"]*">([^<]*)</span>', work) == ["1 Done", "2 Open"]
+
+    # Two finished phases + one unfinished: finished ones fold into one closed line.
+    make(data, db, phase="3 Also done", status="done")
+    work = section(page(client), "pwork")
+    before = work.split('<details class="pfold"')[0]
+    assert re.findall(r'class="phn" title="[^"]*">([^<]*)</span>', before) == ["2 Open"]
+    fold = section(work, "pphases-done")
+    assert not re.match(r"<details\b[^>]*\bopen\b", fold)
+    assert "<summary>2 finished phases</summary>" in fold
+    assert re.findall(r'class="phn" title="[^"]*">([^<]*)</span>', fold) == ["1 Done", "3 Also done"]
+
+
+def test_all_finished_phases_shows_fold_without_empty_list(client, data, db):
+    make(data, db, phase="1 Done", status="done")
+    make(data, db, phase="2 Done", status="done")
+    work = section(page(client), "pwork")
+    pphases = re.search(r'<section class="psec pphases".*?</section>', work, re.S).group(0)
+    assert pphases.count('<ul class="phases">') == 1  # only inside <details>, no empty list above it
+    fold = section(pphases, "pphases-done")
+    assert "<summary>2 finished phases</summary>" in fold
+    assert re.findall(r'class="phn" title="[^"]*">([^<]*)</span>', fold) == ["1 Done", "2 Done"]
+
+
+def test_single_finished_phase_only_shows_no_fold(client, data, db):
+    make(data, db, phase="1 Only", status="done")
+    work = section(page(client), "pwork")
+    assert 'id="pphases-done"' not in work
+    assert re.findall(r'class="phn" title="[^"]*">([^<]*)</span>', work) == ["1 Only"]
+
+
+def test_on_hold_folds_after_eight_keeping_order(client, data, db):
+    ids = []
+    for i in range(10):
+        ids.append(make(data, db, title=f"hold {i}", hold=True, priority=i))
+    hold = section(section(page(client), "pwork"), "pgroup-hold")
+    assert '<b class="count" title="10 tasks">10</b>' in hold
+    # Highest priority first: ids[9] .. ids[2] visible, ids[1], ids[0] inside <details>.
+    top_ids = [int(i) for i in re.findall(r'id="prow-(\d+)"', hold.split("<details")[0])]
+    assert top_ids == list(reversed(ids[2:]))
+    more = section(hold, "pgroup-hold-more")
+    assert not re.match(r"<details\b[^>]*\bopen\b", more)
+    assert "<summary>show 2 more</summary>" in more
+    more_ids = [int(i) for i in re.findall(r'id="prow-(\d+)"', more)]
+    assert more_ids == [ids[1], ids[0]]
+
+    # Exactly eight rows on hold: no fold.
+    db.execute("UPDATE agent_tasks SET status = 'done' WHERE id = ANY(%s)", (ids[:2],))
+    hold8 = section(section(page(client), "pwork"), "pgroup-hold")
+    assert 'id="pgroup-hold-more"' not in hold8
+    assert len(re.findall(r'id="prow-(\d+)"', hold8)) == 8
 
 
 def test_rows_open_the_panel_like_the_board(client, data, db):

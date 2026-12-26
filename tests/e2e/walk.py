@@ -767,6 +767,19 @@ with sync_playwright() as p:
     check("Escape closes the search dialog", dp.locator("#find").is_hidden())
     dp.keyboard.press("2"); dp.wait_for_timeout(2500)  # Usage reads Prometheus first
     check("key 2 opens Usage", dp.url.endswith("/finance/usage"), dp.url)
+    # 13b. Project page (D5): ring open count equals Open tasks list count; folded phases and >8 on hold work
+    dp.goto(BASE + f"/project/{PROJ}"); dp.wait_for_timeout(800)
+    p_open_ring = dp.locator(".pstats b").nth(2).inner_text().strip()
+    p_open_list = dp.locator("#ptasks-h .count").inner_text().strip()
+    check("project page: ring open count = Open tasks count", p_open_ring == p_open_list, (p_open_ring, p_open_list))
+    if dp.locator("#pphases-done").count():
+        check("project page: finished phases fold starts closed", dp.locator("#pphases-done").get_attribute("open") is None)
+        dp.locator("#pphases-done summary").click()
+        check("project page: finished phases fold opens", dp.locator("#pphases-done").get_attribute("open") is not None)
+    if dp.locator("#pgroup-hold-more").count():
+        check("project page: hold fold starts closed with 8 visible rows",
+              dp.locator("#pgroup-hold-more").get_attribute("open") is None
+              and dp.locator("#pgroup-hold > ul.prows > li").count() == 8)
     dp.close()
 
     ph_find = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
