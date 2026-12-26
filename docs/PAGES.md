@@ -262,3 +262,6 @@ Each piece adds what it did differently, and why.
   five most recently changed tasks.
 - The last line of `#find` in `find.js` offers `"Search the wiki for ..."` (`/wiki/search` or `/wiki/search?q=...`)
   whether or not `q` is empty.
+- The "/" hint is gone from the search fields of Board, List, Projects and Wiki: the key opens the search box now, not
+  the field it stood in.
+- Enter pressed before the results of the typed words are there waits for them and opens the first one.

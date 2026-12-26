@@ -6,7 +6,6 @@
     {{ icon("search", 15) }}
     <input type="search" name="q" value="{{ q|default('') }}" placeholder="Search the wiki" aria-label="Search the wiki" maxlength="200" data-search>
     {% if show_all %}<input type="hidden" name="all" value="1">{% endif %}
-    <kbd aria-hidden="true">/</kbd>
   </form>
 </header>
 <nav class="wcrumbs" aria-label="Breadcrumb">

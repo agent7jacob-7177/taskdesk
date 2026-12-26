@@ -18,6 +18,8 @@
   var returnTo = null;
   var selected = 0;
   var items = [];
+  var shownFor = null;     // the query the rows on screen belong to
+  var openWhenShown = false;  // Enter came before the rows of what is typed
 
   function el(id) { return document.getElementById(id); }
   function isFindOpen() {
@@ -164,7 +166,12 @@
 
     list.replaceChildren.apply(list, nodes);
     selected = 0;
+    shownFor = query;
     syncSelection();
+    if (openWhenShown) {
+      openWhenShown = false;
+      activateSelected();
+    }
   }
 
   function runSearch(rawQuery) {
@@ -198,6 +205,7 @@
     document.querySelectorAll("details.menu[open]").forEach(function (m) {
       m.removeAttribute("open");
     });
+    openWhenShown = false;
     ov.hidden = false;
     document.body.classList.add("has-overlay");
     input.value = "";
@@ -289,7 +297,17 @@
         if (box && box.contains(document.activeElement) && items[selected]) {
           ev.preventDefault();
           ev.stopPropagation();
-          activateSelected();
+          var input = el("find-in");
+          if (document.activeElement === input && input.value.trim() !== shownFor) {
+            openWhenShown = true;  // the rows still belong to an earlier query: open the first of the new ones
+            if (timer) {
+              window.clearTimeout(timer);
+              timer = null;
+              runSearch(input.value);
+            }
+          } else {
+            activateSelected();
+          }
         }
       }
       return;
@@ -323,6 +341,7 @@
 
     input.addEventListener("input", function () {
       var q = input.value;
+      openWhenShown = false;
       if (timer) { window.clearTimeout(timer); }
       timer = window.setTimeout(function () {
         timer = null;

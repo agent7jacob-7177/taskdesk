@@ -440,11 +440,35 @@ async function flush() { await new Promise(r => setImmediate(r)); }
   assert.strictEqual(last.getAttribute("href"), "/wiki/search?q=second");
   assert(last.textContent.includes("Search the wiki for"));
 
+  // Enter before the rows of the typed words are there waits for them and opens their first row, not an old one.
+  const oldFirst = list.children[0];
+  input.value = "third";
+  input.dispatchEvent({ type: "input" });
+  document.dispatchKey({ key: "Enter", target: input });
+  assert.strictEqual(oldFirst.clicked, undefined);
+  assert.strictEqual(timers.length, 0);
+  assert.strictEqual(fetchQueue.length, 1);
+  fetchQueue.shift().resolve({
+    ok: true,
+    json: async () => ({ pages: [], tasks: [{ text: "#3 third", sub: "", href: "/task/3" }], projects: [], wiki: [] }),
+  });
+  await flush();
+  assert.strictEqual(list.children[0].clicked, true);
+  assert.strictEqual(ov.hidden, true);
+  triggerBtn.focus();
+  document.dispatchKey({ key: "k", metaKey: true, target: triggerBtn });
+  fetchQueue.shift().resolve({
+    ok: true,
+    json: async () => ({ pages: [{ text: "Live", sub: "", href: "/live" }], tasks: [], projects: [], wiki: [] }),
+  });
+  await flush();
+
   // 5. ArrowDown moves selection to last line, Tab wraps inside dialog, Escape closes and returns focus.
+  const lastRow = list.children[list.children.length - 1];
   document.dispatchKey({ key: "ArrowDown", target: input });
-  assert.strictEqual(last.getAttribute("aria-selected"), "true");
-  last.focus();
-  const tabEv = document.dispatchKey({ key: "Tab", target: last });
+  assert.strictEqual(lastRow.getAttribute("aria-selected"), "true");
+  lastRow.focus();
+  const tabEv = document.dispatchKey({ key: "Tab", target: lastRow });
   assert.strictEqual(tabEv.defaultPrevented, true);
   assert.strictEqual(document.activeElement, input);
 
