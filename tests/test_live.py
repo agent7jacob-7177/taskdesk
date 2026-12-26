@@ -168,6 +168,17 @@ def test_a_persons_rows_are_listed_apart_and_gates_are_not_drawn():
     assert strip(doc)["Person"] == 1
 
 
+def test_an_open_question_waits_for_the_owner_as_on_the_tasks_page():
+    asked = [{"task_id": 2, "project": "demo", "question": "Which one?", "created_at": NOW - dt.timedelta(hours=2)},
+             {"task_id": None, "project": "demo", "question": "Which name?", "created_at": NOW}]
+    entities = replace(ENTITIES, people=[{"key": "owner", "display": "Alex", "role": "owner"}])
+    doc = live.build(live.Snapshot(now=NOW, tasks=[row(1, "owner", kind="admin"), row(2)], questions=asked,
+                                   entities=entities))
+    assert [(p["id"], p["title"], p["person"]) for p in doc["people"][:2]] == [
+        (2, "Which one?", "Alex"), (None, "Which name?", "Alex")]
+    assert strip(doc)["Person"] == 3
+
+
 # -- quiet --------------------------------------------------------------------------------------
 def test_quiet_after_three_hours_without_a_sign_of_life():
     old = ago(hours=3, minutes=1)

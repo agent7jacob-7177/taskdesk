@@ -237,6 +237,11 @@ def load(conn) -> Registry:
         quota = _rows(conn, "SELECT key, match, label, sort FROM entity_quota_providers ORDER BY sort, key")
         settings = _rows(conn, "SELECT key, value FROM entity_settings ORDER BY key")
         hosts = _rows(conn, "SELECT key, label FROM entity_hosts ORDER BY sort, key")
+    # A person's lane named only by its key is shown by the person's name, as everywhere else.
+    display = {p["key"]: p["display"] for p in people}
+    for a in agents:
+        if a["label"] == a["key"] and a["person_key"] in display:
+            a["label"] = display[a["person_key"]]
     return Registry(
         people=tuple(Person(**r) for r in people),
         agents=tuple(Agent(**r) for r in agents),

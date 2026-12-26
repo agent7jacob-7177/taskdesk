@@ -126,7 +126,7 @@ HTML.
 | `strip` | always these eleven entries, in this order |
 | `counts` | cards per state; a quiet card counts under `quiet` only |
 | `cards` | ordered waiting, running, blocked, review, done; done newest first, the others by id |
-| `people` | queued rows on a person's lane, by id |
+| `people` | agents' open questions to the owner, oldest first, then queued rows on a person's lane, by id: the number of the Tasks badge |
 | `hosts` | every `entity_hosts` row, in its sort order |
 | `agents` | agents and their extra lanes |
 | `facts` | what happened in the last hour, newest first, at most 50 |
@@ -171,7 +171,8 @@ HTML.
 
 ### `people[]`
 
-`id`, `title`, `project`, `person` (display name) and `since` (last update).
+`id`, `title`, `project`, `person` (display name) and `since` (last update). For a question: its task (`null` when it is
+about a project), its text and when it was asked.
 
 ### `hosts[]`
 

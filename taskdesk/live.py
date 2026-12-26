@@ -51,6 +51,7 @@ class Snapshot:
     leases: list = field(default_factory=list)  # resources held now
     lease_events: list = field(default_factory=list)  # grant / take of the last WINDOW
     rules: list = field(default_factory=list)  # rule_violations rows
+    questions: list = field(default_factory=list)  # open agent questions to the owner
     entities: Entities = field(default_factory=Entities)
 
 
@@ -403,8 +404,12 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
 
 
 def _people(snap: Snapshot, names: _Names) -> list[dict]:
-    """What waits for a person: queued rows on a person's lane."""
-    return [{"id": t["id"], "title": t["title"], "project": t["project"], "person": names.people[t["assignee"]],
+    """What waits for a person: queued rows on a person's lane, and agents' open questions to the owner. So the count
+    is the one of the Tasks page and its badge (Database.needs_count)."""
+    owner = next((p["display"] for p in snap.entities.people if p.get("role") == "owner"), "Owner")
+    asked = [{"id": q["task_id"], "title": q["question"], "project": q["project"], "person": owner,
+              "since": iso(q["created_at"])} for q in snap.questions]
+    return asked + [{"id": t["id"], "title": t["title"], "project": t["project"], "person": names.people[t["assignee"]],
              "since": iso(t["updated_at"])}
             for t in sorted(snap.tasks, key=lambda t: t["id"])
             if t["assignee"] in names.people and t["status"] == "queued"]

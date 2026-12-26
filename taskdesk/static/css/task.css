@@ -65,7 +65,7 @@
 .evnote { font-family: var(--font-sans); color: var(--mut); }
 
 /* full page (GET /task/{id} without htmx) */
-.tpage { max-width: 820px; margin: 0 auto; }
+.tpage { width: 100%; max-width: 820px; margin: 0 auto; }
 .tpanel.in-page {
   position: static; width: auto; min-height: calc(100vh - 18px); box-shadow: none; animation: none;
   border: 1px solid var(--bd); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
@@ -83,7 +83,7 @@
   .dchip { display: flex; flex-wrap: wrap; }
   .dchip .dt { white-space: normal; }
 
-  .tpage { margin: 0 -16px; }
+  .tpage { width: auto; margin: 0 -16px; }
   .tpanel.in-page { border: 0; border-radius: 0; min-height: 0; padding: 4px 18px 0; }
 }
 

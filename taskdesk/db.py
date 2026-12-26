@@ -480,6 +480,17 @@ class Database:
             " WHERE n.kind = 'ask' AND n.state = 'question' AND (%s::text IS NULL OR n.project = %s)"
             " ORDER BY n.created_at, n.id", (project or None, project or None))
 
+    def lane_copies(self, ids: list[int]) -> dict[int, int]:
+        """Copy -> its main task, for those of *ids* that are a lane's copy of an open task (the rule of
+        ``live._folds``): a page that shows both shows one piece of work twice."""
+        if not ids:
+            return {}
+        return {r["id"]: r["parent_id"] for r in self._all(
+            "SELECT t.id, t.parent_id FROM agent_tasks t JOIN agent_tasks p ON p.id = t.parent_id"
+            " JOIN entity_agents a ON a.key = t.assignee AND (a.kind = 'agent' OR a.dispatches)"
+            " WHERE t.id = ANY(%s) AND t.kind = 'task' AND p.kind = 'task' AND p.size IS DISTINCT FROM 'XL'"
+            " AND t.assignee <> p.assignee AND p.status NOT IN ('done', 'cancelled')", (ids,))}
+
     def needs_count(self) -> int:
         """Everything in Needs you, unfiltered: tasks waiting on the owner plus open agent questions (nav badge)."""
         return self._all(
