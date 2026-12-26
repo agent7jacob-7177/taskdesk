@@ -197,12 +197,16 @@ def _prediction_context(db: Database, task: dict) -> dict | None:
 def _panel_context(request: Request, db: Database | None, task: dict | None, in_page: bool) -> dict:
     ctx = {"request": request, "in_page": in_page, "host": f"#{PAGE_HOST}" if in_page else "#panel", "task": task}
     if task is not None and db is not None:
+        is_closed = task["status"] in ("done", "cancelled")
+        more_count = 9 + (1 if task.get("workdir") else 0)
         ctx.update(
             events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}, db.reg.label,
                            db.reg.host_label),
             created=short_time(task.get("created_at")),
             updated=short_time(task["updated_at"]),
-            prediction=_prediction_context(db, task),
+            is_closed=is_closed,
+            more_count=more_count,
+            prediction=None if is_closed else _prediction_context(db, task),
             **_schedule_context(db, task),
         )
     return ctx

@@ -151,10 +151,16 @@ def test_panel_has_no_write_controls_in_any_state(client, data, db, label, creat
     assert ("An agent is running this task" in panel(client, task_id)) == locked
 
 
-def test_error_is_shown_for_a_failed_task(client, data, db):
-    task_id = make(data)
-    set_row(db, task_id, status="failed", error="boom <x>")
-    assert "boom &lt;x&gt;" in section(panel(client, task_id), f"error-{task_id}")
+def test_error_is_shown_first_for_a_failed_or_blocked_task(client, data, db):
+    for status in ("failed", "blocked"):
+        task_id = make(data, size="S")
+        predict(db, task_id, 11, 41, 30)
+        set_row(db, task_id, status=status, error="boom <x>")
+        page = panel(client, task_id)
+        assert "boom &lt;x&gt;" in section(page, f"error-{task_id}")
+        assert (page.index(f'id="fields-{task_id}"')
+                < page.index(f'id="error-{task_id}"')
+                < page.index(f'id="prediction-{task_id}"'))
 
 
 # -- fields, brief, result ---------------------------------------------------------------------
@@ -167,9 +173,16 @@ def test_fields_grid(client, data, db):
             created_at=datetime(2026, 12, 1, 22, 1, tzinfo=UTC))
     page = panel(client, task_id)
     grid = section(page, f"fields-{task_id}")
-    values = dict(re.findall(r'<div class="f"><span>([^<]+)</span><div>(.*?)</div></div>', grid, re.S))
-    assert list(values) == ["Assignee", "Kind", "Priority", "Size", "Model", "Thinking", "Phase", "Labels", "Repo",
-                            "Created", "Updated", "Worker", "Cost"]
+    facts = re.search(r'<div class="fields t-facts">(.*?)</div>\s*<details', grid, re.S).group(1)
+    fact_values = dict(re.findall(r'<div class="f"><span>([^<]+)</span><div>(.*?)</div></div>', facts, re.S))
+    assert list(fact_values) == ["Assignee", "Size", "Worker", "Cost"]
+    details = section(grid, f"details-{task_id}")
+    assert ' open' not in details.split(">", 1)[0]
+    assert "9 more details" in details
+    detail_values = dict(re.findall(r'<div class="f"><span>([^<]+)</span><div>(.*?)</div></div>', details, re.S))
+    assert list(detail_values) == [
+        "Kind", "Priority", "Model", "Thinking", "Phase", "Labels", "Repo", "Created", "Updated"]
+    values = {**fact_values, **detail_values}
     assert "owner" in values["Assignee"] and 'class="av' in values["Assignee"]
     assert values["Kind"] == "admin" and values["Priority"] == "5"
     assert '<span class="sz"' in values["Size"]
@@ -180,6 +193,16 @@ def test_fields_grid(client, data, db):
     assert short_time(datetime(2026, 12, 1, 22, 1, tzinfo=UTC)) in values["Created"]
     assert values["Worker"] == '<span title="Claude Code">Claude Code</span>' and "$1.50" in values["Cost"]
     assert 'class="proj"' in page and "Ops" in page  # project pill
+
+    set_row(db, task_id, workdir="/srv/work", start_after=datetime(2026, 12, 30, 9, 0, tzinfo=UTC),
+            due_at=datetime(2026, 12, 31, 17, 0, tzinfo=UTC))
+    with_extra = panel(client, task_id)
+    extra_grid = section(with_extra, f"fields-{task_id}")
+    extra_facts = re.search(r'<div class="fields t-facts">(.*?)</div>\s*<details', extra_grid, re.S).group(1)
+    assert list(dict(re.findall(r'<div class="f"><span>([^<]+)</span><div>(.*?)</div></div>', extra_facts, re.S))) == [
+        "Assignee", "Size", "Worker", "Cost", "Planned start", "Due"]
+    assert "10 more details" in section(extra_grid, f"details-{task_id}")
+    assert "/srv/work" in section(extra_grid, f"details-{task_id}")
 
 
 def test_suggested_model_and_thinking_are_shown_and_marked_default(client, data):
@@ -369,9 +392,55 @@ def test_panel_links_project_and_loads_comments(client, data, db):
     assert '<a class="plink" href="/project/a%26b%20c"' in page
     comments = section(page, f"comments-{task_id}")
     assert f'hx-get="/notes/task/{task_id}" hx-trigger="load" hx-swap="innerHTML"' in comments
-    assert page.index(f'id="comments-{task_id}"') < page.index(f'id="hist-h-{task_id}"')
+    assert (page.index(f'id="brief-{task_id}"')
+            < page.index(f'id="comments-{task_id}"')
+            < page.index(f'id="history-{task_id}"'))
     no_project = panel(client, make(data))
     assert 'class="plink"' not in no_project
+
+
+def test_section_order_and_folded_parts_for_open_done_and_cancelled_tasks(client, data, db):
+    dep = make(data, "Dep")
+    open_id = make(data, "Open", brief="Do this", depends_on=[dep])
+    db.execute("INSERT INTO agent_task_attachments (task_id, added_by, kind, title, ref)"
+               " VALUES (%s, 'alpha', 'url', 'Spec', 'https://example.com')", (open_id,))
+    predict(db, open_id, 10, 20, 30)
+    open_page = panel(client, open_id)
+    assert f'id="prediction-{open_id}"' in open_page
+    assert ' open>' in section(open_page, f"tbrief-{open_id}").split("\n", 1)[0]
+    assert ' open' not in section(open_page, f"thistory-{open_id}").split(">", 1)[0]
+    assert "2 events<" in section(open_page, f"thistory-{open_id}")
+    assert "1 event<" in section(panel(client, dep), f"thistory-{dep}")
+    assert (open_page.index(f'id="prediction-{open_id}"')
+            < open_page.index(f'id="attachments-{open_id}"')
+            < open_page.index(f'id="tbrief-{open_id}"')
+            < open_page.index(f'id="comments-{open_id}"')
+            < open_page.index(f'id="deps-{open_id}"')
+            < open_page.index(f'id="thistory-{open_id}"'))
+
+    done_id = make(data, "Done", brief="Was asked", depends_on=[dep])
+    db.execute("INSERT INTO agent_task_attachments (task_id, added_by, kind, title, ref)"
+               " VALUES (%s, 'alpha', 'url', 'Shot', 'https://example.com')", (done_id,))
+    set_row(db, done_id, status="done", result="Shipped it")
+    predict(db, done_id, 10, 20, 30)
+    done_page = panel(client, done_id)
+    assert f'id="prediction-{done_id}"' not in done_page
+    assert ' open' not in section(done_page, f"tbrief-{done_id}").split(">", 1)[0]
+    assert ' open' not in section(done_page, f"thistory-{done_id}").split(">", 1)[0]
+    assert (done_page.index(f'id="result-{done_id}"')
+            < done_page.index(f'id="attachments-{done_id}"')
+            < done_page.index(f'id="comments-{done_id}"')
+            < done_page.index(f'id="tbrief-{done_id}"')
+            < done_page.index(f'id="deps-{done_id}"')
+            < done_page.index(f'id="thistory-{done_id}"'))
+
+    cancelled_id = make(data, "Cancelled", brief="Nevermind")
+    set_row(db, cancelled_id, status="cancelled")
+    predict(db, cancelled_id, 10, 20, 30)
+    cancelled_page = panel(client, cancelled_id)
+    assert f'id="prediction-{cancelled_id}"' not in cancelled_page
+    assert ' open' not in section(cancelled_page, f"tbrief-{cancelled_id}").split(">", 1)[0]
+    assert cancelled_page.index(f'id="comments-{cancelled_id}"') < cancelled_page.index(f'id="tbrief-{cancelled_id}"')
 
 
 def predict(db, task_id, typical, limit, similar, model="m-test"):
@@ -423,9 +492,9 @@ def test_a_group_change_for_reviews_counts_by_title_too(client, data, db):
     assert words(panel(client, b), b).startswith("Usually 10 min")
 
 
-def test_after_the_end_the_real_time_stands_first(client, data, db):
+def test_expected_time_is_absent_once_done(client, data, db):
     task_id = make(data, size="S")
     set_row(db, task_id, status="done")
     db.execute("INSERT INTO agent_task_runs (task_id, worker, started_at, ended_at, result)"
                " VALUES (%s, 'worker', now() - interval '14 minutes', now(), 'done')", (task_id,))
-    assert words(panel(client, task_id), task_id).startswith("Took 14 min")
+    assert f'id="prediction-{task_id}"' not in panel(client, task_id)

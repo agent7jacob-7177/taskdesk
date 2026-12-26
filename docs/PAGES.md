@@ -448,3 +448,13 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### D6 (task 2803): task panel
+
+- Kept `Dependencies, parent, children, scheduled jobs` grouped after `Comments` (done) / `Comments` (open) as
+  written in the contract table above, rather than splitting `Dependencies` before `Brief` as `propose.py` did.
+- `Expected time` is omitted and `Brief` is folded for both `done` and `cancelled` tasks; `N more details` counts the
+  rendered hidden fields (9 without a working directory, 10 with one).
+- Fragment identifiers `#brief-<id>` and `#history-<id>` stay on the inner elements inside their `<details>` so
+  opening a link to them unfolds the section even without JavaScript, while `task.js` preserves opened `<details>` and
+  unsaved comment/answer drafts across panel refreshes.
