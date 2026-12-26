@@ -40,7 +40,8 @@ STYLES_JS = """(on) => {
     for (const e of document.querySelectorAll(where)) e.classList.toggle(name, on);
   document.getAnimations().forEach((a) => a.cancel());
   const GEOMETRY = ['d', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'transform'];
-  const step = (e) => e.tagName.toLowerCase() + [...e.classList].sort().map((c) => '.' + c).join('');
+  // htmx marks what it swaps for a moment (the clock wall, on the minute); that is no difference
+  const step = (e) => e.tagName.toLowerCase() + [...e.classList].filter((c) => !c.startsWith('htmx-')).sort().map((c) => '.' + c).join('');
   return [document.body, ...document.body.querySelectorAll('*')].filter((e) => e.getClientRects().length).map((e) => {
     const path = [];
     for (let a = e; a && a !== document.documentElement; a = a.parentElement) path.unshift(step(a));
