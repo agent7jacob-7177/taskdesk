@@ -41,7 +41,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `taskdesk/views/notes.py`, `templates/notes/`, `static/css/notes.css`, `static/js/notes.js`, `tests/test_view_notes.py` | 6.4 notes thread | |
 | `taskdesk/views/project.py`, `templates/project/`, `static/css/project.css`, `tests/test_view_project.py` | 6.5 project page | |
 | `taskdesk/views/wiki.py`, `taskdesk/wiki.py`, `taskdesk/qmd.py`, `templates/wiki/`, `static/css/wiki.css`, `tests/test_view_wiki.py` | 841 wiki | see Wiki |
-| `taskdesk/views/graph.py`, `templates/graph/page.html`, `static/css/graph.css`, `static/js/graph.js`, `tests/test_view_graph.py`, the design archive | 976 graph | see Graph tab; `graph.css` also styles the view switcher |
+| `static/css/graph.css` | 976 graph | header switcher, clock window switch and shared `.gcard` styles (Tasks this week view, `views/graph.py`, `templates/graph/page.html`, `static/js/graph.js` and `test_view_graph.py` removed in task 2776) |
 | `taskdesk/flow_db.py`, the `handoff` filter in `db.py` (`HANDOFF_TASKS`) and `views/list.py` | 1029 flow data | see Main-agent flow views |
 | `taskdesk/flow.py`, `taskdesk/views/flow.py`, `templates/graph/_views.html`, `now.html`, `_now_live.html`, `inout.html`, `lanes.html`, `_lanes_live.html`, `clock.html`, `_clock_live.html`, `_clock_dial.html`, `clock_wall.html`, `_clock_wall_live.html`, `static/css/flow.css`, `static/css/wall.css`, `static/css/wall_tokens.css`, `static/css/wall_clock.css`, `static/js/clock.js`, `static/js/wall.js`, `static/js/flowpick.js`, `tests/test_flow_layout.py`, `tests/test_view_flow.py`, the design archive | 1030, 1031, 1033, 1034, 1099, 1114, 1251, 1286, 1304, 1312 flow views | see Main-agent flow views. Adding `taskdesk.views.flow` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | `taskdesk/scheduled_db.py`, `taskdesk/views/scheduled.py`, `templates/scheduled/`, `static/css/scheduled.css`, `tests/test_view_scheduled.py` | 1517 scheduled page | see Scheduled page. Adding `taskdesk.views.scheduled` to `ROUTER_MODULES` in `app.py` was the one line outside these files (plus the nav entry in `base.html` and the task panel's dates and jobs block in `views/task.py`, `templates/task/_panel.html`). |
@@ -258,9 +258,9 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /list` | list | page; query: filters plus `state, sort, page` |
 | `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise. Shows the expected time (migration 050): for the suggested model until the task is done, then the real time and what was expected of the model that ran it; pale under 20 similar tasks; changes are made by comment, not here |
 | `GET /projects` | projects | page |
-| `GET /graph` | graph | page "Tasks this week"; query: `project` (repeatable) |
+| `GET /graph` | flow | 303 redirect to `/live` ("Tasks this week" removed in task 2776) |
 | `GET /graph/now`, `GET /graph/now/live` | flow | page "<main agent> now"; the live block (polled every 60 s) |
-| `GET /graph/inout` | flow | 303 redirect to `/graph` |
+| `GET /graph/inout` | flow | 303 redirect to `/live` |
 | `GET /graph/lanes`, `GET /graph/lanes/live` | flow | 303 redirect to `/graph/now` |
 | `GET /graph/clock`, `GET /graph/clock/live` | flow | page "<main agent> clock"; the live block (polled on each full minute: `clock.js` fires `clocktick`, task 1286); `?window=1h` = the last hour (task 1312) |
 | `GET /graph/clock/wall`, `GET /graph/clock/wall/live` | flow | the clock as a full-screen wall view for a monitor (no app chrome, `?theme=dark\|light\|auto`, dark by default, `?window=1h` = the last hour); its live block (polled on each full minute, like the clock page) |
@@ -469,33 +469,14 @@ The owner (2026-12-12): "If there are questions back to me, it should be a quest
 
 - **Scheduled-job prompts are shown in full** on `GET /scheduled/{id}` (decision, epic 1510). With open LAN mode on, Task Desk needs no login on the home network, so anyone on the network can read them. The collector replaces secret-like values with `[redacted]`, but prompts must still never contain secrets. Safer options if that changes: show prompts only to logged-in sessions, or only their first line. Prompts are rendered escaped inside a `<pre>`.
 
-### Graph tab (`taskdesk/views/graph.py`, tasks 976 and 1000)
-
-`GET /graph[?project=KEY&project=KEY2...]`: "This week", the view the owner picked from four concepts
-(in the design archive, kept privately, not in this repository). Rows come from `Database.week_flow(7)`: every task
-created in the last 7 days or with a state-change event (`FLOW_EVENT_KINDS`) in that window, with its current
-`agent_task_dash` state and `new` (created inside the window). `graph.sankey(rows)` is a pure function that lays
-out the Sankey (sources carried over / new, outcomes in board-state order plus cancelled; every node at least
-`MIN_NODE` tall) and returns numbers for the inline SVG; colours are token classes (`s-<state>`), so both themes
-work. The chart spans the full width.
-
-- **Projects dropdown** (top right): every project with work this week, all ticked by default. Ticking a subset
-  and pressing Show reloads with repeated `project` parameters; all ticked (or none sent, or unknown keys) is the
-  default view at plain `/graph`. `static/js/graph.js` adds All / None and disables Show while nothing is ticked.
-- **Click-through:** every ribbon, node, the phone bar and the total is a link to `/list` with the same filters:
-  `week=7`, `origin=new|carried` (sources and ribbons), `state=<outcome key>` (outcomes and ribbons) and
-  `project=a,b` when a subset is selected. The list's `week`/`origin` filters and comma-separated `project`
-  live in `db._where` and `week_flow` uses the same clause, so the list always shows exactly the tasks counted.
-  The list shows them as removable chips ("Worked on in the last 7 days ×", "New this week ×" / "Carried over ×").
-- Phones show the outcomes as bars (links too) instead of the SVG.
-
 ### Main-agent flow views (`taskdesk/views/flow.py`, `flow.py`, `flow_db.py`, tasks 1026-1034)
 
-Two more views in the Graph tab: **<main agent> now** (`GET /graph/now`, the Heartbeat rail, task 1030) and
+Two views in the Live / Graph tab alongside **Live flow** (`GET /live`): **<main agent> now** (`GET /graph/now`, the Heartbeat rail, task 1030) and
 **<main agent> clock** (`GET /graph/clock`, task 1034). A segmented switcher in the top bar (`graph/_views.html`,
-styles in `graph.css`) links the four views: Live flow | Tasks this week | <main agent> now | <main agent> clock.
-Two older views, <main agent> lanes and <main agent> week, showed the same hand-offs in another form and were dropped
-(task 2684, the owner's decision); their addresses redirect.
+styles in `graph.css`) links the three views: Live flow | <main agent> now | <main agent> clock.
+Older views — <main agent> lanes, <main agent> week (task 2684), and Tasks this week (task 2776) — were dropped;
+their addresses redirect (see the route table above). The list's
+`week`/`origin` filters and comma-separated `project` remain in `db._where` for `/list` drill-downs.
 
 - **Data.** Both read only `agent_flow_events` and `agent_flow_items` (in `db/migrations/000_baseline.sql`;
   `taskdesk_app` has SELECT through the baseline's grants) plus the collector heartbeat in `agent_heartbeats`.
@@ -584,7 +565,7 @@ Two older views, <main agent> lanes and <main agent> week, showed the same hand-
   24-hour face gives it (lanes with work in the last 24 hours), and a lane idle this hour leaves its radius empty,
   so the dial never re-stacks and the centre keeps its size; the view therefore always reads the last 24 hours of
   rows, which also feeds "first message from you today". The switch (`.gwin`, 24 h | 1 h) sits left of the view
-  switcher like the projects menu on "Tasks this week", so the switcher keeps its place; on the wall it sits beside
+  switcher, so the switcher keeps its place; on the wall it sits beside
   the full-screen button (`.wwin`) and hides with it, keeping `?theme`. The live block's `hx-get`, the "Wall view ↗"
   link and the wall's poll carry the window. Header, key, Rhythm (last message from you instead of busiest hour and
   quiet hours), the wall's corners (older still out, last from you) and the phone bars (per five minutes) follow

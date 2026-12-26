@@ -253,7 +253,7 @@ Risk (1594) and Paths (1595) reuse these; do not fork them.
 - **Band labels** are placed right to left, so the current window always shows: at its band's start when it fits, otherwise ending at the plot's right edge. An earlier label is drawn only inside its own band and clear of the label to its right. Every band has a `<title>` with its whole label.
 - **Templates:**
   - `finance/_macros.html`: `sec`, `more`, `kpi`, `fig`, `money`, `pct`, `pill_project`, `pill_lane(lane, colour)`, `tag`, `none_v`, `legend`, `stackbar`, `colgroup` (the one shared colgroup for stacked tables), `stacked_svg`, `pbars`;
-  - `finance/_how.html`: the definitions note. It also loads `static/js/finance.js`, which opens `more` blocks on desktop (the CSP blocks inline scripts).
+  - `finance/_how.html`: the definitions note; `finance/page.html` loads `static/js/finance.js`, which opens `more` blocks on desktop and handles the projects dropdown (the CSP blocks inline scripts).
 - **CSS:** shared styles are in `finance.css` and the Spend-only ones in `finance_spend.css`, tokens only. Ledger sources are clamped to two lines, with the whole note on hover.
 - **`fin_db.cash_month`** rows also carry `amount_usd`, `cadence`, `spread_months` and `starts_on`, for the ledger's Basis column.
 - **Pills in the tables** take the chart's colour, so a pill matches its bars. A project inside "Other" shows grey.

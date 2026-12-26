@@ -10,8 +10,7 @@ from playwright.sync_api import sync_playwright
 from walklib import BASE, NEEDS, check, finish, main_key, no_overflow, owner_key, sql, sql_rows, watch_errors
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-from taskdesk.db import FLOW_EVENT_KINDS  # noqa: E402
-from taskdesk.views.graph import DAYS, OUTCOMES, STATE_KEY  # noqa: E402
+from taskdesk.views.flow import local_tz  # noqa: E402, F401
 
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
@@ -34,28 +33,6 @@ def badge(page, where=".sidebar"):
 def card_column(page, task_id):
     return page.evaluate(f"(document.querySelector('#columns .card[data-id=\"{task_id}\"]')"
                          "?.closest('.cards') || {}).dataset?.key ?? null")
-
-
-def week_flow(project=None):
-    """The Graph tab's query (Database.week_flow) as plain SQL: total, per outcome key, new, done, per
-    (origin, outcome) link, and the projects with work this week."""
-    kinds = ",".join(f"'{k}'" for k in FLOW_EVENT_KINDS)
-    where = f" and d.project = '{project}'" if project else ""
-    since = f"now() - make_interval(days => {DAYS})"
-    rows = sql_rows(
-        f"select d.state, (t.created_at >= {since})::int, d.project"
-        " from agent_task_dash d join agent_tasks t on t.id = d.id"
-        f" where (t.created_at >= {since} or exists (select 1 from agent_task_events e"
-        f"  where e.task_id = d.id and e.at >= {since} and e.kind in ({kinds}))){where}")
-    out, links = {}, {}
-    for state, new, _proj in rows:
-        k = STATE_KEY.get(state, "todo")
-        out[k] = out.get(k, 0) + 1
-        o = "new" if int(new) else "carried"
-        links[(o, k)] = links.get((o, k), 0) + 1
-    return {"total": len(rows), "outcomes": out, "new": sum(int(r[1]) for r in rows),
-            "done": sum(1 for r in rows if r[0] == "done"), "links": links,
-            "projects": sorted({r[2] for r in rows})}
 
 
 def list_total(page):
@@ -93,7 +70,7 @@ with sync_playwright() as p:
     check("Board badge = tasks waiting on the owner + open questions", badge(pg) == n0, (badge(pg), n0))
     check("Needs you column count = badge", pg.inner_text("#colh-needs .n").strip() == str(n0), pg.inner_text("#colh-needs .n"))
     pg.screenshot(path=OUT + "/walk_1_board.png")
-    for path in ("/board", "/list", "/projects", f"/project/{PROJ}", "/graph"):
+    for path in ("/board", "/list", "/projects", f"/project/{PROJ}", "/live"):
         if path != "/board":
             pg.goto(BASE + path); pg.wait_for_timeout(1000)
         n = pg.locator('a:has-text("New task"), button:has-text("New task"), a[href="/new"], [hx-get="/new"]').count()
@@ -193,74 +170,8 @@ with sync_playwright() as p:
         tv_boxes[path] = tuple(round(bb[k]) for k in ("x", "y", "width", "height"))
     check("tasks switcher keeps its box across Needs you, Board, List, Projects", len(set(tv_boxes.values())) == 1, tv_boxes)
 
-    # 6. Graph tab: Sankey, outcome numbers = the week_flow query, project filter
-    pg.goto(BASE + "/graph"); pg.wait_for_timeout(1500)
-    flow = week_flow()
-    svg = pg.locator("svg.sankey")
-    check("Graph renders the Sankey", svg.count() == 1 and svg.locator("path.rib").count() > 0, svg.count())
-    shown, bad = {}, []
-    for key, label in OUTCOMES:
-        lab = svg.locator(f"text.lab.s-{key}")
-        if lab.count():
-            shown[key] = int(lab.locator("tspan.num").text_content())
-            if label not in lab.text_content():
-                bad.append((key, lab.text_content()))
-    check("every outcome node has its label", shown and not bad, bad)
-    check("outcome numbers = DB week_flow", shown == flow["outcomes"], (shown, flow["outcomes"]))
-    h2 = pg.inner_text("#gflow-h")
-    check("total = DB week_flow", h2.startswith(f"{flow['total']} task"), (h2, flow["total"]))
-    new_lab = svg.locator("text.lab:has-text('New this week') tspan.num")
-    check("New this week = DB", (int(new_lab.text_content()) if new_lab.count() else 0) == flow["new"], flow["new"])
-    card_w = pg.evaluate("document.querySelector('.gflow').getBoundingClientRect().width")
-    svg_w = pg.evaluate("document.querySelector('svg.sankey').getBoundingClientRect().width")
-    main_w = pg.evaluate("document.querySelector('.gflow').parentElement.getBoundingClientRect().width")
-    check("graph takes the full width", card_w >= main_w - 60 and svg_w >= card_w - 60, (svg_w, card_w, main_w))
-    check("no side project list any more", pg.locator(".gside, .gproj").count() == 0)
-    pg.screenshot(path=OUT + "/walk_6_graph.png")
-
-    # project dropdown: every project with work this week, all ticked by default
-    summary = pg.locator("#graph-projects > summary")
-    check("dropdown says All projects", summary.inner_text().strip() == "All projects", summary.inner_text())
-    summary.click(); pg.wait_for_timeout(300)
-    boxes = pg.locator('#graph-projects input[name="project"]')
-    keys = [boxes.nth(i).get_attribute("value") for i in range(boxes.count())]
-    check("dropdown lists the projects with work this week", sorted(keys) == flow["projects"], (keys, flow["projects"]))
-    check("all projects ticked by default", all(boxes.nth(i).is_checked() for i in range(boxes.count())))
-    pg.click('#graph-projects [data-select="none"]')
-    check("None unticks all and disables Show", pg.locator("#graph-projects [data-apply]").is_disabled())
-    key = keys[0]
-    pg.check(f'#graph-projects input[value="{key}"]')
-    pg.screenshot(path=OUT + "/walk_7_graph_dropdown.png")
-    pg.click("#graph-projects [data-apply]"); pg.wait_for_timeout(1500)
-    check("one project picked filters the page", pg.url.endswith(f"/graph?project={key}"), pg.url)
-    check("dropdown says 1 of N projects", pg.locator("#graph-projects > summary").inner_text().strip()
-          == f"1 of {len(keys)} projects", pg.locator("#graph-projects > summary").inner_text())
-    pf = week_flow(key)
-    h2 = pg.inner_text("#gflow-h")
-    check("filtered total = DB week_flow(project)", h2.startswith(f"{pf['total']} task"), (h2, pf["total"]))
-
-    # click-through: a ribbon lands on the list with the same filters and the same number of tasks
-    rib = pg.locator("svg.sankey a.rl").first
-    href = rib.get_attribute("href")
-    q = dict(x.split("=", 1) for x in href.split("?", 1)[1].split("&"))
-    rib.click(); pg.wait_for_timeout(1500)
-    check("ribbon click lands on /list", "/list?" in pg.url and f"project={key}" in pg.url and "week=7" in pg.url, pg.url)
-    want = pf["links"].get((q["origin"], q["state"]), 0)
-    check("list shows the ribbon's tasks", list_total(pg) == want, (list_total(pg), want, q))
-    check("list shows the week chip", pg.locator(".list-filters :text('Worked on in the last 7 days')").count() == 1)
-    pg.screenshot(path=OUT + "/walk_8_graph_to_list.png")
-
-    # back to all projects: the Done node from the unfiltered graph
-    pg.goto(BASE + "/graph"); pg.wait_for_timeout(1200)
-    done = pg.locator("svg.sankey a.nl:has(text.s-done)")
-    if done.count():
-        done.click(); pg.wait_for_timeout(1500)
-        check("Done node lands on the list's Done tab", "state=done" in pg.url and "project=" not in pg.url, pg.url)
-        check("Done count = DB", list_total(pg) == flow["outcomes"].get("done", 0),
-              (list_total(pg), flow["outcomes"].get("done")))
-
-    # 6b. the main agent's flow views (tasks 1030-1032): switcher, live block, strip = DB, task lanes click through to
-    # exactly the number shown (the list's handoff filter = the chart's SQL)
+    # 6. Live and the main agent's flow views (tasks 1030-1032, 2776): switcher, live block, strip = DB, task lanes
+    # click through to exactly the number shown (the list's handoff filter = the chart's SQL)
     # task 2474: the Live nav item (the Graph's landing page) lands on Live flow, and the switcher sits in the same place on every view
     pg.goto(BASE + "/board"); pg.wait_for_timeout(800)
     pg.locator('.navlink[href="/live"]').first.click(); pg.wait_for_load_state()
@@ -276,7 +187,7 @@ with sync_playwright() as p:
     pg.locator('a.lw-tool[href="/live"]').click(); pg.wait_for_load_state()
     check("live wall: links back to Live flow", pg.url.endswith("/live"), pg.url)
     spots = set()
-    for path in ("/live", "/graph", "/graph/now", "/graph/clock"):
+    for path in ("/live", "/graph/now", "/graph/clock"):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".gviews").bounding_box()
         spots.add((round(bb["x"]), round(bb["y"]), round(bb["width"])))
@@ -591,7 +502,7 @@ with sync_playwright() as p:
     check("no JS errors (desktop)", not errs, errs[:4])
 
     # 10. phone: pages fit, board tabs, panel, bottom nav with Graph and the badge
-    for name, path in (("board", "/board"), ("list", "/list"), ("projects", "/projects"), ("graph", "/graph"),
+    for name, path in (("board", "/board"), ("list", "/list"), ("projects", "/projects"),
                        ("live", "/live"), ("graph-now", "/graph/now"), ("graph-clock", "/graph/clock"),
                        ("graph-clock-1h", "/graph/clock?window=1h"),
                        ("project", f"/project/{PROJ}"), ("task", f"/task/{T}")):
@@ -620,9 +531,6 @@ with sync_playwright() as p:
     check("phone: card opens the panel", ph.locator(f"#panel #tpanel-{T}").is_visible())
     check("phone panel: no horizontal overflow", no_overflow(ph))
     ph.screenshot(path=OUT + "/walk_phone_panel.png")
-    ph.goto(BASE + "/graph"); ph.wait_for_timeout(1200)
-    check("phone graph: outcome bars shown", ph.locator(".gbars li").first.is_visible())
-    check("phone graph: bars link to the list", (ph.locator(".gbars a").first.get_attribute("href") or "").startswith("/list?"))
     ph.goto(BASE + "/graph/now"); ph.wait_for_timeout(1200)
     check("phone main agent now: lane bars instead of the rail", ph.locator(".fbars li").first.is_visible()
           and not ph.locator("svg.frail").is_visible())

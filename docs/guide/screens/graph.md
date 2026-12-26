@@ -1,12 +1,10 @@
-# Graph
+# Live
 
-The Live section (formerly Graph) shows four views. "Live flow" shows what every machine is doing now. "Tasks this week" is a Sankey
-chart of every task worked on in the last 7 days, showing where they came from and where they ended up. The other views
-track the main agent's work: the Heartbeat rail ("now") and a 24-hour dial ("clock") with its wall view. The app's
-root page `/`, the logo and the Live nav item open "Live flow". On "Tasks
-this week" every count and every chart part links to `/list` with the same filters, so the list shows exactly those
-tasks; on the main agent's views a task's mark opens the task itself. The live parts of the main agent's views refresh
-on the minute; "Live flow" follows changes within seconds.
+The Live section (formerly Graph) shows three views. "Live flow" shows what every machine is doing now. The other two
+views track the main agent's last 24 hours: the Heartbeat rail ("now") and a 24-hour dial ("clock") with its wall view.
+The app's root page `/`, the logo and the Live nav item open "Live flow". On the main agent's views a task's mark opens
+the task itself. The live parts of the main agent's views refresh on the minute; "Live flow" follows changes within
+seconds.
 
 ## Live flow
 
@@ -49,33 +47,6 @@ card opens the task, and the pull request name on a finished card opens the pull
 shows its first cards and then "+N more". No lines are drawn.
 
 ![The Live flow page on a phone](../shots/live-phone.png)
-
-## Tasks this week
-
-![Sankey chart of tasks worked on this week](../shots/graph-week.png)
-
-Route `/graph` · template `taskdesk/templates/graph/page.html` · view `taskdesk/views/graph.py`
-
-**Purpose.** Show where every task worked on in the last 7 days ended up. The owner opens this to see the week's
-flow at a glance.
-
-**What you see.**
-
-- A project dropdown at the top right. All projects are ticked by default; ticking a subset and pressing Show
-  reloads the chart with only those projects.
-- A Sankey chart spanning the full width. Sources on the left: "Carried over" and "New this week". Outcomes on
-  the right: "Done", "In progress", "To do", "Needs you", "On hold", "Problem", "Cancelled". Ribbons connect
-  each source to each outcome, with width proportional to the task count.
-- A total at the top of the chart: the number of tasks worked on, and the project names when a subset is selected.
-- A phone bar below the chart showing the same outcome counts as bars.
-
-**What you can do.** Click any ribbon, node, or the total to open `/list` with the same filters (`week=7`,
-`origin=new|carried`, `state=<outcome>`, `project=KEY`). The list shows the same tasks as removable chips. On
-phones the outcomes appear as bars instead of the SVG.
-
-**Data.** `agent_task_dash` for the current state of each task, and `agent_task_events` for state-change events.
-The view calls `Database.week_flow(7)` to get tasks created in the last 7 days or with a state-change event in
-that window. The Sankey geometry is computed by `graph.sankey()` in `taskdesk/views/graph.py`.
 
 ## The main agent now
 

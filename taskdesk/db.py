@@ -150,7 +150,7 @@ class Filters:
 
 
 def project_keys(value: str | None) -> list[str]:
-    """A project filter value: one key, or several joined with commas (the Graph tab's selection)."""
+    """A project filter value: one key, or several joined with commas."""
     return [key for key in (part.strip() for part in (value or "").split(",")) if key]
 
 
@@ -207,7 +207,7 @@ def _where(filters: Filters, extra: tuple[sql.Composable, ...] = (),
         clauses.append(sql.SQL("d.id IN (" + HANDOFF_TASKS + ")"))
         params += [filters.handoff, filters.week or 7]
     elif filters.week:
-        # Same rule as the Graph tab (Database.week_flow): created in the window, or a state change in it.
+        # Worked on in the last N days: created in the window, or a state change in it.
         clauses.append(sql.SQL(
             "(t.created_at >= now() - make_interval(days => %s) OR EXISTS (SELECT 1 FROM agent_task_events e"
             " WHERE e.task_id = d.id AND e.at >= now() - make_interval(days => %s) AND e.kind = ANY(%s)))"))
@@ -492,19 +492,6 @@ class Database:
         where, params = self._where(Filters(done_days=days))
         query = sql.SQL("SELECT count(*) AS n FROM agent_task_dash d{}").format(where)
         return self._all(query, params)[0]["n"]
-
-    def week_flow(self, days: int = 7, project: str | None = None) -> list[dict]:
-        """Tasks worked on in the last *days* (task 976, Graph tab): created, or any state change.
-
-        Each row: id, project, project_name, state (agent_task_dash state, incl. cancelled) and new
-        (created inside the window, as opposed to carried over).
-        """
-        # The WHERE clause is the list's week filter, so a click on the graph lands on the same tasks.
-        where, params = self._where(Filters(project=project, week=days))
-        query = sql.SQL(
-            "SELECT d.id, d.project, d.project_name, d.state, t.created_at >= now() - make_interval(days => %s) AS new"
-            " FROM agent_task_dash d JOIN agent_tasks t ON t.id = d.id{} ORDER BY d.id").format(where)
-        return self._all(query, [days, *params])
 
     def counts(self, filters: Filters) -> dict[str, int]:
         """Totals for the list tabs: ``filters.state`` is ignored and done is not limited by age."""

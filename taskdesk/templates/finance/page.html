@@ -5,7 +5,7 @@
 {% block title %}{{ "Usage" if view == "usage" else "Finance" }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/finance.css">
 {% if ready %}<link rel="stylesheet" href="/static/css/finance_{{ view }}.css">{% endif %}
-<script src="/static/js/graph.js" defer></script>{% endblock %}
+<script src="/static/js/finance.js" defer></script>{% endblock %}
 {% block content %}
 {% include "finance/_header.html" %}
 {% if ready %}

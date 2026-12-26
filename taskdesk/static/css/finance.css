@@ -1,6 +1,23 @@
-/* Finance (task 1592): the header reuses the Graph classes (.gviews, .gpmenu, .gpop, .gcard in graph.css); tokens only. */
+/* Finance (task 1592): the header reuses the Graph switcher and card classes (.gviews, .gcard in graph.css); tokens only. */
 .fin-soon { color: var(--mut); }
 .fin-soon p { margin: 0; }
+
+/* project dropdown, left of the view switcher (moved from graph.css, task 2776) */
+.gpmenu { margin-left: auto; }
+.gpmenu > summary.chip { border-radius: var(--r-pill); }
+.gpop { right: 0; left: auto; width: min(340px, 90vw); display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; }
+.gpop-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--mut); padding: 0 4px 6px; border-bottom: 1px solid var(--bd); }
+.gpop-h span { flex: 1; }
+.gpop-t { background: var(--surf2); border: 1px solid transparent; border-radius: var(--r-pill); color: var(--tx); font: inherit; padding: 2px 9px; cursor: pointer; }
+.gpop-t:hover { background: var(--surf3); color: var(--acc); }
+.gpop ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.gpop label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--r-md); font-size: var(--fs-md); cursor: pointer; }
+.gpop label:hover { background: color-mix(in srgb, var(--tx) 6%, transparent); }
+.gpop input { accent-color: var(--acc); margin: 0; }
+.gpop i { width: 9px; height: 9px; border-radius: 3px; background: var(--pc); flex: none; }
+.gpn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpop b { margin-left: auto; font-family: var(--font-mono); font-weight: 600; color: var(--mut); }
+.gpop-f { display: flex; justify-content: flex-end; padding-top: 6px; border-top: 1px solid var(--bd); }
 
 /* ---- Shared Finance view layer (task 1593): sections, KPI strip, tables, legends, pills, tags, charts, details.
    Spend, Risk and Paths all use these; tokens only. ---- */
@@ -95,7 +112,6 @@ details > summary::-webkit-details-marker { display: none; }
 .phone-only { display: none !important; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 719.98px) {
-  .fviews { grid-template-columns: repeat(4, auto); }  /* all four views on one row */
   .fin-main { padding-top: 6px; }
   .desk-only { display: none !important; }
   .phone-only { display: block !important; }

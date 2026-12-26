@@ -30,7 +30,6 @@ ROWS = {"agent_tasks": 161, "agent_task_events": 462, "agent_task_deps": 7, "age
 
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
-           "/graph",
            "/graph/now", "/graph/clock", "/graph/clock/wall", "/calendar",
            f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/scheduled", "/scheduled/{job}", "/finance",
            "/finance/risk", "/finance/paths", "/task/{task}/attachments", "/notes/task/{task}",
