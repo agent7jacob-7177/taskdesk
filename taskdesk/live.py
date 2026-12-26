@@ -33,6 +33,7 @@ class Entities:
     hosts: list = field(default_factory=list)
     people: list = field(default_factory=list)
     workers: list = field(default_factory=list)
+    fin_lanes: list = field(default_factory=list)
     models: list = field(default_factory=list)
 
 
@@ -81,14 +82,17 @@ class _Names:
         self.agents = {a["key"]: a for a in entities.agents}
         self.people = {p["key"]: p["display"] for p in entities.people}
         self.workers = {w["label"]: w for w in entities.workers}
+        self.fin_lanes = {f["key"]: f["label"] for f in entities.fin_lanes}
         self.models = {m["key"]: m["label"] for m in entities.models}
         self.hosts = {h["key"]: h["label"] for h in entities.hosts}
 
     def label(self, text: str) -> str:
-        """An agent's or lane's label; any other text (a worker) with the machines and agents named in it labelled."""
+        """As Registry.label: the label of the agent or lane, else of the Finance lane (a worker can be one); any other
+        text (a worker) with the machines and agents named in it labelled."""
         agent = self.agents.get(text)
-        return agent["label"] if agent else relabel(text, {**{k: a["label"] for k, a in self.agents.items()},
-                                                           **self.hosts})
+        if agent or text in self.fin_lanes:
+            return agent["label"] if agent else self.fin_lanes[text]
+        return relabel(text, {**{k: a["label"] for k, a in self.agents.items()}, **self.hosts})
 
     def machine(self, key: str) -> str:
         return self.hosts.get(key) or self.label(key)
