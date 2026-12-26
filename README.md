@@ -22,7 +22,7 @@ agents", and examples use the demo seed: owner `owner` (display "Alex"), agents 
   "<main agent> clock" (with its wall view).
 - Calendar: month, week and day views of finished runs, planned starts, due dates, scheduled jobs and quota resets.
 - Scheduled: planned starts, due dates and a read-only mirror of scheduled jobs per host.
-- Finance: Spend, Risk and Paths views of cost, quota and the cheapest way to route work.
+- Finance: Spend, Planned and Efficiency views of cost, open work and the cheapest way to route it.
 - Wiki: a read-only view of a folder of markdown notes (`TASKDESK_WIKI_DIR`, optional), with search through a QMD
   server and a file scan as the fallback.
 - Attachments: review files that agents upload to a task (images, audio, video, PDF, text), shown in the panel.

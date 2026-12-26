@@ -126,7 +126,7 @@ BEGIN
   asked := pg_temp.demo_plan('gamma', 'Pick the chart style for the dashboard', 'weather', '2 Build', 'S',
     p_hold => true);
   fin := pg_temp.demo_plan('alpha', 'Finance: keep costs in view', 'demo-ops', NULL, NULL,
-    'Comment "apply N" here to take a suggestion of the Finance Paths page.', p_kind => 'epic', p_by => 'owner');
+    'Comment "apply N" here to take a suggestion of the Finance Planned page.', p_kind => 'epic', p_by => 'owner');
   release := pg_temp.demo_plan('alpha', 'Offline mode release checklist', 'orchard-app', '3 Launch', 'S',
     p_parent => epic, p_deps => ARRAY[sync, ask]);
 
@@ -401,7 +401,7 @@ BEGIN
   END LOOP;
 
   -- queued (the owner's rows are "Needs you"), held by hand, and waiting for a planned start. A "Lane:" line or a
-  -- lane: label says where a row would run; the Finance Paths view suggests a cheaper route for some.
+  -- lane: label says where a row would run; the Finance Planned page suggests a cheaper route for some.
   -- due / start: days from today (negative = past).
   FOR r IN SELECT * FROM (VALUES
       ('queued', 'owner', 'orchard-app', '3 Launch', 'S', 'Decide the price of the pro version',      NULL,                 NULL::text, 2,    NULL::int),
