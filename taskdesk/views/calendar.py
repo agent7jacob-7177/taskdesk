@@ -228,12 +228,17 @@ def day_url(day: dt.date, show: frozenset[str], lane: str | None) -> str:
     return f"/calendar/day/{day.isoformat()}{_query(show, lane)}"
 
 
+def agenda_url(show: frozenset[str], lane: str | None) -> str:
+    return f"/calendar/agenda{_query(show, lane)}"
+
+
 def chrome(current: str, anchor: dt.date, show: frozenset[str], lane: str | None, url, lanes: Lanes) -> dict:
-    """What the three views share above their content: the Month | Week | Day switcher and the Show menu.
+    """What the four views share above their content: the Month | Week | Day | Agenda switcher and the Show menu.
     *url(show, lane)* is this view's own address; *anchor* is the date the other views open on."""
     views = [{"key": "month", "label": "Month", "href": month_url(anchor.year, anchor.month, show, lane)},
              {"key": "week", "label": "Week", "href": week_url(anchor, show, lane)},
-             {"key": "day", "label": "Day", "href": day_url(anchor, show, lane)}]
+             {"key": "day", "label": "Day", "href": day_url(anchor, show, lane)},
+             {"key": "agenda", "label": "Agenda", "href": agenda_url(show, lane)}]
     for v in views:
         v["current"] = v["key"] == current
     both_pd = "plan" in show and "due" in show

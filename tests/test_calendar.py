@@ -566,17 +566,18 @@ def test_day_agenda_groups_by_day_and_has_hint(client, db, monkeypatch):
 
 def test_switcher_is_the_same_link_set_on_all_views(client, db):
     t = today()
-    urls = {"month": "/calendar", "week": f"/calendar/week/{t.isoformat()}", "day": f"/calendar/day/{t.isoformat()}"}
+    urls = {"month": "/calendar", "week": f"/calendar/week/{t.isoformat()}",
+            "day": f"/calendar/day/{t.isoformat()}", "agenda": "/calendar/agenda"}
     navs, tops = {}, {}
     for key, url in urls.items():
         html = page(client, url)
         nav = re.search(r'<nav class="cviews".*?</nav>', html, re.S).group(0)
-        assert nav.count("<a ") == 3 and "<span" not in nav and "aria-disabled" not in nav
+        assert nav.count("<a ") == 4 and "<span" not in nav and "aria-disabled" not in nav
         navs[key] = re.sub(r'href="[^"]*"', 'href=""', re.sub(r' aria-current="page"', "", nav))
         top = re.search(r'<header class="topbar">.*?</header>', html, re.S).group(0)
         tops[key] = re.findall(r'<(\w+)[^>]*class="([^"]*)"', re.sub(r'<b class="range">.*?</b>', "", top))
         assert re.search(rf'aria-current="page">{key.title()}<', html)
-    assert navs["month"] == navs["week"] == navs["day"]
+    assert navs["month"] == navs["week"] == navs["day"] == navs["agenda"]
     assert tops["month"] == tops["week"] == tops["day"]
 
 

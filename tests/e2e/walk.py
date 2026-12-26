@@ -540,9 +540,10 @@ with sync_playwright() as p:
               and not ph.locator("svg.fclock").first.is_visible())
     check("no JS errors (phone)", not perrs, perrs[:4])
 
-    # 11. Calendar (tasks 1564-1567): month, week and day on desktop and phone
+    # 11. Calendar (tasks 1564-1567, 2721): month, week, day and agenda on desktop and phone
     cal_today = dt.datetime.now(ZoneInfo("America/New_York")).date()  # the walk runs any day, never a fixed date
-    CAL = (("month", "/calendar"), ("week", f"/calendar/week/{cal_today}"), ("day", f"/calendar/day/{cal_today}"))
+    CAL = (("month", "/calendar"), ("week", f"/calendar/week/{cal_today}"), ("day", f"/calendar/day/{cal_today}"),
+           ("agenda", "/calendar/agenda"))
     for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
         cp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
         cerrs = []
@@ -562,7 +563,7 @@ with sync_playwright() as p:
             if dev == "phone":
                 check(f"calendar phone {name}: no horizontal overflow at 390", no_overflow(cp))
         same = all(boxes[n] == boxes["month"] for n in boxes)
-        check(f"calendar {dev}: view switcher x/y/width identical on month, week, day", same, boxes)
+        check(f"calendar {dev}: view switcher x/y/width identical on month, week, day, agenda", same, boxes)
         check(f"calendar {dev}: no JS errors", not cerrs, cerrs[:4])
         cp.close()
 

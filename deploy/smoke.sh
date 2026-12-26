@@ -56,13 +56,13 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/scheduled:Scheduled" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/calendar/agenda:Calendar" "/scheduled:Scheduled" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
             "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
   path=${page%%:*}
   title=${page#*:}
   get "$path"
-  if [ "$code" = 404 ] && [ "$path" = /scheduled ]; then
+  if [ "$code" = 404 ] && { [ "$path" = /scheduled ] || [ "$path" = /calendar/agenda ]; }; then
     check "$path" 1 "404: not in this build, skipped"
   elif [ "$code" = 404 ] && { [ "$path" = /live ] || [ "$path" = /live/wall ] || [ "$path" = /finance/efficiency ]; }; then
     check "$path" 1 "404: not in this build, skipped"

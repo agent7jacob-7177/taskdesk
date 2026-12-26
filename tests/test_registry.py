@@ -230,7 +230,7 @@ def test_empty_registry_banner_and_behaviour(app, data, db):
     data.registry_cache = RegistryCache(lambda: EMPTY)
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
-    for path in ("/board", "/list", "/graph/now", "/graph/clock", "/calendar",
+    for path in ("/board", "/list", "/graph/now", "/graph/clock", "/calendar", "/calendar/agenda",
                  "/finance", "/finance/risk", "/finance/paths", "/scheduled", "/projects"):
         page = client.get(path)
         assert page.status_code == 200, path
@@ -307,7 +307,7 @@ def test_registry_names_render_on_every_page(app, data, db):
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
     for path in ("/board", "/list", "/live", "/graph/now", "/graph/clock",
-                 "/graph/clock/wall", "/calendar", "/finance", "/finance/risk", "/finance/paths", "/scheduled",
-                 "/login"):
+                 "/graph/clock/wall", "/calendar", "/calendar/agenda", "/finance", "/finance/risk", "/finance/paths",
+                 "/scheduled", "/login"):
         page = client.get(path)
         assert page.status_code == 200 and "{{" not in page.text and "reg." not in page.text, path

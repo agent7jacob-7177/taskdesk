@@ -84,7 +84,8 @@ def test_removed_modules_are_not_loaded(client):
 
 
 @pytest.mark.parametrize("path", ["/board", "/board/columns", "/list", "/projects", "/project/{key}",
-                                  "/task/{id}", "/task/{id}#partial", "/scheduled", "/scheduled?removed=1"])
+                                  "/task/{id}", "/task/{id}#partial", "/calendar/agenda", "/scheduled",
+                                  "/scheduled?removed=1"])
 def test_pages_have_no_write_links_or_forms(client, rows, path):
     url, _, partial = path.format(**rows).partition("#")
     response = client.get(url, headers=HX if partial else {})

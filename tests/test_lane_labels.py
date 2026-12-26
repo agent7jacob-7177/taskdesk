@@ -40,7 +40,8 @@ PAGES = ["/board", "/board/columns", "/board?assignee=beta", "/list", "/list?ass
          "/live", "/live/wall", "/graph/now", "/graph/now/live", "/graph/clock", "/graph/clock/live",
          "/graph/clock?window=1h", "/graph/clock/wall", "/graph/clock/wall/live", "/calendar", "/calendar?lane=beta",
          "/calendar?lane=alpha", f"/calendar/week/{TODAY}", f"/calendar/week/{TODAY}?lane=alpha",
-         f"/calendar/day/{TODAY}", "/scheduled", "/finance", "/finance/risk", "/finance/paths", "/finance/usage",
+         f"/calendar/day/{TODAY}", "/calendar/agenda", "/calendar/agenda?lane=beta", "/scheduled", "/finance",
+         "/finance/risk", "/finance/paths", "/finance/usage",
          "/finance/efficiency"]
 
 
