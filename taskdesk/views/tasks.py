@@ -167,9 +167,13 @@ def _present_items(rows: list[dict], now: dt.datetime) -> tuple[list[dict], list
     return waits, later
 
 
-def _needs_items(db: Database, now: dt.datetime) -> tuple[list[dict], list[dict]]:
+def needs_items(db: Database, now: dt.datetime) -> tuple[list[dict], list[dict]]:
+    """Needs you items split into (work_waits, when_you_have_time), longest waiting first."""
     rows = db._all(_NEEDS_QUERY, (list(db.reg.owner_states),))
     return _present_items(rows, now)
+
+
+_needs_items = needs_items
 
 
 def _coming_up(db: Database) -> list[dict]:
