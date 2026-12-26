@@ -231,7 +231,7 @@ def test_empty_registry_banner_and_behaviour(app, data, db):
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
     for path in ("/board", "/list", "/graph/now", "/graph/clock", "/calendar", "/calendar/agenda",
-                 "/finance", "/finance/risk", "/finance/paths", "/scheduled", "/projects"):
+                 "/finance", "/finance/planned", "/scheduled", "/projects"):
         page = client.get(path)
         assert page.status_code == 200, path
         assert 'id="registry-empty"' in page.text and "db/apply.py --seed db/seed/example" in page.text, path
@@ -307,7 +307,7 @@ def test_registry_names_render_on_every_page(app, data, db):
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
     for path in ("/board", "/list", "/live", "/graph/now", "/graph/clock",
-                 "/graph/clock/wall", "/calendar", "/calendar/agenda", "/finance", "/finance/risk", "/finance/paths",
+                 "/graph/clock/wall", "/calendar", "/calendar/agenda", "/finance", "/finance/planned",
                  "/scheduled", "/login"):
         page = client.get(path)
         assert page.status_code == 200 and "{{" not in page.text and "reg." not in page.text, path

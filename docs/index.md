@@ -30,7 +30,7 @@ name "Alex"), agents `alpha`, `alpha-main`, `beta`, `gamma`, `delta`, host `omeg
   scheduled jobs and quota resets. [Calendar](guide/screens/calendar.md)
 - **Scheduled** -- planned starts, due dates and a read-only mirror of scheduled jobs per host.
   [Calendar and Scheduled](guide/screens/calendar.md)
-- **Finance** -- Spend, Risk and Paths views of cost, quota and the cheapest way to route work.
+- **Finance** -- Spend, Planned and Efficiency views of cost, open work and the cheapest way to route it.
   [Finance](guide/screens/finance.md)
 - **Wiki** -- a read-only view of a folder of markdown notes (optional), with search through a QMD server and a file
   scan as the fallback. [Projects](guide/screens/projects.md)

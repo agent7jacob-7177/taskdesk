@@ -1,4 +1,4 @@
--- Example seed (task 1673): settings. finance_epic 0 = no epic (the Paths view then hides the apply section).
+-- Example seed (task 1673): settings. finance_epic 0 = no epic (the Planned page then hides the note box).
 -- worker_group_other is what worker_group() returns for a label nothing matches. Idempotent.
 INSERT INTO entity_settings (key, value, note) VALUES
   ('login_user',         'owner',               'the web login name (an entity_people key)'),

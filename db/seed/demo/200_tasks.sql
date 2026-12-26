@@ -126,7 +126,7 @@ BEGIN
   asked := pg_temp.demo_plan('gamma', 'Pick the chart style for the dashboard', 'weather', '2 Build', 'S',
     p_hold => true);
   fin := pg_temp.demo_plan('alpha', 'Finance: keep costs in view', 'demo-ops', NULL, NULL,
-    'Comment "apply N" here to take a suggestion of the Finance Paths page.', p_kind => 'epic', p_by => 'owner');
+    'Comment "apply N" here to take a suggestion of the Finance Planned page.', p_kind => 'epic', p_by => 'owner');
   release := pg_temp.demo_plan('alpha', 'Offline mode release checklist', 'orchard-app', '3 Launch', 'S',
     p_parent => epic, p_deps => ARRAY[sync, ask]);
 
@@ -159,7 +159,7 @@ END $$;
 -- ---------------------------------------------------------------------------------------------- finished work
 -- w (worker): QA/QB/QG/QD = local Qwen on alpha/beta/gamma/delta, S = Claude Code Sonnet, O = Claude Code Opus,
 -- M = alpha main (Opus), G = Gemini on gamma, J = the owner. flag: retry, verdict (a review with a VERDICT line),
--- plan (parent of the next two rows), before (Field guide before the practice change), today.
+-- plan (parent of the next two rows), before (older Field guide rows), today.
 DO $$
 DECLARE
   r record;
@@ -274,7 +274,7 @@ BEGIN
       ('orchard-app', '2 Build',  'S',  'QB', 'Fix the spacing of the harvest totals', 'today'),
       ('website',     '2 Build',  'M',  'S',  'Add the contact form', 'today'),
       ('weather',     '2 Build',  'S',  'QD', 'Show when the last reading arrived', 'today'),
-      -- Field guide before the practice change (Finance Risk): done before 2026-12-14
+      -- Field guide, the older rows: done before 2026-12-14
       ('books',       '1 Outline','M',  'O',  'Outline the chapters', 'before'),
       ('books',       '1 Outline','M',  'O',  'Choose the species to cover', 'before'),
       ('books',       '1 Outline','M',  'O',  'Write a sample page', 'before'),
@@ -310,7 +310,7 @@ BEGIN
       v_start := v_end - (v_end - pg_temp.demo_at(0, 0)) * 0.2;
     ELSE
       IF r.flag = 'before' THEN
-        -- The practice change has a fixed date, so these rows never move past it (README.md).
+        -- These rows have a fixed latest date (README.md).
         v_before := v_before + 1;
         v_end := least(pg_temp.demo_at(13, 9 + v_before),
                        timestamptz '2026-12-13 16:00 America/New_York' - make_interval(days => v_before - 1));
@@ -401,7 +401,7 @@ BEGIN
   END LOOP;
 
   -- queued (the owner's rows are "Needs you"), held by hand, and waiting for a planned start. A "Lane:" line or a
-  -- lane: label says where a row would run; the Finance Paths view suggests a cheaper route for some.
+  -- lane: label says where a row would run; the Finance Planned page suggests a cheaper route for some.
   -- due / start: days from today (negative = past).
   FOR r IN SELECT * FROM (VALUES
       ('queued', 'owner', 'orchard-app', '3 Launch', 'S', 'Decide the price of the pro version',      NULL,                 NULL::text, 2,    NULL::int),

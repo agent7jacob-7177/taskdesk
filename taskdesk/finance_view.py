@@ -20,10 +20,6 @@ def lane_slot(lane: str | None, lanes: Lanes) -> int:
     return lanes.slot.get(lane or "", 7)
 
 
-def lane_colour(lane: str | None, lanes: Lanes) -> str:
-    return f"var(--pc-{lane_slot(lane, lanes)})"
-
-
 # ------------------------------------------------------------------ formatting
 def fmt_money(x: float | None, short: bool = False) -> str:
     """$1,234 from $1,000, $12.34 below; None is a dash. ``short`` drops the cents from $100 up (sentences)."""
@@ -49,11 +45,6 @@ def plural(n: int, word: str) -> str:
 
 def fmt_day(d: date | datetime) -> str:
     return f"{d:%b} {d.day}"
-
-
-def fmt_when(t: datetime) -> str:
-    hour = t.hour % 12 or 12
-    return f"{t:%a %b} {t.day}, {hour}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
 
 
 # ------------------------------------------------------------------ the Eastern month

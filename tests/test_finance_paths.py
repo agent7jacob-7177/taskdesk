@@ -1,4 +1,4 @@
-"""Finance Paths view and finance_apply (task 1595): suggestions, numbering, links, apply, the page.
+"""The Finance suggestions and finance_apply (task 1595): numbering, apply. Their page: tests/test_finance_planned.py.
 
 Fixture (now = Thu 2026-12-17 12:00 Eastern; quota 36% now, resets Tue Dec 22 20:00):
   alpha  60 Local Qwen S done (no cost: $0), 54 Claude Code Sonnet S done cost $1 and one at $20 (all Dec 10, timed),
@@ -8,20 +8,15 @@ Fixture (now = Thu 2026-12-17 12:00 Eastern; quota 36% now, resets Tue Dec 22 20
   So the S rows move from Claude Code Sonnet to Local Qwen first: high confidence (60 and 55 done rows).
   "epic" is the Finance epic row (the registry setting finance_epic is pointed at it) that receives the apply note.
 """
-import re
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from fastapi.testclient import TestClient
 
-from taskdesk import deps, fin_db, finance, finance_apply, finance_paths, quota
-from taskdesk.app import create_app
+from taskdesk import fin_db, finance, finance_apply, finance_paths, quota
 from taskdesk.config import Settings
-from taskdesk.db import Database, Filters
+from taskdesk.db import Database
 from taskdesk.fin_db import FinanceStore
 from taskdesk.quota import Power, QuotaHistory
 from taskdesk.registry import Registry, RegistryCache
@@ -29,8 +24,6 @@ from taskdesk.registry import Registry, RegistryCache
 EAST = ZoneInfo("America/New_York")
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=EAST)
 RESETS = datetime(2026, 12, 22, 20, 0, tzinfo=EAST)
-ROOT = Path(__file__).resolve().parent.parent
-CSS = ROOT / "taskdesk" / "static" / "css"
 
 
 def east(*a):
@@ -101,10 +94,11 @@ def _compute(world):
     return finance_paths.compute(FinanceStore(world), NOW, lanes=finance.lanes_of(world.reg))
 
 
-def paths(world, readings, sel=None):
+def cards(world, sel=None):
+    """What ``compute`` suggests for the selection, by key."""
     fin_db._CACHES.clear()
-    return finance_paths.context(FinanceStore(world), sel, now=NOW, lanes=finance.lanes_of(world.reg),
-                                 finance_task=finance_paths.finance_epic(world.reg))
+    return {s.key: s for s in finance_paths.compute(FinanceStore(world), NOW, sel, lanes=finance.lanes_of(world.reg))
+            .suggestions}
 
 
 def labels_of(db, tid):
@@ -112,167 +106,52 @@ def labels_of(db, tid):
 
 
 # ---------------------------------------------------------------- the numbers
-def test_context(world, readings):
-    c = paths(world, readings)
-    assert c["ready"] is True
-    keys = [x["key"] for x in c["cards"]]
-    assert keys == ["route-S-local", "tier-5x", "order-projects", "review-verdict", "resize"]
-    assert [x["number"] for x in c["cards"]] == [1, 2, 3, 4, 5]
-    route = c["cards"][0]
-    assert route["confidence"] == "high" and route["saving"] > 0
-    assert route["n_rows"] == 7  # every S row on Sonnet; apply skips the 2 started ones
-    assert c["summary"]["routed"] == 8 and c["summary"]["suggested"] == 7 and c["summary"]["high"] == 7
-    assert c["subtitle"].count("done row") == 1 and "5 ways" in c["subtitle"]
-    assert [r["lane"] for r in c["ladder"][1]["rungs"]] == list(finance.lanes_of(world.reg).ladder)
-    assert c["ladder"][1]["head"]["kind"] == "ladder"  # S: local first is the route
-    assert c["ladder"][2]["head"]["kind"] != "ladder"  # M: Local Qwen has no done rows
-
-
-def test_ladder_matches_finance(world, readings):
-    c = paths(world, readings)
-    done = [r for r in FinanceStore(world).facts() if r["kind"] == "task" and r["status"] == "done"]
-    rates = finance.rate_table(done, finance.lanes_of(world.reg))
-    lad = finance.ladder("S", rates, finance.lanes_of(world.reg))
-    got = c["ladder"][1]
-    assert got["expected"] == pytest.approx(lad.expected)
-    for mine, rg in zip(got["rungs"], lad.rungs, strict=True):
-        assert (mine["n"], mine["reached"]) == (rg.n, pytest.approx(100 * rg.reached_by))
-    assert got["rungs"][2]["thin"] is False and got["rungs"][0]["flag"] == ""
-    assert c["ladder"][3]["rungs"][0]["flag"] == "no done rows: size average used"
-
-
-def test_thin_rungs_are_marked_like_risk(world, readings):
-    rungs = paths(world, readings)["ladder"][0]["rungs"]  # XS: only the one review row, in Sonnet
-    assert rungs[1]["n"] == 1 and rungs[1]["thin"] is True and rungs[0]["thin"] is False  # n = 0 shows no chip
+def test_suggestions_and_their_numbers(world, readings):
+    got = cards(world)
+    assert list(got) == ["route-S-local", "tier-5x", "order-projects", "review-verdict", "resize"]
+    assert [s.number for s in got.values()] == [1, 2, 3, 4, 5]
+    route = got["route-S-local"]
+    assert route.confidence == "high" and route.saving > 0
+    assert len(route.rows) == 7  # every S row on Sonnet; apply skips the 2 started ones
 
 
 def test_no_quota_reading_drops_the_order_card(world, monkeypatch):
     monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory())
     monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
-    fin_db._CACHES.clear()
-    c = finance_paths.context(FinanceStore(world), None, now=NOW, lanes=finance.lanes_of(world.reg),
-                              finance_task=finance_paths.finance_epic(world.reg))
-    assert "order-projects" not in [x["key"] for x in c["cards"]]
-    assert c["sub"]["ok"] is False and c["portfolio"]["headroom"] is None
-    assert all(r["fits"] is None for r in c["portfolio"]["rows"])
+    assert "order-projects" not in cards(world)
+    assert _compute(world).quota_view["ok"] is False and _compute(world).headroom is None
 
 
-def test_quota_without_increments_shows_not_enough_readings_and_no_plan_suggestion(world, monkeypatch):
-    from taskdesk.views.flow import templates
+def test_quota_without_increments_gives_no_forecast_and_no_plan_suggestion(world, monkeypatch):
     hist = QuotaHistory([(NOW - timedelta(hours=1), 99.0)], RESETS, 99.0, True, False)
     monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: hist)
     monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
-    fin_db._CACHES.clear()
-    c = finance_paths.context(FinanceStore(world), None, now=NOW, lanes=finance.lanes_of(world.reg),
-                              finance_task=finance_paths.finance_epic(world.reg))
-    assert "tier-5x" not in [x["key"] for x in c["cards"]]
-    assert c["sub"]["ok"] is False and c["sub"]["no_burn"] is True
-    html = templates.get_template("finance/_paths_subscription.html").render({**c, "reg": world.reg})
-    assert "Not enough readings to tell" in html
-    assert "0%" not in html
+    assert "tier-5x" not in cards(world)
+    assert _compute(world).quota_view == {"ok": False, "no_burn": True, "pct": 99.0}
 
 
 def test_headroom_is_dollars_per_point_times_points_left(world, readings):
-    c = paths(world, readings)
-    pf = c["portfolio"]
-    assert pf["left_pct"] == pytest.approx(64) and pf["usd_per_point"] > 0
-    assert pf["headroom"] == pytest.approx(64 * pf["usd_per_point"])
-    assert [r["key"] for r in pf["rows"]] == sorted((r["key"] for r in pf["rows"]),
-                                                    key=lambda k: next(x["avg"] for x in pf["rows"] if x["key"] == k))
-    assert pf["rows"][-1]["running"] == pytest.approx(pf["total"]["avg"])
+    p = _compute(world)
+    assert p.quota_view["pct"] == 36 and p.usd_per_point > 0
+    assert p.headroom == pytest.approx(64 * p.usd_per_point)
 
 
 # ---------------------------------------------------------------- numbering shared with finance_apply
 def test_numbers_and_keys_equal_finance_applys(world, readings):
-    c = paths(world, readings)
+    got = cards(world)
     fin_db._CACHES.clear()
-    for card in c["cards"]:
-        for target in (str(card["number"]), card["key"]):
+    for s in got.values():
+        for target in (str(s.number), s.key):
             out = []
-            finance_apply.run(world, target, "M" if card["kind"] == "resize" else None, out=out.append, now=NOW)
-            assert f"apply {card['number']} ({card['key']})" in out[0], out[0]
-    assert _compute(world).numbers == {x["key"]: x["number"] for x in c["cards"]}
+            finance_apply.run(world, target, "M" if s.kind == "resize" else None, out=out.append, now=NOW)
+            assert f"apply {s.number} ({s.key})" in out[0], out[0]
+    assert _compute(world).numbers == {s.key: s.number for s in got.values()}
 
 
-def test_subset_cards_keep_the_numbers_for_all_projects(world, readings):
-    all_, sub = paths(world, readings), paths(world, readings, ["beta"])
-    nums = {x["key"]: x["number"] for x in all_["cards"]}
-    assert all(nums[x["key"]] == x["number"] for x in sub["cards"])
-    route = sub["cards"][0]
-    assert route["key"] == "route-S-local" and route["n_rows"] == 2 and route["subset_note"] is True
-
-
-# ---------------------------------------------------------------- subset
-def test_fleet_wide_parts_ignore_the_selection(world, readings):
-    all_, sub = paths(world, readings), paths(world, readings, ["beta"])
-    assert sub["subset"] is True
-    assert sub["ladder"][1]["rungs"] == all_["ladder"][1]["rungs"]
-    assert sub["sub"] == all_["sub"]
-    assert sub["score"] == all_["score"]
-
-
-def test_groups_and_portfolio_filter(world, readings):
-    all_, sub = paths(world, readings), paths(world, readings, ["beta"])
-    assert {g["key"] for g in all_["groups"]} == {"alpha", "beta"} and {g["key"] for g in sub["groups"]} == {"beta"}
-    assert sum(g["rows"] for g in all_["groups"]) == all_["n_routable"] == 8
-    assert sub["n_routable"] == 3 and [r["key"] for r in sub["portfolio"]["rows"]] == ["beta"]
-    assert sub["portfolio"]["total"]["rows"] == 3 and sub["summary"]["routed"] == 3
-    assert all(i["href"].startswith("/task/") for g in all_["groups"] for i in g["shown"])
-
-
-def test_group_rows_carry_the_suggestion(world, readings):
-    g = next(g for g in paths(world, readings)["groups"] if g["key"] == "alpha")
-    assert g["n_sugg"] == 5 and g["saving"] > 0 and len(g["shown"]) == finance_paths.GROUP_ROWS
-    assert g["left"] == g["rows"] - finance_paths.GROUP_ROWS
-    top = g["shown"][0]
-    assert top["route"] == "Local Qwen first" and top["then_up"] and top["src"] == "label"
-
-
-def test_subscription(world, readings):
-    s = paths(world, readings)["sub"]
-    assert s["ok"] and s["plus"] == 100 and s["ended"] >= 1 and s["capped"] >= 1
-    assert s["verdict"] in ("Stay on 5x", "Consider 20x") and s["cash_after"] == pytest.approx(s["cash"] + 100)
-
-
-# ---------------------------------------------------------------- drill-down counts
-def list_count(db, href):
-    """How many rows /list shows for the link: the same Filters and the same counting function as the list page."""
-    q = {k: v[0] for k, v in parse_qs(urlparse(href).query).items()}
-    day = lambda k: date.fromisoformat(q[k]) if q.get(k) else None  # noqa: E731
-    f = Filters(project=q.get("project"), kind=q.get("kind"), lane=q.get("lane"), likely=q.get("likely"),
-                size=q.get("size"), phase=q.get("phase"),
-                costed=q.get("costed") == "1", routable=q.get("routable") == "1", done_month=q.get("done_month"),
-                timed=q.get("timed") == "1", has_cost=q.get("has_cost") == "1", done_after=day("done_after"),
-                done_before=day("done_before"), done_on=day("done_on"))
-    return db.counts(replace(f, state=None))[q.get("state", "all")]
-
-
-@pytest.mark.parametrize("sel", [None, ["alpha"], ["beta"], ["alpha", "beta"]])
-def test_every_link_lists_the_rows_it_counts(world, readings, sel):
-    c = paths(world, readings, sel)
-    assert len(c["figures"]) > 10
-    for fig in c["figures"]:
-        assert list_count(world, fig["href"]) == fig["rows"], fig["href"]
-
-
-def test_link_forms(world, readings):
-    c = paths(world, readings)
-    assert c["summary"]["routed_href"] == "/list?routable=1"
-    rung = c["ladder"][1]["rungs"][0]
-    assert rung["n_href"] == "/list?lane=Local+Qwen&size=S&state=done&kind=task"
-    card = c["cards"][0]
-    assert card["parts"][0]["href"] == "/list?size=S&likely=Claude+Code+Sonnet&routable=1"
-    assert card["parts"][0]["n"] == card["n_rows"] == 7
-    assert c["groups"][0]["href"] == f"/list?project={c['groups'][0]['key']}&routable=1"
-    sub = paths(world, readings, ["alpha", "beta"])
-    assert sub["portfolio"]["total"]["href"] == "/list?project=alpha%2Cbeta&routable=1"
-
-
-def test_every_nonempty_count_has_a_link(world, readings):
-    c = paths(world, readings)
-    assert all(r["n_href"] for t in c["ladder"] for r in t["rungs"] if r["n"])
-    assert all(r["n_href"] is None for t in c["ladder"] for r in t["rungs"] if not r["n"])
-    assert all(g["href"] for g in c["groups"])
+def test_subset_suggestions_keep_the_numbers_for_all_projects(world, readings):
+    all_, sub = cards(world), cards(world, ["beta"])
+    assert all(all_[k].number == s.number for k, s in sub.items())
+    assert next(iter(sub)) == "route-S-local" and len(sub["route-S-local"].rows) == 2
 
 
 # ---------------------------------------------------------------- finance_apply
@@ -357,20 +236,6 @@ def test_resize_applies_the_size(world, readings, db):
     assert far["size"] == "M"
 
 
-def test_no_project_rows_link_through_project_none(world, readings, db):
-    # task 1621 (alpha review): the route group and portfolio row of rows without a project had no link.
-    db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief, status, project, size, labels)"
-               " VALUES ('t', 'alpha', 'loose', 'b', 'queued', NULL, 'S', ARRAY['lane:sonnet'])")
-    c = paths(world, readings)
-    group = next(g for g in c["groups"] if g["key"] is None)
-    row = next(r for r in c["portfolio"]["rows"] if r["key"] is None)
-    for fig in (group, row):
-        assert fig["href"] and "project=none" in fig["href"], fig
-        assert list_count(world, fig["href"]) == fig["rows"] == 1
-    for fig in c["figures"]:
-        assert list_count(world, fig["href"]) == fig["rows"], fig["href"]
-
-
 def test_unknown_suggestion_and_a_value_where_none_is_wanted(world, readings):
     out = []
     assert finance_apply.run(world, "99", out=out.append, now=NOW) == 2 and "Current suggestions" in out[0]
@@ -398,73 +263,9 @@ def test_never_runs_as_the_web_role(capsys):
     assert "never runs as taskdesk_app" in capsys.readouterr().out
 
 
-# ---------------------------------------------------------------- the page
-@pytest.fixture
-def client(world, readings, tmp_path, monkeypatch):
-    monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path))
-    app = create_app()
-    app.state.db = world
-    app.dependency_overrides[deps.require_login] = lambda: "owner"
-    return TestClient(app)
-
-
-def test_page_renders(client, world):
-    r = client.get("/finance/paths")
-    assert r.status_code == 200, r.text
-    html = r.text
-    for title in ("The ladder, per size", "Suggestions", "Practice scorecard", "Subscription", "Route the open rows",
-                  "All routed rows by project", "Portfolio", "Portfolio table", "How this is computed",
-                  "Comment <code>apply N</code> here", "1 · route-S-local", "apply sets label lane:local on",
-                  "estimate (main-agent use not metered)"):
-        assert title in html, title
-    assert "being built" not in html and "/static/css/finance_paths.css" in html
-    assert f'hx-get="/notes/task/{world.ids["epic"]}"' in html
-    assert "To take it: comment <code>apply 1</code> below." in html
-    assert re.search(r'<a href="/task/\d+">#\d+</a>', html)
-
-
-def test_page_subset_says_so(client):
-    html = client.get("/finance/paths?project=beta").text
-    assert "fleet-wide" in html.lower() and "Selected projects only" in html
-
-
-def test_no_finance_view_says_being_built(client):
-    for path in ("/finance", "/finance/risk", "/finance/paths"):
-        assert "being built" not in client.get(path).text, path
-
-
+# ---------------------------------------------------------------- the epic setting
 def test_epic_id_is_the_registry_setting():
     reg = Registry(settings={"finance_epic": "1584"})
     assert finance_paths.finance_epic(reg) == 1584
     assert finance_paths.finance_epic(Registry()) == 0
     assert finance_paths.finance_epic(Registry(settings={"finance_epic": "x"})) == 0
-
-
-def test_no_epic_hides_the_apply_section(world, readings):
-    seeded = world.reg  # read before the swap: the loader must not read the cache it replaces
-    world.registry_cache = RegistryCache(lambda: replace(seeded, settings={}))
-    c = paths(world, readings)
-    assert c["finance_task"] == 0
-    from taskdesk.ui import templates  # the template hides the comment box at 0
-    html = templates.get_template("finance/_paths_suggestions.html").render({**c, "reg": world.reg})
-    assert "/notes/task/" not in html and "comment-box" not in html
-
-
-def test_css_has_no_hex_colours_and_templates_no_literals():
-    text = (CSS / "finance_paths.css").read_text()
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", text) and not re.search(r"\brgba?\(", text)
-    for path in (ROOT / "taskdesk" / "templates" / "finance").glob("_paths_*.html"):
-        assert not re.search(r"#[0-9a-fA-F]{6}\b|\brgba?\(", path.read_text()), path.name
-
-
-def test_scorecard_points_at_the_suggestion_numbers(world, readings):
-    c = paths(world, readings)
-    local = next(r for r in c["score"] if r["id"] == "local")
-    assert local["apply"] == [{"n": 1, "key": "route-S-local"}]
-    assert next(r for r in c["score"] if r["id"] == "review")["apply"] == [{"n": 4, "key": "review-verdict"}]
-    assert next(r for r in c["score"] if r["id"] == "sizing")["apply"] == [{"n": 5, "key": "resize"}]
-    rev = next(r for r in c["score"] if r["id"] == "review")
-    assert (rev["n"], rev["without"]) == (1, 1)
-    # one count for "above their size's P90": the scorecard's equals the resize card's rows (alpha review)
-    resize = next(s for s in _compute(world).fleet if s.key == "resize")
-    assert next(r for r in c["score"] if r["id"] == "sizing")["far"] == len(resize.apply["rows"])

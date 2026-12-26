@@ -81,15 +81,13 @@ Every time is relative to the moment of loading, so the screens look current. Da
 like the Calendar. The app formats a few times in the time zone of the server (task history) or of the database session
 (the hand-off list of `/graph/now`), so set both `TZ` and `PGTZ` as above.
 
-One exception: Finance Risk compares the project `books` before and after a fixed date (2026-12-14, in
-`taskdesk/finance_risk.py`). The five "before" rows are never dated after 2026-12-13, so their age grows as time
-passes, and Spend counts "since" that date.
+One exception: the five "before" rows of the project `books` are never dated after 2026-12-13, so their age grows as
+time passes. They fed a before-and-after comparison that no page shows any more (task 2797).
 
 On the first days of a month the current month's figures and the month view are thin.
 
 ## What SQL cannot give
 
 The quota readings and power use come from Prometheus. Without it, these say that there is no reading, and no data is
-faked for them: the quota panel of Finance Risk, the subscription comparison of Finance Paths, the 7-day window on
-Finance Spend, Finance Usage, and the quota resets on the Calendar. `tests/e2e/preview.py` answers for Prometheus with
+faked for them: the quota suggestions of Finance Planned (it says "not enough readings to tell"), Finance Usage, and the quota resets on the Calendar. `tests/e2e/preview.py` answers for Prometheus with
 invented readings. The Wiki page needs a folder of notes (`TASKDESK_WIKI_DIR`), for example a copy of `wiki/`.

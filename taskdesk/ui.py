@@ -62,7 +62,7 @@ NAV_ITEMS = (
 # What the More menu holds: (group, ((label, address), ...)). Grafana (when configured) joins System, and the
 # theme switch and Sign out make up Appearance, in base.html.
 MORE_GROUPS = (
-    ("Money", (("Spend", "/finance"), ("Risk", "/finance/risk"), ("Paths", "/finance/paths"),
+    ("Money", (("Spend", "/finance"), ("Planned", "/finance/planned"),
                ("Efficiency", "/finance/efficiency"))),
     ("System", (("Scheduled jobs", "/scheduled"),)),
 )

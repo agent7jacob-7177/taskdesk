@@ -219,8 +219,7 @@ with sync_playwright() as p:
           hrefs == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki", None], hrefs)
     # task 1592: the Finance switcher keeps its box on its views (task 2713: Usage is not one of them)
     boxes = {}
-    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths"),
-                       ("/finance/efficiency", "Efficiency")):
+    for path, name in (("/finance", "Spend"), ("/finance/planned", "Planned"), ("/finance/efficiency", "Efficiency")):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".fviews").bounding_box()
         boxes[path] = tuple(round(bb[k]) for k in ("x", "y", "width", "height"))
@@ -228,7 +227,7 @@ with sync_playwright() as p:
         check(f"finance {path}: projects menu is left of the switcher",
               pg.locator("#finance-projects").count() == 0 or
               pg.locator("#finance-projects").bounding_box()["x"] < bb["x"])
-    check("finance switcher keeps its box across Spend, Risk and Paths", len(set(boxes.values())) == 1, boxes)
+    check("finance switcher keeps its box across Spend, Planned and Efficiency", len(set(boxes.values())) == 1, boxes)
     pg.goto(BASE + "/graph/now"); pg.wait_for_timeout(1800)
     check("main agent now: switcher marks the view", pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN_NAME} now")
     check("main agent now: rail renders", pg.locator("svg.frail").count() == 1 and pg.locator("svg.frail .fecg").count() == 2)
@@ -664,9 +663,9 @@ with sync_playwright() as p:
     check("calendar past day: count = /list total it links to", list_total(cp) == n_cal, (n_cal, list_total(cp), href))
     cp.close()
 
-    # 12. Finance (tasks 1592-1595, 2507): Spend, Risk, Paths, Usage, Efficiency — dark desktop & phone, light desktop, switcher position,
+    # 12. Finance (tasks 1592-1595, 2507, 2797): Spend, Planned, Usage, Efficiency — dark desktop & phone, light desktop, switcher position,
     #     phone overflow, drill-down /list counts, comments panel
-    VIEWS = (("spend", "/finance"), ("risk", "/finance/risk"), ("paths", "/finance/paths"), ("usage", "/finance/usage"),
+    VIEWS = (("spend", "/finance"), ("planned", "/finance/planned"), ("usage", "/finance/usage"),
              ("efficiency", "/finance/efficiency"))
     for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
         fp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
@@ -685,7 +684,7 @@ with sync_playwright() as p:
                           style=".bnav { position: static !important; }")
         shown = {k: v for k, v in boxes.items() if k != "usage"}
         same = all(shown.values()) and all(box == shown["spend"] for box in shown.values())
-        check(f"finance {dev}: switcher x/y/width identical on Spend, Risk, Paths, Efficiency", same, boxes)
+        check(f"finance {dev}: switcher x/y/width identical on Spend, Planned, Efficiency", same, boxes)
         check(f"finance {dev}: Usage is titled Usage and has no switcher",
               boxes["usage"] is None and fp.goto(BASE + "/finance/usage") is not None
               and fp.locator("main h1").first.inner_text() == "Usage", boxes["usage"])
@@ -747,9 +746,12 @@ with sync_playwright() as p:
         check("finance spend: choosing projects keeps ?by=model",
               "by=model" in dp.url and "project=" in dp.url, dp.url)
 
-    # comments panel on Paths: a textarea inside /notes/task/1584 is visible
+    # Planned (task 2797): the old addresses lead to it; the note box is /notes/task/1584's thread
+    dp.goto(BASE + "/finance/risk?project=taskdesk"); dp.wait_for_timeout(800)
+    check("finance planned: /finance/risk leads to it and keeps the projects",
+          dp.url.endswith("/finance/planned?project=taskdesk"), dp.url)
     dp.goto(BASE + "/finance/paths"); dp.wait_for_timeout(2000)
-    check("finance paths: comments panel loads (#1584's thread; the walk never types in it)",
+    check("finance planned: comments panel loads (#1584's thread; the walk never types in it)",
           dp.locator(".comments textarea[name=body]").count() >= 1 and
           dp.locator(".comments textarea[name=body]").first.is_visible())
 

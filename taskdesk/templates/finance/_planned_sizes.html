@@ -1,0 +1,26 @@
+{% from "finance/_macros.html" import money, pct %}
+<section class="fsec">
+  <div class="fh"><h2>Who gets a task first</h2>
+    {% if sizes %}<p>By size, from <a class="num" href="{{ done_href }}">{{ done_n }}</a> finished task{{ "" if done_n == 1 else "s" }}{{ " of all projects" if subset }}. The rule the queue follows.</p>{% endif %}</div>
+  <div class="pl-list">
+    {% if sizes %}
+    <table class="pl-t">
+      <thead><tr><th>Size</th><th>Goes first to</th><th class="r">Right first time</th><th class="r">Expected cost</th><th class="r">{{ alone }} only</th><th class="r">Open now</th></tr></thead>
+      <tbody>
+      {% for s in sizes %}
+      <tr>
+        <th scope="row">{{ s.size }}</th>
+        <td>{% if s.split %}Split into smaller tasks first{% else %}{{ s.goes or "–" }}{% if s.then %}, then {{ s.then }}{% endif %}{% if s.thin %} <small>few tasks so far</small>{% endif %}{% endif %}</td>
+        <td class="r">{{ pct(s.first_pass) }}</td>
+        <td class="r">{{ money(s.cost) }}</td>
+        <td class="r">{{ money(s.alone) }}</td>
+        <td class="r">{% if s.href %}<a class="num" href="{{ s.href }}">{{ s.open }}</a>{% else %}0{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="pl-r pl-empty">No finished task yet to judge by.</p>
+    {% endif %}
+  </div>
+</section>

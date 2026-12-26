@@ -2,7 +2,7 @@
 
 The owner asked for "a page in Task Desk (and the app) to show the usage stats": subscriptions, quota windows and
 metered usage that until now were only on the Grafana dashboard. The plan was approved on 2026-12-21 (plan row 1792):
-a fourth Finance view next to Spend, Risk and Paths. Read this page before working on any of tasks 1795-1800. Where a
+a fourth Finance view next to Spend, Risk and Paths (now Planned). Read this page before working on any of tasks 1795-1800. Where a
 brief and this page differ, this page wins. If something here is impossible, stop and say so in your result.
 
 **Status:** built and live (tasks 1794-1800, 2026-12-21).
