@@ -7,13 +7,13 @@
 <div class="wiki">
   {% if backend %}
   <div class="wlisthead">
-    <p class="wbackend">{{ results|length }} result{{ "" if results|length == 1 else "s" }} for “{{ q }}” · answered by {{ backend }}</p>
+    <p class="wbackend">{{ "first " if capped else "" }}{{ results|length }} result{{ "" if results|length == 1 else "s" }} for “{{ q }}” · answered by {{ backend }}</p>
     <a class="chip{{ ' on' if show_all else '' }}" href="/wiki/search?q={{ q|urlencode }}{{ '' if show_all else '&all=1' }}">{{ "Hide archive and raw sources" if show_all else "Include archive and raw sources" }}</a>
   </div>
   {% if results %}
   <ul class="wresults">
     {% for r in results %}
-    <li><a href="{{ r.href }}">{{ r.title }}</a><small class="mono">{{ r.path }}</small><p>{{ r.snippet }}</p></li>
+    <li><a href="{{ r.href }}">{{ r.title }}</a><small class="mono">{{ r.path }}</small><p>{% for text, is_match in r.snippet %}{% if is_match %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</p></li>
     {% endfor %}
   </ul>
   {% else %}

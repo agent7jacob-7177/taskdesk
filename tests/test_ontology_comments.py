@@ -1,7 +1,7 @@
 """049_ontology_comments.sql (task 2437): ontology table and column comments, idempotent on re-load."""
 import re
 
-from tests.conftest import SCHEMA, SQL_DIR
+from conftest import SCHEMA, SQL_DIR
 
 MIGRATION = SQL_DIR / "049_ontology_comments.sql"
 

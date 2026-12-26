@@ -39,6 +39,7 @@
 .wresults li > a { display: block; font-weight: 600; }
 .wresults small { display: block; color: var(--mut); font-size: var(--fs-xs); }
 .wresults p { margin-top: 4px; font-size: var(--fs-md); }
+.wresults mark { background: var(--acc-bg); color: var(--on-acc); padding: 0 3px; border-radius: var(--r-xs); }
 
 @media (max-width: 719.98px) {
   .wmd { padding: 14px; }

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from conftest import DSN
+from conftest import get_dsn
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -50,7 +50,7 @@ def test_guard_refuses_objects_no_run_made():
 
 def test_guard_refuses_the_test_database(schema):
     """The database the tests run in holds Task Desk objects: refused, and nothing is written."""
-    with psycopg.connect(inline_service(DSN), autocommit=True) as conn:
+    with psycopg.connect(inline_service(get_dsn()), autocommit=True) as conn:
         with pytest.raises(shots.Refused):
             shots.guard(conn)
         assert shots.read_marker(conn) is None
@@ -60,15 +60,16 @@ def test_guard_refuses_the_test_database(schema):
 def scratch_database():
     """A database of its own; skipped where the role may not create one, and never for a service= DSN (the default
     is a live database's service)."""
-    if "service=" in DSN:
+    dsn = get_dsn()
+    if "service=" in dsn:
         pytest.skip("creates a database: only with an explicit PG_TEST_DSN")
     name = f"taskdesk_shots_test_{os.getpid()}"
-    with psycopg.connect(DSN, autocommit=True) as admin:
+    with psycopg.connect(dsn, autocommit=True) as admin:
         if not admin.execute("SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()[0]:
             pytest.skip("the test role may not create a database")
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         try:
-            yield make_conninfo(DSN, dbname=name)
+            yield make_conninfo(dsn, dbname=name)
         finally:
             admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
 

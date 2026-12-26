@@ -65,13 +65,10 @@ def _post(url: str, message: dict, session: str | None, deadline: float) -> tupl
 
 
 def _clean(snippet: str) -> str:
-    """QMD numbers the snippet's lines and starts with a diff-style '@@' line; show only the text."""
-    lines = []
-    for line in snippet.splitlines():
-        line = re.sub(r"^\d+: ?", "", line).strip()
-        if line and not line.startswith(("@@ ", "# 📊")) and line != "---":
-            lines.append(line)
-    return " ".join(lines)[:240]
+    """QMD numbers the snippet's lines and starts with a diff-style '@@' line; keep only the file's own lines.
+    ``wiki.plain`` takes the Markdown out of them."""
+    lines = (re.sub(r"^\d+: ?", "", line).strip() for line in snippet.splitlines())
+    return "\n".join(line for line in lines if line and not line.startswith(("@@ ", "# 📊")))
 
 
 def search(url: str, text: str, limit: int = 20, timeout: float = 5.0,
