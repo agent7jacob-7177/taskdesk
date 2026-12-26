@@ -1,4 +1,71 @@
-/* Wiki screen (task 841). Colours come from tokens.css only. */
+/* Wiki screen (task 841, front page task 2727). Colours come from tokens.css only. */
+
+/* ---------- front page (/wiki) ---------- */
+.whome { width: 100%; min-width: 0; padding-bottom: 28px; }
+.wabout { color: var(--mut); font-weight: 550; }
+
+.wsearch {
+  width: 100%; height: 52px; padding: 0 16px; gap: 10px;
+  border-radius: var(--r-lg); font-size: 15px; margin-bottom: 14px;
+}
+.wsearch .wkbd { margin-left: auto; }
+
+.wgrid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.wside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.wcard {
+  background: var(--surf); border-radius: var(--r-lg); padding: 14px 16px;
+  box-shadow: var(--shadow-card); min-width: 0;
+}
+.wlab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.wlab h2 { font-size: var(--fs-sm); font-weight: 650; color: var(--mut); letter-spacing: 0; line-height: 1.35; }
+.wsub { font-size: var(--fs-xs); color: var(--mut); }
+.wempty { color: var(--mut); font-size: var(--fs-md); padding: 4px 0; }
+
+.wchg {
+  display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--bd);
+}
+.wlab + .wchg { border-top: 0; padding-top: 4px; }
+.wchg time { color: var(--mut); font-size: var(--fs-sm); padding-top: 2px; }
+.wchg-b { min-width: 0; }
+.wmsg { display: block; font-weight: 600; font-size: var(--fs-base); overflow-wrap: anywhere; }
+.wpages { display: flex; flex-wrap: wrap; gap: 3px 16px; margin-top: 3px; }
+.wpages a { color: var(--acc); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.wmore { color: var(--mut); font-size: var(--fs-sm); }
+.wfile { display: block; font-weight: 600; font-size: var(--fs-base); color: var(--tx); overflow-wrap: anywhere; }
+.wfile:hover { color: var(--acc); text-decoration: none; }
+.wpath { display: block; color: var(--mut); font-size: var(--fs-xs); margin-top: 2px; overflow-wrap: anywhere; }
+
+.wpin {
+  display: block; padding: 9px 0; border-top: 1px solid var(--bd);
+  color: var(--tx); font-size: var(--fs-base); overflow-wrap: anywhere;
+}
+.wlab + .wpin { border-top: 0; padding-top: 4px; }
+.wpin:hover { color: var(--acc); text-decoration: none; }
+
+.wfold {
+  display: block; padding: 10px 0; border-top: 1px solid var(--bd);
+  color: var(--tx); overflow-wrap: anywhere;
+}
+.wlab + .wfold { border-top: 0; padding-top: 4px; }
+.wfold b { display: block; font-weight: 600; font-size: var(--fs-base); }
+.wfold small { display: block; color: var(--mut); font-size: var(--fs-sm); margin-top: 2px; }
+.wfold:hover { text-decoration: none; }
+.wfold:hover b { color: var(--acc); }
+
+@media (max-width: 719.98px) {
+  .whome { display: flex; flex-direction: column; gap: 12px; padding-bottom: 20px; }
+  .whome > .topbar { display: contents; }
+  .wabout { order: 10; align-self: flex-start; }
+  .wsearch { margin-bottom: 0; }
+  .wsearch .wkbd { display: none; }
+  .wgrid { grid-template-columns: 1fr; gap: 12px; }
+  .wside { gap: 12px; }
+  .wchg { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* ---------- pages, folder listings and search ---------- */
 .wiki { width: 100%; max-width: 900px; min-width: 0; padding-bottom: 24px; }
 
 .wcrumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; font-size: var(--fs-md); }
@@ -27,7 +94,7 @@
 /* Markdown tables (.wtable) are styled in components.css: the attachment viewer renders them too (task 1646). */
 
 .wlisthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 8px; }
-.wlist ul, .wresults { list-style: none; padding: 0; background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg); }
+.wlist ul, .wresults { list-style: none; padding: 0; background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
 .wlist li + li, .wresults li + li { border-top: 1px solid var(--bd); }
 .wlist li a { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: var(--tx); }
 .wlist li a:hover { background: var(--surf2); text-decoration: none; }

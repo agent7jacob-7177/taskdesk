@@ -74,12 +74,12 @@ A task edits only its own files. Shared files are owned by one task and are not 
 
 ## Wiki
 
-Read-only view of the notes folder in `TASKDESK_WIKI_DIR` (optional). Task Desk never writes, pulls or runs git there. Without the variable, or when the folder is missing, `/wiki` answers 200 with a short page that says no wiki folder is configured, and wiki search and wiki attachments stay quiet.
+Read-only view of the notes folder in `TASKDESK_WIKI_DIR` (optional). Task Desk never writes or pulls there (the front page runs read-only `git log` with fixed arguments, `--` before paths, no shell and a 3 s limit, cached 60 s per folder; when the folder is not a git clone, `git` is missing or too slow, it lists the newest files by date). Without the variable, or when the folder is missing, `/wiki` answers 200 with a short page that says no wiki folder is configured, and wiki search and wiki attachments stay quiet.
 
 | Method and path | Returns |
 |---|---|
-| `GET /wiki` | `index.md` |
-| `GET /wiki/{path}` | a `.md` page, or a folder: its `README.md` and a listing (`?all=1` adds `_Archive`, `00_Raw_Sources`) |
+| `GET /wiki` | front page (`templates/wiki/home.html`): search first, what changed, pinned (`entity_settings` `wiki_pins`), top folders (`Goal:` or first sentence of each `README.md`), and "About this wiki" (`README.md`) |
+| `GET /wiki/{path}` | a `.md` page (including `index.md` and `README.md`), or a folder: its `README.md` and a listing (`?all=1` adds `_Archive`, `00_Raw_Sources`) |
 | `GET /wiki/search?q=&all=1` | search results (so a top folder named `search` could not be browsed) |
 | `GET /wiki-file/{path}` | `.png .jpg .jpeg .gif .svg .pdf` only; SVG with a locked-down CSP, as an attachment |
 

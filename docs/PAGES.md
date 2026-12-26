@@ -245,6 +245,18 @@ Each piece adds what it did differently, and why.
 - `tests/e2e/live_motion.py` selects newer visible facts (`#104`, `#102`) for the fact-follow checks because older
   facts fall under `+N more` at `1440x900` after the L2 font-size and board-height changes.
 
+### B7 (task 2727): Wiki
+
+- "About this wiki" opens `/wiki/README.md` and is left out when the wiki folder has no `README.md`. On desktop and
+  tablet it sits at the top right; on a phone it moves below Folders so search, what changed, pinned and folders stack
+  at the top.
+- Each top folder shows the `# ` heading of its `README.md`, falling back to its directory name when none is present.
+  Its summary is cut at a word boundary to at most 90 characters.
+- `Pinned` supports an optional `"path | name"` label per line in `entity_settings` (`wiki_pins`) and drops missing or
+  unsafe paths.
+- `What changed` shows up to 7 commits (or newest files when `git log` is unavailable or times out); commits touching
+  only `README.md`, `index.md`, `log.md` or hidden folders are skipped.
+
 ### A2 (task 2713): navigation
 
 - **More** has a fourth group, Tasks (List, Projects), because nothing else links to those two pages until B6 puts them
