@@ -241,7 +241,7 @@ documents (no server or database).
 `GET /live/wall` (tasks 2496, 2497) is the page for a TV: no app chrome, and nothing to click but its two buttons. It
 reads the same two
 routes on the same timing, and shows "not live" in red after 30 s without an answer. Its clock and times are in the
-server's time zone.
+server's time zone. It loads `wall_tokens.css` and `live_wall.css`, no sheet of the pages.
 
 - Top: name, date, `counts` (running, waiting, to review, blocked, done in the last hour) and a clock. Left: the first
   half of the machines (those `/live` has boxes for, in the data's order). Middle: back for review, waiting, and "No

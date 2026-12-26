@@ -1,4 +1,4 @@
-/* Live flow wall view (tasks 2496, 2497). Tokens only. Every size is in --u, 1 % of the height, or less on a
+/* Live flow wall view (tasks 2496, 2497). Colours from wall_tokens.css only. Every size is in --u, 1 % of the height, or less on a
    window narrower than 16:9 (a laptop), so that the whole width fits; live_wall.js computes the same unit. No text is under 2. live_wall.js sets the heights of the headings, cards and gaps (its sizes are in the
    same unit). For old TV browsers: no flex gap, inset, min(), clamp() or color-mix(). */
 :root { --u: 1vh; }

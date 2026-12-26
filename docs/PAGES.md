@@ -203,3 +203,14 @@ Each piece adds what it did differently, and why.
 - A worker's name is its own label (`entity_workers.label`); only the agents named in it are replaced, and a worker that is also a Finance lane's key shows that lane's label.
 - An avatar's tooltip is "label · key"; its colour still follows the key.
 - Changed beyond the named files, for the same rule: the finance, flow and live text builders, event history, notes and attachments.
+
+### L1 (task 2707): the wall's own style sheets
+
+- The clock wall's copy of the dial rules is `static/css/wall_clock.css`. A change to the dial in `flow.css` now reaches
+  `/graph/clock` only; a mark added to `_clock_dial.html` needs a rule in both (`tests/test_wall_css.py` says so).
+- The walls loaded no `base.css`, `components.css`, `graph.css` or `live.css`, so there was nothing else to cut.
+- `wall_tokens.css` holds only the values the walls read, not all of `tokens.css`.
+- `tests/e2e/wall_check.py` and `page_shots.py` are unchanged.
+- Gap, there before and left as it was (the wall must not change): at 1470x923 the 1-hour clock wall cuts its bottom
+  right corner when "last from you" names a day ("Fri 21:53"): the line is wider than the corner. `page_shots.py` does
+  not report it.

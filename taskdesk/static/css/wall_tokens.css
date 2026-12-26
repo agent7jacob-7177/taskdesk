@@ -1,0 +1,99 @@
+/* The wall screens' own colours and sizes (/live/wall, /graph/clock/wall): a copy of the values they took from
+   tokens.css, so that restyling the pages cannot change what hangs on the wall (docs/PAGES.md "The wall keeps
+   working"). Change a value here only when the wall itself is meant to change.
+   Theme: no data-theme attribute = Auto (dark, or light when the system prefers light);
+   data-theme="dark" / "light" = what the address asked for (?theme=). */
+
+/* ---------- theme-independent ---------- */
+:root {
+  --font-sans: "Noto Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "DejaVu Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r-pill: 99px;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --c: var(--hold);
+}
+
+/* ---------- dark (default) ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #0c0e14;
+  --surf: #141722;
+  --surf2: #1b1f2d;
+  --surf3: #232839;
+  --bd: #272c3d;
+  --tx: #e8eaf2;
+  --mut: #9aa2b8;
+  --acc: #9a8bff;
+  --needs: #f6b445;
+  --todo: #5ea6ff;
+  --prog: #9a8bff;
+  --hold: #8f99ae;
+  --prob: #ff7676;
+  --done: #3fcf8e;
+  --pc-0: #9a8bff;
+  --pc-1: #5ea6ff;
+  --pc-3: #63dba0;
+  --pc-4: #f2cc4d;
+  --pc-5: #f59a66;
+  --pc-6: #ff7db8;
+}
+
+/* ---------- light: asked for ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f4f9;
+  --surf: #ffffff;
+  --surf2: #f6f7fb;
+  --surf3: #eceef5;
+  --bd: #dfe3ee;
+  --tx: #191c28;
+  --mut: #565e76;
+  --acc: #5a49e0;
+  --needs: #8a5200;
+  --todo: #1a5fbf;
+  --prog: #5a49e0;
+  --hold: #555e72;
+  --prob: #bb2d2d;
+  --done: #0b7547;
+  --pc-0: #5a49e0;
+  --pc-1: #1a5fbf;
+  --pc-3: #0b7547;
+  --pc-4: #7d6000;
+  --pc-5: #a84d14;
+  --pc-6: #b8236f;
+}
+
+/* ---------- light: Auto and the system prefers light (keep identical to the block above) ---------- */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #f3f4f9;
+    --surf: #ffffff;
+    --surf2: #f6f7fb;
+    --surf3: #eceef5;
+    --bd: #dfe3ee;
+    --tx: #191c28;
+    --mut: #565e76;
+    --acc: #5a49e0;
+    --needs: #8a5200;
+    --todo: #1a5fbf;
+    --prog: #5a49e0;
+    --hold: #555e72;
+    --prob: #bb2d2d;
+    --done: #0b7547;
+    --pc-0: #5a49e0;
+    --pc-1: #1a5fbf;
+    --pc-3: #0b7547;
+    --pc-4: #7d6000;
+    --pc-5: #a84d14;
+    --pc-6: #b8236f;
+  }
+}
+
+/* ---------- state colour: sets --c ---------- */
+.s-needs { --c: var(--needs); }
+.s-todo { --c: var(--todo); }
+.s-prog { --c: var(--prog); }
+.s-hold { --c: var(--hold); }
+.s-prob { --c: var(--prob); }
+.s-done { --c: var(--done); }

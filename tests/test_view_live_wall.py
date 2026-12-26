@@ -33,7 +33,7 @@ def test_page_has_its_own_files_no_app_chrome_and_no_inline_script(app):
     response = get(app, "/live/wall")
     assert response.status_code == 200
     html = response.text
-    for part in ('href="/static/css/tokens.css"', 'href="/static/css/live_wall.css"',
+    for part in ('href="/static/css/wall_tokens.css"', 'href="/static/css/live_wall.css"',
                  'src="/static/js/live_wall.js" defer', 'data-utc-offset="',
                  'src="/static/js/live_wall_motion.js" defer', 'src="/static/js/wall.js" defer',
                  'data-wall-full', 'href="/live"'):
@@ -73,6 +73,6 @@ def test_css_uses_tokens_its_own_class_names_and_nothing_new():
     assert not re.search(r"color-mix|\bgap:|\binset:|\b(min|max|clamp)\(|(?<!max-)aspect-ratio", css)
     classes = set(re.findall(r"\.([a-z][\w-]*)", css))
     classes -= {"idle", "on"}  # set by wall.js
-    assert classes and all(name.startswith(("lw-", "s-")) for name in classes), sorted(classes)  # s-*: tokens.css
+    assert classes and all(name.startswith(("lw-", "s-")) for name in classes), sorted(classes)  # s-*: wall_tokens.css
     sizes = [float(n) for n in re.findall(r"font(?:-size)?:[^;}]*?calc\(([\d.]+) \* var\(--u\)\)", css)]
     assert sizes and min(sizes) >= 2
