@@ -389,9 +389,9 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
     words = {"grant": "leased by", "take": "taken over by"}
     newest = {r["key"]: r for r in sorted(snap.lease_events, key=lambda r: r["at"])
               if r["at"] >= since and r["event"] in words and r["kind"] != "model"}
-    for r in newest.values():
+    for r in newest.values():  # an agent signs a lease with its machine's key, whichever lane works
         facts.append({"at": iso(r["at"]), "subject": r["key"], "link": words[r["event"]],
-                      "object": names.label(r["agent"]) if r["agent"] else r["agent"],
+                      "object": names.machine(r["agent"]) if r["agent"] else r["agent"],
                       "task": None, "state": "needs", "machine": r["host"], "kinds": ["Resource"]})
     facts.sort(key=lambda f: f["at"], reverse=True)
     return facts[:MAX_FACTS]

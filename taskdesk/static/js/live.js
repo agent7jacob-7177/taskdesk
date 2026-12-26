@@ -340,7 +340,8 @@
       }
       for (const lease of leased) {
         const chip = el("span", "lv-chip s-needs", lease.kind);
-        const holder = doc.agents.find((a) => a.key === lease.agent);
+        // An agent signs a lease with its machine's key: the machine's name comes first, as in the facts.
+        const holder = [...doc.hosts, ...doc.agents].find((a) => a.key === lease.agent);
         chip.title = `${lease.work}: ${lease.resource} leased by `
           + (holder && holder.label !== holder.key ? `${holder.label} (${holder.key})` : lease.agent);
         chips.push(chip);

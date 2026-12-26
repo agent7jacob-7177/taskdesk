@@ -1,5 +1,6 @@
 """Live flow read layer (task 2455, docs/LIVE.md): the pure rules, the reads and the two routes."""
 import datetime as dt
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -218,6 +219,17 @@ def test_facts_tell_one_pick_up_once_and_the_hand_back():
         ("gpu:box-b", "leased by", "beta"),
         ("Task 1", "picked up by", "Local model on box-b"),
     ]
+
+
+def test_a_lease_is_held_by_the_machine_not_by_its_lane():
+    """The key "alpha" is a machine and a lane: a hand-over names the lane, a lease the machine."""
+    entities = replace(ENTITIES, agents=[{**agent("alpha", runs_on="alpha"), "label": "alpha · local"}],
+                       hosts=[{"key": "alpha", "label": "alpha", "role": "lane", "power": "always_on"}])
+    doc = live.build(live.Snapshot(
+        now=NOW, tasks=[row(1, "alpha")], entities=entities, events=[event(1, 1, "released", 5)],
+        lease_events=[{"at": ago(minutes=20), "key": "gpu:alpha", "kind": "gpu", "host": "alpha", "agent": "alpha",
+                       "event": "grant"}]))
+    assert [(f["link"], f["object"]) for f in doc["facts"]] == [("queued on", "alpha · local"), ("leased by", "alpha")]
 
 
 @pytest.mark.parametrize("kind,why,label", [
