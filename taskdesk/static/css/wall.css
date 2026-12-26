@@ -1,4 +1,4 @@
-/* <main agent> clock wall view (task 1114): a full-screen monitor page, the owner's layout B. Tokens only. The dial stays a
+/* <main agent> clock wall view (task 1114): a full-screen monitor page, the owner's layout B. Colours from wall_tokens.css only. The dial stays a
    square in the middle, as tall as the screen, and the stats sit in the corners beside it.
    Task 1357 (tested in Safari at MacBook sizes): corner text never wraps. Its sizes are in --u, which is 1vh
    while a corner has the room for its widest line (26u) and shrinks with the corner after that; the dial gives up

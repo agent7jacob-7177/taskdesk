@@ -1,12 +1,12 @@
-"""Every class the clock, its wall view and the now view give an element has a CSS rule. An SVG shape whose rule is
+"""Every class the clock and the now view give an element has a CSS rule. An SVG shape whose rule is
 gone renders black, and no other test looks at colours: removing two views once took the clock rules along (task 2684)
 """
 import re
 from pathlib import Path
 
 APP = Path(__file__).parent.parent / "taskdesk"
-TEMPLATES = ("_clock_dial.html", "_clock_live.html", "_clock_wall_live.html", "_now_live.html")
-STYLES = ("flow.css", "graph.css", "wall.css", "base.css", "components.css")
+TEMPLATES = ("_clock_dial.html", "_clock_live.html", "_now_live.html")  # the wall: test_wall_css.py
+STYLES = ("flow.css", "graph.css", "base.css", "components.css")
 HOOKS = {"fnow"}  # names the block only, no rule of its own
 
 

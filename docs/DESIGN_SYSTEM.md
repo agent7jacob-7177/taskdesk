@@ -12,6 +12,7 @@ uv run python -c "from taskdesk.ui import templates; print(templates.get_templat
 | File | What it holds |
 |---|---|
 | `taskdesk/static/css/tokens.css` | every colour, radius, shadow, size, timing and font stack; dark and light; `.s-*` and `[data-pc]` mappings |
+| `taskdesk/static/css/wall_tokens.css` | the two wall screens' own copy of the values they use; `tokens.css` does not reach them (`docs/PAGES.md`) |
 | `taskdesk/static/css/base.css` | reset, typography, shell layout (sidebar; top bar and bottom nav below 720px), focus ring, keyframes, reduced motion |
 | `taskdesk/static/css/components.css` | the components below |
 | `taskdesk/static/js/theme.js` | loaded in `<head>` without `defer`; applies the saved theme before first paint |

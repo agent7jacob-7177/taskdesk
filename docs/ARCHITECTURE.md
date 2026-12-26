@@ -43,7 +43,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `taskdesk/views/wiki.py`, `taskdesk/wiki.py`, `taskdesk/qmd.py`, `templates/wiki/`, `static/css/wiki.css`, `tests/test_view_wiki.py` | 841 wiki | see Wiki |
 | `taskdesk/views/graph.py`, `templates/graph/page.html`, `static/css/graph.css`, `static/js/graph.js`, `tests/test_view_graph.py`, the design archive | 976 graph | see Graph tab; `graph.css` also styles the view switcher |
 | `taskdesk/flow_db.py`, the `handoff` filter in `db.py` (`HANDOFF_TASKS`) and `views/list.py` | 1029 flow data | see Main-agent flow views |
-| `taskdesk/flow.py`, `taskdesk/views/flow.py`, `templates/graph/_views.html`, `now.html`, `_now_live.html`, `inout.html`, `lanes.html`, `_lanes_live.html`, `clock.html`, `_clock_live.html`, `_clock_dial.html`, `clock_wall.html`, `_clock_wall_live.html`, `static/css/flow.css`, `static/css/wall.css`, `static/js/clock.js`, `static/js/wall.js`, `static/js/flowpick.js`, `tests/test_flow_layout.py`, `tests/test_view_flow.py`, the design archive | 1030, 1031, 1033, 1034, 1099, 1114, 1251, 1286, 1304, 1312 flow views | see Main-agent flow views. Adding `taskdesk.views.flow` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
+| `taskdesk/flow.py`, `taskdesk/views/flow.py`, `templates/graph/_views.html`, `now.html`, `_now_live.html`, `inout.html`, `lanes.html`, `_lanes_live.html`, `clock.html`, `_clock_live.html`, `_clock_dial.html`, `clock_wall.html`, `_clock_wall_live.html`, `static/css/flow.css`, `static/css/wall.css`, `static/css/wall_tokens.css`, `static/css/wall_clock.css`, `static/js/clock.js`, `static/js/wall.js`, `static/js/flowpick.js`, `tests/test_flow_layout.py`, `tests/test_view_flow.py`, the design archive | 1030, 1031, 1033, 1034, 1099, 1114, 1251, 1286, 1304, 1312 flow views | see Main-agent flow views. Adding `taskdesk.views.flow` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | `taskdesk/scheduled_db.py`, `taskdesk/views/scheduled.py`, `templates/scheduled/`, `static/css/scheduled.css`, `tests/test_view_scheduled.py` | 1517 scheduled page | see Scheduled page. Adding `taskdesk.views.scheduled` to `ROUTER_MODULES` in `app.py` was the one line outside these files (plus the nav entry in `base.html` and the task panel's dates and jobs block in `views/task.py`, `templates/task/_panel.html`). |
 | `taskdesk/live.py`, `live_db.py`, `views/live.py`, `tests/test_live.py`, `docs/LIVE.md` | 2455 live flow read layer | see `docs/LIVE.md` (state rules, JSON shape, files of the later pieces). Adding `taskdesk.views.live` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | `docs/PAGES.md` | phase 19 contract | What each page and element is for, navigation, names, the look, the wall rule, and which files each piece of phase 19 owns. Read it before changing any page |
@@ -54,7 +54,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 
 **Routers are picked up automatically.** `app.py` imports each module in `ROUTER_MODULES` if it exists and includes its `router` (a `fastapi.APIRouter`). To add a screen, create the module; do not edit `app.py`.
 
-**Per-screen CSS and JS** are linked from the screen's own template through the `head` block of `base.html`. Screen CSS uses only the custom properties defined in `tokens.css`: no new hex colours in screen files.
+**Per-screen CSS and JS** are linked from the screen's own template through the `head` block of `base.html`. Screen CSS uses only the custom properties defined in `tokens.css`: no new hex colours in screen files. The two wall screens are the exception: they load their own copy of the colours, sizes and dial rules (`wall_tokens.css`, `wall_clock.css`, `wall.css`, `live_wall.css`) and no sheet of the pages (task 2707, `docs/PAGES.md` "The wall keeps working").
 
 ## Settings (`taskdesk/config.py`)
 
@@ -505,7 +505,8 @@ Two older views, <main agent> lanes and <main agent> week, showed the same hand-
   `tests/test_flow_layout.py`). Reads are in `flow_db.FlowStore` (`events`, `items`, `overlapping`,
   `collector`, `strip`, `script_runs`). Lane colours are token classes in `static/css/flow.css`: `l-you` (`--pc-1`,
   the owner: messages, Task Desk, asks to the owner), `l-peer` (`--pc-4`), `l-cli` (`--pc-5`), `l-cc` (`--pc-6`), `l-qwen`
-  (`--pc-3`), `l-sub` (`--pc-0`), `l-sched` (`--hold`).
+  (`--pc-3`), `l-sub` (`--pc-0`), `l-sched` (`--hold`). The clock wall has its own copy of these and of the dial's rules in
+  `static/css/wall_clock.css`: a change to the dial in `flow.css` reaches `/graph/clock` only.
 - **<main agent> now** covers the last 24 hours plus half an hour of room right of now (local time, `TASKDESK_TZ`,
   default `America/New_York`). Arrivals (desktop, terminal, chat, Task Desk, peer agents) are dots above
   the main agent's line. Scheduled runs are ticks on the line (tall = agent runs, short = no-model scripts), and the line
