@@ -17,7 +17,7 @@
       {% if waits %}
       <h2 class="ny-lab">Work waits for these</h2>
       {% for item in waits %}
-      <a class="ny-li" href="{{ item.href }}" hx-get="{{ item.href }}" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true" data-item-key="{{ item.key }}"{% if item.key == selected_key %} aria-selected="true"{% endif %}>
+      <a class="ny-li" href="{{ item.href }}" hx-get="{{ item.href }}" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true" data-item-key="{{ item.key }}"{% if item.key == selected_key %} aria-current="true"{% endif %}>
         <span class="ny-li-t">{{ item.title }}</span>
         <span class="ny-li-m">
           {% if item.blocks %}<em class="ny-waits">{{ item.waits_text }}</em>{% endif %}
@@ -32,7 +32,7 @@
       {% if later %}
       <h2 class="ny-lab">When you have time</h2>
       {% for item in later %}
-      <a class="ny-li" href="{{ item.href }}" hx-get="{{ item.href }}" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true" data-item-key="{{ item.key }}"{% if item.key == selected_key %} aria-selected="true"{% endif %}>
+      <a class="ny-li" href="{{ item.href }}" hx-get="{{ item.href }}" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true" data-item-key="{{ item.key }}"{% if item.key == selected_key %} aria-current="true"{% endif %}>
         <span class="ny-li-t">{{ item.title }}</span>
         <span class="ny-li-m">
           <span class="ny-proj" title="{{ item.project_name }}">{{ short_name(item.project_name) or item.project }}</span>

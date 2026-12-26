@@ -27,7 +27,7 @@
   transition: background var(--t-fast), border-color var(--t-fast);
 }
 .ny-li:hover { background: var(--surf2); text-decoration: none; }
-.ny-li[aria-selected="true"] {
+.ny-li[aria-current="true"] {
   border-color: var(--needs);
   background: color-mix(in srgb, var(--needs) 9%, var(--surf));
 }

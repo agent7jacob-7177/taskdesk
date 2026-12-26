@@ -20,9 +20,9 @@
     inbox.classList.toggle("open", opened);
     document.querySelectorAll(".ny-list .ny-li").forEach(function (el) {
       if (key && el.getAttribute("data-item-key") === key) {
-        el.setAttribute("aria-selected", "true");
+        el.setAttribute("aria-current", "true");
       } else {
-        el.removeAttribute("aria-selected");
+        el.removeAttribute("aria-current");
       }
     });
   }
@@ -71,7 +71,7 @@
     var link = ev.target.closest && ev.target.closest(".ny-list .ny-li");
     if (!link) { return; }
     document.querySelectorAll(".ny-list .ny-li").forEach(function (el) {
-      if (el === link) { el.setAttribute("aria-selected", "true"); } else { el.removeAttribute("aria-selected"); }
+      if (el === link) { el.setAttribute("aria-current", "true"); } else { el.removeAttribute("aria-current"); }
     });
   });
 
@@ -155,7 +155,7 @@
     if (!items.length) { return; }
     var cur = -1;
     for (var i = 0; i < items.length; i++) {
-      if (items[i].getAttribute("aria-selected") === "true") { cur = i; break; }
+      if (items[i].getAttribute("aria-current") === "true") { cur = i; break; }
     }
     var next = cur < 0 ? 0 : (ev.key === "ArrowDown" ? Math.min(items.length - 1, cur + 1) : Math.max(0, cur - 1));
     if (next === cur && cur >= 0) {
@@ -164,7 +164,7 @@
     }
     ev.preventDefault();
     items.forEach(function (el, idx) {
-      if (idx === next) { el.setAttribute("aria-selected", "true"); } else { el.removeAttribute("aria-selected"); }
+      if (idx === next) { el.setAttribute("aria-current", "true"); } else { el.removeAttribute("aria-current"); }
     });
     items[next].focus({ preventScroll: true });
     items[next].scrollIntoView({ block: "nearest" });

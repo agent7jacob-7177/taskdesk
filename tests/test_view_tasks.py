@@ -101,7 +101,7 @@ class NeedsList(HTMLParser):
         elif tag == "a" and "ny-li" in cls:
             self._in_item = True
             row = {"href": a.get("href"), "hx_get": a.get("hx-get"), "key": a.get("data-item-key"),
-                   "selected": a.get("aria-selected") == "true", "title": "", "waits": "", "asks": "", "ago": ""}
+                   "selected": a.get("aria-current") == "true", "title": "", "waits": "", "asks": "", "ago": ""}
             self.items.append(row)
             if self._group is not None:
                 self.groups.setdefault(self._group, []).append(row)
