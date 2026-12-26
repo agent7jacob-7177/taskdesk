@@ -20,7 +20,7 @@ href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML"
 {%- endmacro %}
 {# follows task-changed with the query that produced this view #}
 <div hidden id="list-refresh" hx-get="{{ self_url }}" hx-trigger="task-changed from:body" hx-target="#list-body" hx-swap="innerHTML"></div>
-{% for name in ("project", "phase", "assignee", "kind", "week", "origin", "handoff", "due", "scheduled", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after", "done_before", "efficiency", "accepted", "predicted", "pred_part") %}
+{% for name in ("project", "phase", "assignee", "kind", "week", "origin", "handoff", "due", "scheduled", "queued", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after", "done_before", "efficiency", "accepted", "predicted", "pred_part") %}
 {% if chosen[name] %}<input type="hidden" form="list-search" name="{{ name }}" value="{{ chosen[name] }}">{% endif %}
 {% endfor %}
 {% if state != "all" %}<input type="hidden" form="list-search" name="state" value="{{ state }}">{% endif %}
@@ -43,6 +43,7 @@ href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML"
   {% if date_counts.overdue or chosen.due == "overdue" %}{{ filter_chip("Overdue (" ~ date_counts.overdue ~ ")", url(due="" if chosen.due == "overdue" else "overdue"), on=chosen.due == "overdue") }}{% endif %}
   {% if date_counts["7d"] or chosen.due == "7d" %}{{ filter_chip("Due in 7 days (" ~ date_counts["7d"] ~ ")", url(due="" if chosen.due == "7d" else "7d"), on=chosen.due == "7d") }}{% endif %}
   {% if date_counts.scheduled or chosen.scheduled %}{{ filter_chip("Scheduled (" ~ date_counts.scheduled ~ ")", url(scheduled="" if chosen.scheduled else "1"), on=chosen.scheduled == "1") }}{% endif %}
+  {% if chosen.queued %}{{ filter_chip("Queued ×", url(queued=""), on=True) }}{% endif %}
   {% if chosen.done_on %}{{ filter_chip("Finished on " ~ chosen.done_on ~ " ×", url(done_on=""), on=True) }}{% endif %}
   {% if chosen.lane %}{{ filter_chip("Lane: " ~ chosen.lane ~ " ×", url(lane=""), on=True) }}{% endif %}
   {% if chosen.likely %}{{ filter_chip("Likely: " ~ chosen.likely ~ " ×", url(likely=""), on=True) }}{% endif %}

@@ -11,7 +11,7 @@ from taskdesk import deps
 from taskdesk.app import create_app
 from taskdesk.config import Settings
 from taskdesk.db import Database
-from taskdesk.views.board import pause_end
+from taskdesk.views.board import lane_state, pause_end
 
 COLUMNS = ["needs", "todo", "prog", "hold", "prob", "done"]
 LABELS = ["Needs you", "To do", "In progress", "On hold", "Problem", "Done (7 days)"]
@@ -394,3 +394,123 @@ def test_pause_end(monkeypatch, until, text):
     monkeypatch.setenv("TASKDESK_TZ", "America/New_York")
     now = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
     assert pause_end(until and dt.datetime(*until, tzinfo=dt.UTC), now) == text
+
+
+# -- lanes strip (task 1470) ----------------------------------------------------------------------
+
+LANES = ["alpha", "beta", "gamma", "delta"]  # the demo registry's agents of kind agent, in its sort order
+MIN = dt.timedelta(minutes=1)
+NOW = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
+
+
+@pytest.mark.parametrize("paused, inbox, run, power, state", [
+    (True, 0, 0, "always_on", "paused"),
+    (False, 2, None, "always_on", "up"),
+    (False, 40, 2, "always_on", "up"),        # silent inbox, but the running task beats
+    (False, None, 2, None, "up"),
+    (False, 3, None, "always_on", "stale"),
+    (False, 15, None, "on_demand", "stale"),
+    (False, None, 10, "always_on", "stale"),  # no inbox row: the task's heartbeat
+    (False, 16, None, "on_demand", "off"),
+    (False, 16, None, "always_on", "down"),
+    (False, 16, None, None, "down"),          # a host that is not recorded
+    (False, 20, 10, "always_on", "down"),     # the inbox row counts, not an older task heartbeat
+    (False, None, None, "on_demand", "unknown"),
+])
+def test_lane_state(paused, inbox, run, power, state):
+    assert lane_state(NOW, paused=paused, inbox_at=None if inbox is None else NOW - inbox * MIN,
+                      run_heartbeat_at=None if run is None else NOW - run * MIN, power=power) == state
+
+
+@pytest.fixture
+def lanes(db, pause):
+    """A clean strip: no heartbeats, pauses or host rows of the lanes. Returns ``beat(agent, minutes_ago)``."""
+    def clean():
+        db.execute("DELETE FROM agent_heartbeats")
+        db.execute("DELETE FROM entity_hosts WHERE key = ANY(%s)", (LANES,))
+
+    def beat(agent, minutes_ago):
+        db.execute("INSERT INTO agent_heartbeats (agent, component, at) "
+                   "VALUES (%s, 'inbox', now() - make_interval(mins => %s))", (agent, minutes_ago))
+    clean()
+    yield beat
+    clean()
+
+
+def strip(client, path="/board"):
+    """Lane key -> the markup of its item."""
+    html = client.get(path).text
+    return dict(re.findall(r'<li class="lane is-\w+" data-lane="([^"]+)">(.*?)</li>', html, re.S))
+
+
+def text(item):
+    return " ".join(re.sub(r"<[^>]*>", " ", item).split())
+
+
+def test_strip_of_lanes_without_any_data(client, lanes):
+    found = strip(client)
+    assert list(found) == LANES
+    assert [text(found[k]) for k in LANES] == [f"unknown {k}" for k in LANES]
+    assert "<a " not in "".join(found.values())
+
+
+def test_strip_on_the_page_and_in_the_poll_above_the_tabs(client, lanes):
+    for path in ("/board", "/board/columns", "/board?assignee=alpha&q=nothing"):
+        html = client.get(path).text
+        assert html.index('id="columns"') < html.index('class="lanes" aria-label="Lanes"') < html.index('class="ptabs"')
+        assert list(strip(client, path)) == LANES
+
+
+def test_strip_states_from_heartbeats_and_host_power(client, db, lanes):
+    db.execute("INSERT INTO entity_hosts (key, label, os, role, power) "
+               "VALUES ('delta', 'd', 'linux', 'x', 'on_demand')")
+    lanes("alpha", 0)
+    lanes("beta", 8)
+    lanes("gamma", 60)
+    lanes("delta", 60)
+    assert [text(v).split(" ")[0] for v in strip(client).values()] == ["up", "stale", "down", "off"]
+    assert text(strip(client)["delta"]) == "off (part-time) delta"
+
+
+def test_strip_running_task_and_last_claim(client, data, db, lanes):
+    old = make(data, "older", "alpha")
+    new = make(data, 'say "<script>x</script>"', "alpha")
+    for task, ago in ((old, "2 hours"), (new, "12 minutes")):
+        db.execute("UPDATE agent_tasks SET status = 'running', started_at = now() - %s::interval, "
+                   "heartbeat_at = now() - interval '1 hour' WHERE id = %s", (ago, task))
+        db.execute("INSERT INTO agent_task_events (task_id, at, kind, actor) "
+                   "VALUES (%s, now() - %s::interval, 'claimed', 'alpha')", (task, ago))
+    db.execute("UPDATE agent_tasks SET heartbeat_at = now() WHERE id = %s", (old,))  # any of them beating: up
+    item = strip(client)["alpha"]
+    assert text(item) == f"up alpha #{new} last claim 12 min ago"
+    assert f'href="/task/{new}"' in item and f'hx-get="/task/{new}"' in item
+    assert 'hx-target="#panel"' in item and 'hx-swap="innerHTML"' in item
+    assert "<script>" not in item and 'title="say &#34;&lt;script&gt;x&lt;/script&gt;&#34;"' in item
+
+
+def test_strip_queued_count_equals_the_linked_list(client, data, db, lanes):
+    make(data, "one", "alpha")
+    requeued = make(data, "requeued", "alpha")  # shows as in progress, still queued
+    db.execute("UPDATE agent_tasks SET started_at = now() WHERE id = %s", (requeued,))
+    make(data, "gate", "alpha", kind="gate")
+    make(data, "other lane", "beta")
+    set_status(db, make(data, "finished", "alpha"), "done")
+    item = strip(client)["alpha"]
+    assert "2 queued" in text(item)
+    href = re.search(r'<a class="queued" href="([^"]+)"', item).group(1).replace("&amp;", "&")
+    page = client.get(href).text
+    assert len(re.findall(r'<tr id="row-\d+"', page)) == 2
+    assert f'id="row-{requeued}"' in page and "Queued ×" in page
+    assert '<input type="hidden" form="list-search" name="queued" value="1">' in page
+
+
+def test_strip_pauses_and_model_down(client, db, lanes, pause):
+    lanes("alpha", 0)
+    pause("alpha", None, "model unavailable: no answer")  # by a person: says nothing about the model
+    db.execute("INSERT INTO agent_lane_pause (agent, paused_until, reason, actor) VALUES "
+               "('beta', now() + interval '1 hour', 'model unavailable: no answer', 'dispatcher:beta'), "
+               "('gamma', now() - interval '1 minute', 'model unavailable', 'dispatcher:gamma')")
+    found = strip(client)
+    assert text(found["alpha"]) == "paused alpha"
+    assert text(found["beta"]) == "paused beta model down"
+    assert text(found["gamma"]) == "unknown gamma"

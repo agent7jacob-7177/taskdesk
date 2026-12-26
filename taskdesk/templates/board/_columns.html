@@ -1,13 +1,35 @@
 {# Board columns. Swapped whole (outerHTML) by the poll, the task-changed event and the filter form.
    Context: columns [{key, label, count, questions, cards, more_href}] (questions: open agent questions,
    Needs you only; count includes them), shown (column the phone starts on), query, pauses [{label, until, reason}]
-   (paused lanes, normally none). #}
+   (paused lanes, normally none), lanes (views.board._lanes: one item per agent). #}
 {% from "components/macros.html" import task_card, question_card, empty_state %}
 <div id="columns" class="bwrap" data-shown="{{ shown }}"
      hx-get="/board/columns{{ '?' ~ query if query }}" hx-trigger="every 10s, task-changed from:body" hx-swap="outerHTML">
   {% for p in pauses %}
   <div class="lane-pause" role="status">Paused: {{ p.label }} until {{ p.until }} ({{ p.reason }})</div>
   {% endfor %}
+  {% if lanes %}
+  <ul class="lanes" aria-label="Lanes">
+    {% for lane in lanes %}
+    <li class="lane is-{{ lane.state }}" data-lane="{{ lane.key }}">
+      <i aria-hidden="true"></i><span class="st">{{ lane.words }}</span> <b>{{ lane.label }}</b>
+      {% if lane.model_down %}
+      <span class="model">model down</span>
+      {% endif %}
+      {% if lane.task_id %}
+      {% set href = "/task/%d"|format(lane.task_id|int) %}
+      <a class="run" href="{{ href }}" title="{{ lane.task_title }}" hx-get="{{ href }}" hx-target="#panel" hx-swap="innerHTML" hx-push-url="true">#{{ lane.task_id }}</a>
+      {% endif %}
+      {% if lane.queued %}
+      <a class="queued" href="{{ lane.queued_href }}">{{ lane.queued }} queued</a>
+      {% endif %}
+      {% if lane.claimed %}
+      <span class="claim">last claim {{ lane.claimed }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   <div class="ptabs" role="tablist" aria-label="Board columns">
     {% for col in columns %}
     <button type="button" role="tab" class="s-{{ col.key }}" data-show="{{ col.key }}" aria-controls="col-{{ col.key }}"
