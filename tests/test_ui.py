@@ -49,7 +49,7 @@ def test_base_renders_the_shell():
     assert re.findall(r'<a class="navlink" href="([^"]+)"', html) == [
         "/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
     assert html.count('<details class="menu navmore">') == 2
-    for label in ("Money", "Spend", "Risk", "Paths", "Efficiency", "System", "Scheduled jobs", "Grafana", "Appearance"):
+    for label in ("Money", "Spend", "Planned", "Efficiency", "System", "Scheduled jobs", "Grafana", "Appearance"):
         assert label in html
     for href in ("/list", "/projects"):  # moved into Tasks switcher in B6
         assert f'<a href="{href}">' not in html
