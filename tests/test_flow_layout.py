@@ -14,6 +14,7 @@ from taskdesk.flow import (
     X1,
     _ang,
     _fade,
+    centre_name_px,
     clock,
     duration,
     heartbeat_path,
@@ -297,3 +298,11 @@ def test_task_handoffs_one_row_per_task_newest_first():
     assert rows[0]["status"] == "back · 1h 00m" and rows[1]["status"] == "still out · 4h 00m"
     by_n = {a["n"]: a for a in chart["arcs"]}
     assert all(by_n[r["n"]] is r for r in rows)  # a row is its arc, so the two light up together
+
+
+def test_the_clock_centre_shrinks_only_a_name_wider_than_the_ring():
+    narrowest = 84 - 6  # the smallest centre disc minus the ring's inset
+    assert centre_name_px("Headquarters", narrowest) is None  # 12 letters fit as styled
+    long = centre_name_px("Headquarters two", narrowest)
+    assert long < 18 and len("Headquarters two") * 0.61 * long <= 135
+    assert centre_name_px("Headquarters two", 150) is None  # a wider ring holds it

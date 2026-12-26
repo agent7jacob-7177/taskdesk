@@ -20,6 +20,7 @@ from taskdesk import deps
 from taskdesk.db import Database
 from taskdesk.flow import (
     CLOCK_WINDOWS,
+    centre_name_px,
     clock,
     duration,
     lane_bars,
@@ -47,7 +48,7 @@ def _now() -> dt.datetime:
 
 
 def freshness(collector: dict, main: str) -> str:
-    """The collector line; *main* names the main agent (Registry.main_name)."""
+    """The collector line; *main* names the main agent's machine, where the collector runs."""
     if collector["at"] is None:
         return f"The flow collector on {main} has not reported yet."
     age = collector["age_s"]
@@ -56,13 +57,17 @@ def freshness(collector: dict, main: str) -> str:
                                            if collector["stale"] else ".")
 
 
+def _main_host(reg: Registry) -> str:
+    return reg.host_label(reg.main.key) if reg.main else reg.main_name
+
+
 def now_context(db: Database, reg: Registry, animate: bool) -> dict:
     store = FlowStore(db)
     now = _now()
     start = now - dt.timedelta(hours=24)  # the last 24 hours, with half an hour of room right of "now"
     end = now + dt.timedelta(minutes=30)
     chart = rail(store.events(start, end), store.items(start, end, open_since=now - dt.timedelta(days=35)), start, now,
-                 end, flow_lanes=reg.flow_lanes)
+                 end, flow_lanes=reg.flow_lanes, name=reg.host_label)
     collector = store.collector(now)
     counts = store.strip()
     open_cli = sum(1 for a in chart["arcs"] if a["open"] and a["lane"] == "cli")
@@ -75,7 +80,7 @@ def now_context(db: Database, reg: Registry, animate: bool) -> dict:
         {"label": "Subagents out", "n": open_sub, "href": None, "cls": "l-sub"},
     ]
     return {"chart": chart, "bars": lane_bars(chart), "strip": strip, "collector": collector, "reg": reg,
-            "freshness": freshness(collector, reg.main_name), "animate": animate, "refresh_s": REFRESH_S,
+            "freshness": freshness(collector, _main_host(reg)), "animate": animate, "refresh_s": REFRESH_S,
             "day": now.strftime("%a %b %-d"), "handoffs": task_handoffs(chart)}
 
 
@@ -121,7 +126,7 @@ def clock_context(db: Database, reg: Registry, window: str = "24h", theme: str =
     start = now - dt.timedelta(days=1)
     end = now + dt.timedelta(minutes=1)
     chart = clock(store.events(start, end), store.overlapping(start, end, now - OPEN_SINCE), now, window,
-                  flow_lanes=reg.flow_lanes)
+                  flow_lanes=reg.flow_lanes, name=reg.host_label)
     collector = store.collector(now)
     w = None if window == "24h" else window
     t = None if theme == "dark" else theme
@@ -129,7 +134,8 @@ def clock_context(db: Database, reg: Registry, window: str = "24h", theme: str =
                 "page": "/graph/clock" + _query(window=None if k == "24h" else k),
                 "wall": "/graph/clock/wall" + _query(window=None if k == "24h" else k, theme=t)}
                for k, label in CLOCK_WINDOW_LABELS.items()]
-    return {"chart": chart, "collector": collector, "freshness": freshness(collector, reg.main_name), "reg": reg,
+    chart["name_px"] = centre_name_px(reg.main_name, chart["ring_r"])
+    return {"chart": chart, "collector": collector, "freshness": freshness(collector, _main_host(reg)), "reg": reg,
             "refresh_s": REFRESH_S,
             "scripts": store.script_runs(now - dt.timedelta(seconds=CLOCK_WINDOWS[window]), now),
             "window": window, "windows": windows, "live_href": "/graph/clock/live" + _query(window=w),

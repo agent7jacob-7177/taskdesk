@@ -77,7 +77,8 @@ def cell_view(rate: finance.Rate, top_cost: float, lanes: finance.Lanes) -> dict
         "level": 0 if rate.lane not in lanes.pool or not rate.cost or not top_cost
         else round(100 * min(1, rate.cost / top_cost)),
         "tone": "" if fp is None else "good" if fp >= 95 else "warn" if fp >= finance.FIRST_PASS_FLOOR else "bad",
-        "title": f"{rate.lane} · size {rate.size} · " + (fv.plural(rate.n, "done row") if rate.n else "no done rows"),
+        "title": f"{lanes.name(rate.lane)} · size {rate.size} · "
+                 + (fv.plural(rate.n, "done row") if rate.n else "no done rows"),
         "href": None,
     }
 
@@ -244,7 +245,7 @@ def p90_ticks(curves: dict, lanes: finance.Lanes) -> dict:
     ticks = sorted((c.p90, ln) for ln, c in curves.items() if c.n_done >= K and c.p90 is not None)
     out = [{"lane": ln, "colour": fv.lane_colour(ln, lanes), "hours": h, "row": i,
             "x": 100 * min(h, TICK_AXIS_H) / TICK_AXIS_H, "over": h > TICK_AXIS_H,
-            "text": f"{ln} · {fmt_hours(h)}"} for i, (h, ln) in enumerate(ticks)]
+            "text": f"{lanes.name(ln)} · {fmt_hours(h)}"} for i, (h, ln) in enumerate(ticks)]
     return {"ticks": out, "rows": len(out), "axis": TICK_AXIS_H,
             "marks": [{"x": 100 * h / TICK_AXIS_H, "text": f"{h} h"} for h in range(0, int(TICK_AXIS_H) + 1, 2)]}
 

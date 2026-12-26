@@ -178,7 +178,7 @@ def test_fields_grid(client, data, db):
     assert re.findall(r'<span class="lab">([^<]+)</span>', values["Labels"]) == ["backup", "db"]
     assert "owner/repo#20" in values["Repo"]
     assert short_time(datetime(2026, 12, 1, 22, 1, tzinfo=UTC)) in values["Created"]
-    assert values["Worker"] == "Claude Code" and "$1.50" in values["Cost"]
+    assert values["Worker"] == '<span title="Claude Code">Claude Code</span>' and "$1.50" in values["Cost"]
     assert 'class="proj"' in page and "Ops" in page  # project pill
 
 
@@ -303,7 +303,7 @@ def test_history_sentence_for_each_event_kind(client, data, db, kind, detail, se
     assert describe({"kind": kind, "detail": detail, "actor": "alpha"})["text"] == sentence
     timeline = section(panel(client, task_id), f"history-{task_id}")
     escaped = sentence.replace("<", "&lt;").replace(">", "&gt;")
-    assert f'<span class="evs"><b>alpha</b> {escaped}</span>' in timeline
+    assert f'<span class="evs"><b title="alpha">alpha</b> {escaped}</span>' in timeline
     assert f'data-kind="{kind}"' in timeline
 
 
@@ -323,7 +323,7 @@ def test_history_marks_owners_events_and_orders_newest_first(client, data, db):
     items = re.findall(r'<li class="ev( mine)?" data-kind="(\w+)">', timeline)
     assert items == [(" mine", "held"), ("", "created")]
     assert '<i aria-hidden="true" class="e-j"></i>' in timeline
-    assert "<b>Alex</b> put the task on hold" in timeline
+    assert '<b title="owner">Alex</b> put the task on hold' in timeline
     assert re.search(r"<time datetime=\"[^\"]+\">[A-Z][a-z]{2} \d{1,2}, \d\d:\d\d</time>", timeline)
 
 
@@ -333,12 +333,25 @@ def test_edited_event_lists_fields_and_folds_the_old_brief(client, data, db):
     assert data.edit(task_id, {"title": "New title", "priority": 5, "brief": "New brief"}, stamp) == "ok"
     timeline = section(panel(client, task_id), f"history-{task_id}")
     entry = re.search(r'<li class="ev mine" data-kind="edited">.*?</li>\s*</ul>.*?</li>', timeline, re.S).group(0)
-    assert "<b>Alex</b> edited the task" in entry
+    assert '<b title="owner">Alex</b> edited the task' in entry
     assert re.findall(r"<li><b>(\w+)</b> (.*?) → (.*?)</li>", entry) == [("title", "Old title", "New title"),
                                                                        ("priority", "0", "5")]
     old = re.search(r'<details class="oldbrief"><summary>.*?</summary><div class="pre">(.*?)</div></details>',
                     entry, re.S)
     assert old and old.group(1) == "Old brief &lt;b&gt;text&lt;/b&gt;"
+
+
+def test_history_names_lanes_and_workers_by_label():
+    label = {"alpha": "Anvil", "beta": "Birch", "local Qwen on beta": "local Qwen on Birch"}.get
+    def text(kind, detail):
+        return describe({"kind": kind, "detail": detail, "actor": "alpha"}, lambda key: label(key, key))["text"]
+
+    assert text("moved", "alpha -> beta: beta is free") == "moved: Anvil -> Birch: beta is free"
+    assert text("started", "local Qwen on beta") == "started work (local Qwen on Birch)"
+    edited = describe({"kind": "edited", "actor": "alpha",
+                       "detail": "assignee: alpha -> beta\ntitle: alpha -> beta"},
+                      lambda key: label(key, key))
+    assert edited["changes"] == [("assignee", "Anvil", "Birch"), ("title", "alpha", "beta")]
 
 
 def test_edited_brief_only(client, data):

@@ -31,11 +31,12 @@
   </div>
   <h2 class="ptitle" id="ptitle-{{ task.id }}" tabindex="-1" autofocus>{{ task.title }}</h2>
   {% if task.locked %}
-  <div class="note run lockmsg" role="note"><b aria-hidden="true"></b>An agent is running this task{% if task.worker or task.claimed_by %} ({{ task.worker or task.claimed_by }}){% endif %}<span class="lk">{{ icon("lock", 12) }}</span></div>
+  {% set worker = task.worker or task.claimed_by %}
+  <div class="note run lockmsg" role="note"><b aria-hidden="true"></b><span{% if worker %} title="{{ worker }}"{% endif %}>An agent is running this task{% if worker %} ({{ worker|lane_label }}){% endif %}</span><span class="lk">{{ icon("lock", 12) }}</span></div>
   {% endif %}
   <div class="pbody">
     <div class="fields" id="fields-{{ task.id }}">
-      {% call prop("Assignee") %}{{ avatar(task.assignee) }} {{ task.assignee }}{% endcall %}
+      {% call prop("Assignee") %}{{ avatar(task.assignee) }} <span title="{{ task.assignee }}">{{ task.assignee|lane_label }}</span>{% endcall %}
       {% call prop("Kind") %}{{ task.kind }}{% endcall %}
       {% call prop("Priority") %}{{ task.priority }}{% endcall %}
       {% call prop("Size") %}{% if task.size %}{{ size_badge(task.size) }}{% else %}<em class="none">none</em>{% endif %}{% endcall %}
@@ -48,7 +49,7 @@
       {% if due_text %}{% call prop("Due") %}<time>{{ due_text }}</time>{% if overdue %} <em class="tg s-prob">overdue</em>{% endif %}{% endcall %}{% endif %}
       {% call prop("Created") %}<time>{{ created }}</time>{% endcall %}
       {% call prop("Updated") %}<time>{{ updated }}</time>{% endcall %}
-      {% if task.worker and task.worker != task.assignee %}{% call prop("Worker") %}{{ task.worker }}{% endcall %}{% endif %}
+      {% if task.worker and task.worker != task.assignee %}{% call prop("Worker") %}<span title="{{ task.worker }}">{{ task.worker|lane_label }}</span>{% endcall %}{% endif %}
       {% if task.cost_usd is not none %}{% call prop("Cost") %}<span class="cost">${{ "%.2f"|format(task.cost_usd|float) }}</span>{% endcall %}{% endif %}
       {% if task.workdir %}{% call prop("Workdir") %}<span class="mono wrap">{{ task.workdir }}</span>{% endcall %}{% endif %}
     </div>
@@ -57,7 +58,7 @@
       {% if prediction.real %}<p>Took <b>{{ prediction.real }}</b>{% if prediction.model %} with {{ prediction.model }}{% endif %}</p>{% endif %}
       {% if prediction.typical %}
       <p>{{ "Expected" if prediction.real or prediction.adjusted else "Usually" }} <b>{{ prediction.typical }}</b>{% if prediction.limit %}, 9 in 10 within <b>{{ prediction.limit }}</b>{% endif %}{% if prediction.model and not prediction.real %} with {{ prediction.model }}{% endif %}</p>
-      {% if prediction.adjusted %}<p class="predmeta">changed by {{ prediction.adjusted_by }}: {{ prediction.reason }}{% if prediction.predicted %} (predicted {{ prediction.before }}){% endif %}</p>
+      {% if prediction.adjusted %}<p class="predmeta" title="{{ prediction.adjusted_by }}">changed by {{ prediction.adjusted_by|host_label }}: {{ prediction.reason }}{% if prediction.predicted %} (predicted {{ prediction.before }}){% endif %}</p>
       {% elif prediction.predicted %}<p class="predmeta">{% if prediction.thin %}rough: only {{ prediction.similar }} similar task{{ "" if prediction.similar == 1 else "s" }}{% else %}from {{ prediction.similar }} similar tasks{% endif %}</p>{% endif %}
       {% endif %}
     </div>
@@ -86,7 +87,7 @@
     {% endif %}
     {% if sched_jobs %}
     <section class="sec" id="sched-{{ task.id }}"><h4>Scheduled jobs <span class="count">{{ sched_jobs|length }}</span></h4>
-      <ul class="dv col">{% for j in sched_jobs %}<li><a href="/scheduled/{{ j.id }}">{{ j.name }}</a> · {{ j.host }} · next {{ j.next }}{% if j.rel %} ({{ j.rel }}){% endif %}</li>{% endfor %}</ul>
+      <ul class="dv col">{% for j in sched_jobs %}<li><a href="/scheduled/{{ j.id }}">{{ j.name }}</a> · <span title="{{ j.host }}">{{ j.host|host_label }}</span> · next {{ j.next }}{% if j.rel %} ({{ j.rel }}){% endif %}</li>{% endfor %}</ul>
     </section>
     {% endif %}
     <section class="sec" id="comments-{{ task.id }}"><h4>Comments</h4><div hx-get="/notes/task/{{ task.id }}" hx-trigger="load" hx-swap="innerHTML"></div></section>
@@ -97,7 +98,7 @@
         <li class="ev{{ ' mine' if ev.mine }}" data-kind="{{ ev.kind }}">
           <i aria-hidden="true"{% if ev.mine %} class="e-j"{% endif %}></i>
           <div class="evb">
-            <div class="evl"><span class="evs"><b>{{ ev.actor }}</b> {{ ev.text }}</span><time datetime="{{ ev.iso }}">{{ ev.at }}</time></div>
+            <div class="evl"><span class="evs"><b title="{{ ev.key }}">{{ ev.actor }}</b> {{ ev.text }}</span><time datetime="{{ ev.iso }}">{{ ev.at }}</time></div>
             {% if ev.changes %}<ul class="chgs">{% for f, old, new in ev.changes %}<li>{% if new or old %}<b>{{ f }}</b> {{ old }} → {{ new }}{% else %}{{ f }}{% endif %}</li>{% endfor %}</ul>{% endif %}
             {% if ev.old_brief is not none %}<details class="oldbrief"><summary>{{ "brief changed: " if ev.changes }}show the previous brief</summary><div class="pre">{{ ev.old_brief }}</div></details>{% endif %}
             {% if ev.note %}<div class="evnote pre">{{ ev.note }}</div>{% endif %}

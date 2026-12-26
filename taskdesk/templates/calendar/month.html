@@ -33,7 +33,7 @@
   </div>
   <div class="leg">
     <span>Lane colours in the bar under each count:</span>
-    {% for l in legend_lanes %}<span><i style="background:var(--pcs-{{ l.colour }})"></i>{{ l.label }}</span>{% endfor %}
+    {% for l in legend_lanes %}<span title="{{ l.key }}"><i style="background:var(--pcs-{{ l.colour }})"></i>{{ l.label }}</span>{% endfor %}
     <span class="grow"></span>
     <span>Cell shade = tasks finished that day
       {%- if has_jobs_hidden %} · nightly backups and the ~{{ high_runs }} daily timer runs are hidden (toggle “Jobs: every run”){% endif %}

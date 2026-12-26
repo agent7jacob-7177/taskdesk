@@ -179,7 +179,7 @@ def test_old_flow_question_on_owners_note_still_edits_to_answer(client, store, d
     n = store.add("my idea", project="demo")
     db.execute("SELECT note_question(%s, 'alpha', 'Which idea?')", (n,))
     li = item(client.get("/notes/project/demo", headers=HX).text, n)
-    assert "alpha asks" in li and "Edit to answer" in li and "/answer" not in li
+    assert "alpha · main asks" in li and "Edit to answer" in li and "/answer" not in li
 
 
 # -- board -------------------------------------------------------------------------------------
@@ -196,7 +196,8 @@ def test_needs_you_lists_question_cards_and_counts_them(client, data, db):
     assert col.index(f'data-question="{pq}"') < col.index(f'data-id="{waiting}"')
     project_card = re.search(rf'<article class="card qcard[^>]*data-question="{pq}".*?</article>', col, re.S).group(0)
     assert 'href="/project/demo#notes"' in project_card and "hx-get" not in project_card
-    assert "<b>alpha</b> asks" in project_card and "x" * 119 + "…" in project_card and "x" * 120 not in project_card
+    assert '<b title="alpha">alpha</b> asks' in project_card
+    assert "x" * 119 + "…" in project_card and "x" * 120 not in project_card
     task_card = re.search(rf'<article class="card qcard[^>]*data-question="{tq}".*?</article>', col, re.S).group(0)
     assert f'hx-get="/task/{t}"' in task_card and 'hx-target="#panel"' in task_card
     assert 'hx-swap="innerHTML"' in task_card and f"#{t}</span> Pick a name" in task_card

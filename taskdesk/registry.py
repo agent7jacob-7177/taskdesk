@@ -9,6 +9,7 @@ The pure modules (flow, finance*, the calendar view) get the lane lists from a `
 build one by hand.
 """
 import logging
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -20,6 +21,16 @@ TTL_S = 60.0
 OWNER_STATE = "needs owner"  # agent_task_dash.state for a task waiting on the owner (031_entity_switch.sql)
 NO_MAIN = "Main agent"  # Graph titles and notes when the registry has no main agent
 NO_OWNER = "the owner"  # prose when the registry has no owner
+
+
+def relabel(text: str, labels: dict[str, str]) -> str:
+    """*text* with every key of *labels* that stands as a whole word replaced by its label: a worker is stored as
+    free text that names its agent ("local Qwen on <key>"). A key inside a longer name (<key>-main) is left alone."""
+    keys = sorted((k for k, label in labels.items() if k and label != k), key=len, reverse=True)
+    if not keys:
+        return text
+    pattern = rf"(?<![\w-])(?:{'|'.join(map(re.escape, keys))})(?![\w-])"
+    return re.sub(pattern, lambda m: labels[m[0]], text)
 
 
 @dataclass(frozen=True)
@@ -102,6 +113,7 @@ class Registry:
     workers: tuple[Worker, ...] = ()
     quota_providers: tuple[QuotaProvider, ...] = ()
     settings: dict[str, str] = field(default_factory=dict)
+    hosts: dict[str, str] = field(default_factory=dict)  # machine key -> its label (entity_hosts)
 
     # -- people --------------------------------------------------------------------------------
     @property
@@ -146,9 +158,33 @@ class Registry:
 
     @property
     def main_name(self) -> str:
-        """The main agent as titles name it ("<main agent> now"): its key, else "Main agent"."""
+        """The main agent as titles and prose name it ("<name> now"): the label of its interactive lane (the agent
+        row of kind 'lane' whose host_key is the main agent), else its key, else "Main agent"."""
         main = self.main
-        return main.key if main else NO_MAIN
+        if not main:
+            return NO_MAIN
+        return next((a.label for a in self.agents if a.kind == "lane" and a.host_key == main.key), main.key)
+
+    def label(self, key: str | None) -> str:
+        """The name shown for an assignee, a lane or a worker (docs/PAGES.md "Names"): the label of the agent, else
+        of the Finance lane, else the person's display name. A key the registry does not know comes back as it is,
+        except that machines and agents named in it (a worker: "local Qwen on <key>") show theirs. "" for no key."""
+        if not key:
+            return ""
+        found = next((a.label for a in self.agents if a.key == key), None)
+        if found is None:
+            found = next((ln.label for ln in self.fin_lanes if ln.key == key), None)
+        if found is None:
+            found = next((p.display for p in self.people if p.key == key), None)
+        return found if found is not None else self._relabel(key)
+
+    def host_label(self, key: str | None) -> str:
+        """The name of a machine, and of whoever signed an event, a note or a file: an agent signs with its machine's
+        key, whichever of its lanes did the work, so its lane's label would name the wrong one. Else as ``label``."""
+        return self.hosts.get(key or "") or self.label(key)
+
+    def _relabel(self, text: str) -> str:
+        return relabel(text, {**{a.key: a.label for a in self.agents}, **self.hosts})
 
     def agent(self, key: str | None) -> Agent | None:
         return next((a for a in self.agents if a.key == key), None)
@@ -200,6 +236,7 @@ def load(conn) -> Registry:
                               " FROM entity_workers ORDER BY label")
         quota = _rows(conn, "SELECT key, match, label, sort FROM entity_quota_providers ORDER BY sort, key")
         settings = _rows(conn, "SELECT key, value FROM entity_settings ORDER BY key")
+        hosts = _rows(conn, "SELECT key, label FROM entity_hosts ORDER BY sort, key")
     return Registry(
         people=tuple(Person(**r) for r in people),
         agents=tuple(Agent(**r) for r in agents),
@@ -209,6 +246,7 @@ def load(conn) -> Registry:
         workers=tuple(Worker(**r) for r in workers),
         quota_providers=tuple(QuotaProvider(**r) for r in quota),
         settings={r["key"]: r["value"] for r in settings},
+        hosts={r["key"]: r["label"] for r in hosts},
     )
 
 

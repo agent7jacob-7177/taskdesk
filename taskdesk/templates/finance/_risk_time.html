@@ -16,7 +16,7 @@
 {% if t.ticks.ticks %}
 <div class="p90s desk-only" role="img" aria-label="P90 hours to done per lane" style="--rows: {{ t.ticks.rows }}">
 <div class="p90-axis">{% for m in t.ticks.marks %}<span style="--x: {{ "%.1f"|format(m.x) }}%">{{ m.text }}</span>{% endfor %}</div>
-<div class="p90-plot">{% for k in t.ticks.ticks %}<i class="p90-t{{ ' over' if k.over }}" style="--x: {{ "%.1f"|format(k.x) }}%; --c: {{ k.colour }}; --r: {{ k.row }}" title="{{ k.lane }} · P90 {{ "%.1f"|format(k.hours) }} h"></i><span class="p90-l" style="--r: {{ k.row }}; --c: {{ k.colour }}">{{ k.text }}{{ " →" if k.over }}</span>{% endfor %}</div>
+<div class="p90-plot">{% for k in t.ticks.ticks %}<i class="p90-t{{ ' over' if k.over }}" style="--x: {{ "%.1f"|format(k.x) }}%; --c: {{ k.colour }}; --r: {{ k.row }}" title="{{ k.lane }}{% if k.lane|lane_label != k.lane %} · {{ k.lane|lane_label }}{% endif %} · P90 {{ "%.1f"|format(k.hours) }} h"></i><span class="p90-l" style="--r: {{ k.row }}; --c: {{ k.colour }}">{{ k.text }}{{ " →" if k.over }}</span>{% endfor %}</div>
 </div>
 <p class="foot desk-only">Ticks: each lane’s P90 hours to done (lanes with {{ thin_k }} or more timed rows). Each lane has its own row, so ticks less than 0.2 h apart never overlap.</p>
 {% endif %}

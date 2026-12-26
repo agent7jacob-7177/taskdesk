@@ -10,7 +10,7 @@
 <div class="sm">
 <span>{% if c.saving %}<b>+{{ money(c.saving) }}</b> <small>expected saving</small>{% else %}<span class="none-v">no saving: {{ c.tag }}</span>{% endif %}</span>
 <span class="conf {{ c.confidence }}">{{ c.confidence }} confidence</span>
-<span>{% if c.parts %}{% if c.parts|length == 1 %}<a class="num" href="{{ c.parts[0].href }}">{{ c.n_rows }}</a>{% else %}{{ c.n_rows }}{% endif %} <small>rows affected{% if c.parts|length > 1 %}: {% for q in c.parts %}<a class="num" href="{{ q.href }}">{{ q.n }}</a> from {{ q.lane }}{{ ", " if not loop.last }}{% endfor %}{% endif %}</small>{% elif c.n_rows %}{{ c.n_rows }} <small>rows affected</small>{% else %}<small>no rows to change</small>{% endif %}</span>
+<span>{% if c.parts %}{% if c.parts|length == 1 %}<a class="num" href="{{ c.parts[0].href }}">{{ c.n_rows }}</a>{% else %}{{ c.n_rows }}{% endif %} <small>rows affected{% if c.parts|length > 1 %}: {% for q in c.parts %}<a class="num" href="{{ q.href }}">{{ q.n }}</a> from <span title="{{ q.lane }}">{{ q.lane|lane_label }}</span>{{ ", " if not loop.last }}{% endfor %}{% endif %}</small>{% elif c.n_rows %}{{ c.n_rows }} <small>rows affected</small>{% else %}<small>no rows to change</small>{% endif %}</span>
 </div>
 <div class="apply">{{ c.apply.lead }}{% if c.apply.ids %} {{ idlist(c.apply) }}{% endif %}.<br>To take it: comment <code>apply {{ c.number }}</code> below.{% if c.subset_note %} <small>With a project selection the card lists only the selected rows; the number is the one for all projects, and applying it acts on all of them.</small>{% endif %}</div>
 </div></article>

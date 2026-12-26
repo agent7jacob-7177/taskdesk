@@ -16,6 +16,8 @@ from taskdesk.views.graph import DAYS, OUTCOMES, STATE_KEY  # noqa: E402
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
 OWNER, MAIN = owner_key(), main_key()  # from the registry
+MAIN_NAME = sql(f"select label from entity_agents where kind = 'lane' and host_key = '{MAIN}'"
+                " order by sort desc, key desc") or MAIN  # Registry.main_name (sql takes the last row)
 WRITE_PATHS = re.compile(r"/task/\d+/(action|edit|deps|preview)|/new\b|/project/[^/]+/edit")
 
 
@@ -286,7 +288,7 @@ with sync_playwright() as p:
               pg.locator("#finance-projects").bounding_box()["x"] < bb["x"])
     check("finance switcher keeps its box across Spend, Risk and Paths", len(set(boxes.values())) == 1, boxes)
     pg.goto(BASE + "/graph/now"); pg.wait_for_timeout(1800)
-    check("main agent now: switcher marks the view", pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN} now")
+    check("main agent now: switcher marks the view", pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN_NAME} now")
     check("main agent now: rail renders", pg.locator("svg.frail").count() == 1 and pg.locator("svg.frail .fecg").count() == 2)
     check("main agent now: refreshes itself every 60 s",
           pg.get_attribute("#flow-now", "hx-trigger") == "every 60s" and pg.get_attribute("#flow-now", "hx-get") == "/graph/now/live")

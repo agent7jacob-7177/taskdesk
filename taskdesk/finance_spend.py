@@ -182,7 +182,7 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
         pseries = fv.project_series(win_spend, names_of, TOP_PROJECTS, colour_of=_colour_of)
         member_of = {k: s["key"] for s in pseries for k in s["members"]}
         slot = {k: int(s["colour"].removeprefix("var(--pc-").removesuffix(")")) for s in pseries for k in s["members"]}
-        lseries = [{"key": ln, "label": ln, "colour": fv.lane_colour(ln, lanes)}
+        lseries = [{"key": ln, "label": lanes.name(ln), "colour": fv.lane_colour(ln, lanes)}
                    for ln in lanes.all if lane[ln]["usd"] > 0]
         by_proj, by_lane = defaultdict(lambda: [0.0, 0]), defaultdict(lambda: [0.0, 0])
         for m in shown:
@@ -211,7 +211,7 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
         l_values, l_hrefs, l_titles = {}, {}, {}
         for (d, ln), (usd, n) in by_lane.items():
             l_values[d, ln] = usd
-            l_titles[d, ln] = f"{ln} · {fv.fmt_day(d)} · {fv.fmt_money(usd)} · {fv.plural(n, 'row')}"
+            l_titles[d, ln] = f"{lanes.name(ln)} · {fv.fmt_day(d)} · {fv.fmt_money(usd)} · {fv.plural(n, 'row')}"
             l_hrefs[d, ln] = figs.href(lane=ln, done_on=d, costed=True)
             figs.items.append({"href": l_hrefs[d, ln], "rows": n, "usd": usd})
         charts = {

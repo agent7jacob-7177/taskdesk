@@ -26,7 +26,7 @@
 
 {% macro pill_project(key, name, pc=none) %}<span class="pp" style="--c: var(--pc-{{ pc if pc is not none else project_colour(key) }})"><i></i><span class="cut" title="{{ name }}">{{ name }}</span></span>{% endmacro %}
 
-{% macro pill_lane(lane, colour) %}<span class="pp" style="--c: {{ colour }}"><i></i><span class="cut" title="{{ lane }}">{{ lane }}</span></span>{% endmacro %}
+{% macro pill_lane(lane, colour) %}<span class="pp" style="--c: {{ colour }}"><i></i><span class="cut" title="{{ lane }}">{{ lane|lane_label }}</span></span>{% endmacro %}
 
 {# assumed | confirmed | pending (a list price, an invoice, not imported yet) #}
 {% macro tag(status, text=none) %}<span class="tag {{ status }}">{{ text or status }}</span>{% endmacro %}
@@ -39,7 +39,7 @@
 {# A thin stacked bar; parts = dicts with usd, colour and lane (the title). #}
 {% macro stackbar(parts) %}
 {% set total = parts|sum(attribute="usd") or 1 %}
-<span class="sbar">{% for p in parts %}<i style="--w: {{ "%.2f"|format(100 * p.usd / total) }}%; --c: {{ p.colour }}" title="{{ p.lane }} {{ money(p.usd) }}"></i>{% endfor %}</span>
+<span class="sbar">{% for p in parts %}<i style="--w: {{ "%.2f"|format(100 * p.usd / total) }}%; --c: {{ p.colour }}" title="{{ p.lane|lane_label }}{% if p.lane|lane_label != p.lane %} ({{ p.lane }}){% endif %} {{ money(p.usd) }}"></i>{% endfor %}</span>
 {% endmacro %}
 
 {# Phone replacement for a wide chart: one horizontal bar per item (label, usd, colour, href). #}

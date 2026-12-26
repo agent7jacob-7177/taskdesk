@@ -367,7 +367,8 @@ def test_tier_and_review_have_no_automatic_action(world, readings, db):
     out = []
     assert finance_apply.run(world, "tier-5x", apply=True, out=out.append, now=NOW) == 3
     assert "Alex acts on it" in out[0]
-    assert finance_apply.run(world, "4", apply=True, out=out.append, now=NOW) == 3 and "alpha acts on it" in out[-1]
+    assert finance_apply.run(world, "4", apply=True, out=out.append, now=NOW) == 3
+    assert "alpha · main acts on it" in out[-1]
     assert db.execute("SELECT count(*) AS n FROM agent_notes").fetchone()["n"] == 0
 
 
