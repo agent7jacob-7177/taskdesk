@@ -143,7 +143,7 @@ HTML.
 | Task | busy cards | `"#<id>"` | |
 | Lane | lanes with a busy card | lane labels | |
 | Agent | registered agents | `["<n> at work"]` when any, else `[]` | |
-| Worker | worker and machine pairs on busy cards | worker labels | |
+| Worker | worker and machine pairs on busy cards | worker labels; of the Finance lane where the worker is one | |
 | Model | models on busy cards | model labels | |
 | Host | machines with a busy card or a leased resource; a loaded local model alone does not count | machine labels | `of`: machines |
 | Resource | leased resources | `"<n> <kind>"` per held kind, most held first | |
