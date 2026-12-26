@@ -71,7 +71,9 @@ def _page(request: Request, db: Database, reg: Registry, view: str):
     menu = project_menu(facts, names, selected)
     sel = sorted(selected) if filtered else None
     extra = {}
-    if module is finance_paths:  # Paths also names the Finance epic (setting finance_epic)
+    if module is finance_spend:
+        extra["by"] = request.query_params.get("by")
+    elif module is finance_paths:  # Paths also names the Finance epic (setting finance_epic)
         extra["finance_task"] = finance_paths.finance_epic(reg)
     elif module is finance_efficiency:
         extra["kind"] = request.query_params.get("kind")

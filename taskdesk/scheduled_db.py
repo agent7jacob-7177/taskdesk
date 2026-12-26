@@ -27,6 +27,9 @@ class ScheduledStore:
             "SELECT id, title, assignee, due_at FROM agent_tasks"
             " WHERE due_at < %s AND status NOT IN ('done', 'cancelled') ORDER BY due_at, id", (before,))
 
+    def lane_copies(self, ids: list[int]) -> dict[int, int]:
+        return self._db.lane_copies(ids)
+
     def jobs(self, removed: bool = False) -> list[dict]:
         where = "" if removed else " WHERE removed_at IS NULL"
         return self._db._all(f"SELECT {JOB_COLUMNS} FROM agent_schedules{where}"  # noqa: S608 constants only
