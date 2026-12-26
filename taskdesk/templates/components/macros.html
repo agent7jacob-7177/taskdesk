@@ -170,10 +170,10 @@
 {%- endmacro %}
 
 {# The three-way Auto / Dark / Light switch (app.js sets aria-pressed from localStorage) #}
-{% macro theme_switch(compact=False) -%}
+{% macro theme_switch() -%}
 <div class="seg theme-switch" role="group" aria-label="Theme">
-  <button type="button" data-theme-set="auto" aria-pressed="true" title="Auto: follow the system">{{ icon("auto", 15) }}{% if not compact %}<span>Auto</span>{% else %}<span class="sr-only">Auto</span>{% endif %}</button>
-  <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">{{ icon("moon", 15) }}{% if not compact %}<span>Dark</span>{% else %}<span class="sr-only">Dark</span>{% endif %}</button>
-  <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{{ icon("sun", 15) }}{% if not compact %}<span>Light</span>{% else %}<span class="sr-only">Light</span>{% endif %}</button>
+  <button type="button" data-theme-set="auto" aria-pressed="true" title="Auto: follow the system">{{ icon("auto", 15) }}<span>Auto</span></button>
+  <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">{{ icon("moon", 15) }}<span>Dark</span></button>
+  <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{{ icon("sun", 15) }}<span>Light</span></button>
 </div>
 {%- endmacro %}

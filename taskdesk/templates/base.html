@@ -3,7 +3,7 @@
    needs_count (Tasks badge: everything in Needs you, hidden at 0), reg (the entity registry; empty: a banner) (ui.page_context).
    Blocks: title, head (per-screen CSS/JS), content. #}
 {% from "components/icons.html" import icon %}
-{% from "components/macros.html" import avatar, theme_switch %}
+{% from "components/macros.html" import theme_switch %}
 {% set nav_here = nav_key(section) %}
 {% set nav_path = request.url.path if request is defined else "" %}
 {% macro navitem(item, size) -%}

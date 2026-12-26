@@ -65,6 +65,7 @@ MORE_GROUPS = (
     ("Money", (("Spend", "/finance"), ("Risk", "/finance/risk"), ("Paths", "/finance/paths"),
                ("Efficiency", "/finance/efficiency"))),
     ("System", (("Scheduled jobs", "/scheduled"),)),
+    ("Tasks", (("List", "/list"), ("Projects", "/projects"))),  # until task B6 puts them in the Tasks switcher
 )
 
 

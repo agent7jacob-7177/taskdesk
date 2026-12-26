@@ -233,3 +233,10 @@ Each piece adds what it did differently, and why.
 - Gaps there before and left as they were: at 820px the Recurring table on `/scheduled` squeezes each name to one
   letter a line (B4 owns that sheet and fixes it); on `/finance` and `/finance/paths` a few chart and column labels are
   cut. On real data the sums on Spend were cut at 820px too, so Finance tables have narrower cell padding there.
+
+### A2 (task 2713): navigation
+
+- **More** has a fourth group, Tasks (List, Projects), because nothing else links to those two pages until B6 puts them
+  in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
+- Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
+- `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.

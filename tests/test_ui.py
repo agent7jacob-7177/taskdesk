@@ -50,6 +50,8 @@ def test_base_renders_the_shell():
     assert html.count('<details class="menu navmore">') == 2
     for label in ("Money", "Spend", "Risk", "Paths", "Efficiency", "System", "Scheduled jobs", "Grafana", "Appearance"):
         assert label in html
+    for href in ("/list", "/projects"):  # no other way in until task B6
+        assert html.count(f'<a href="{href}">') == 2
     assert 'href="http://192.0.2.9:3000/d/projects"' in html
     assert 'action="/logout"' in html and '<input type="hidden" name="csrf_token" value="tok-123">' in html
     assert re.search(r'id="toasts"[^>]*aria-live="polite"', html)

@@ -172,6 +172,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .more-g > a:hover, .more-out:hover { background: var(--surf3); text-decoration: none; }
 .more-g > a[aria-current="page"] { color: var(--acc); font-weight: 600; }
 .more-g .ic { color: var(--mut); vertical-align: 0; }
+.more-g:first-child { grid-row: span 2; }  /* Money is as tall as System and Tasks together */
 .more-look { grid-column: 1 / -1; align-items: stretch; }
 .more-look .seg { align-self: flex-start; margin: 0 8px; }
 .more-look form { align-self: flex-start; margin-top: 6px; }
