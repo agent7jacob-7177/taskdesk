@@ -173,3 +173,33 @@ def test_set_app_login_sends_only_a_scram_verifier(monkeypatch):
     assert len(sent) == 1
     assert sent[0].startswith('ALTER ROLE "taskdesk_app" LOGIN PASSWORD \'SCRAM-SHA-256$4096:')
     assert "plaintext" not in sent[0] and "secret" not in sent[0]
+
+
+def test_install_judges_the_new_build_with_its_own_smoke(tmp_path):
+    """Run from the running checkout, as a deploy is: the old smoke script would refuse the new build."""
+    src, app, stubs = tmp_path / "src", tmp_path / "app", tmp_path / "bin"
+    (src / "deploy").mkdir(parents=True)
+    env = {**os.environ, "HOME": str(tmp_path), "PATH": f"{stubs}:{os.environ['PATH']}", "TASKDESK_APP_DIR": str(app),
+           "TASKDESK_UNIT": "taskdesk-test", "TASKDESK_PORT": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+    def git(*args, cwd=src):
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+        subprocess.run(["git", *who, *args], cwd=cwd, env=env, check=True, capture_output=True)  # noqa: S603, S607
+
+    stubs.mkdir()
+    for name, body in {"uv": "", "systemctl": "", "journalctl": "", "curl": "printf 200"}.items():
+        (stubs / name).write_text(f"#!/bin/sh\n{body}\n")
+        (stubs / name).chmod(0o755)
+    git("init", "-q", "-b", "main")
+    for name in ("install.sh", "taskdesk.service"):
+        shutil.copy(DEPLOY / name, src / "deploy" / name)
+    (src / "deploy" / "smoke.sh").write_text("echo OLD SMOKE; exit 1\n")
+    git("add", "."), git("commit", "-qm", "running build")
+    git("clone", "-q", str(src), str(app), cwd=tmp_path)
+    (src / "deploy" / "smoke.sh").write_text("echo NEW SMOKE\n")
+    git("commit", "-qam", "new build")
+    done = subprocess.run([BASH, str(app / "deploy" / "install.sh")], env=env,  # noqa: S603
+                          capture_output=True, text=True)
+    assert "OLD SMOKE" not in done.stdout
+    assert "NEW SMOKE" in done.stdout and "DEPLOYED" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0
