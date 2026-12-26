@@ -117,16 +117,15 @@ a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decor
 .flegend b { color: var(--tx); font-family: var(--font-mono); }
 .flegend .fl-open i { width: 22px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--mut); }
 
-.ffoot { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px;
-  font-size: var(--fs-sm); color: var(--mut); }
-
-/* the clock's dial (graph/_clock_dial.html, shared with the wall view) */
 .fclock { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
+/* the clock's dial, shared with the wall view */
+.fdotin { fill: var(--c); opacity: .8; }
 .fcore { fill: var(--surf2); stroke: var(--bd); stroke-width: 1.5; }
 .fcore-l { font: 700 21px var(--font-mono); fill: var(--tx); }
 .fcore-n { font: 700 23px var(--font-mono); fill: var(--tx); }
-.fdotin { fill: var(--c); opacity: .8; }
 .fhatchline { stroke: var(--mut); stroke-width: 1.6; opacity: .6; }
+.ffoot { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px;
+  font-size: var(--fs-sm); color: var(--mut); }
 
 /* <main agent> clock (task 1034) */
 .fclockwrap { display: grid; grid-template-columns: minmax(0, 760px) minmax(260px, 360px); gap: 28px; align-items: start; }

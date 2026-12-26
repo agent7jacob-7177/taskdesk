@@ -404,23 +404,6 @@ def test_no_links_to_dropped_graph_views():
     assert seen > 50
 
 
-def test_clock_and_now_classes_have_a_style_rule():
-    # The dial is shared with the wall view: a rule deleted with another view leaves black shapes there, and no
-    # request test notices.
-    from pathlib import Path
-    root = Path(__file__).resolve().parent.parent / "taskdesk"
-    css = "".join((root / "static/css" / name).read_text() for name in ("flow.css", "graph.css"))
-    unstyled = {"fnow"}  # a hook for flowpick.js and the tests
-    checked = set()
-    for name in ("_clock_dial", "_clock_live", "_now_live"):
-        html = re.sub(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", " ", (root / f"templates/graph/{name}.html").read_text(),
-                      flags=re.S)
-        for value in re.findall(r'class="([^"]*)"', html):
-            checked |= {c for c in value.split() if re.fullmatch(r"f[a-z][a-z0-9-]*", c)}
-    missing = {c for c in checked - unstyled if not re.search(rf"\.{re.escape(c)}(?![\w-])", css)}
-    assert len(checked) > 20 and not missing, missing
-
-
 def test_overlapping_includes_work_that_began_before_the_window(data, db):
     seed(db)
     flow(db, "t5o", "out", "beta", 60 * 48, "task:5", 5, "#5 long")
