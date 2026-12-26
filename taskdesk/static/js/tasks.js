@@ -150,7 +150,7 @@
     if ((ev.key !== "ArrowDown" && ev.key !== "ArrowUp") || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) {
       return;
     }
-    if (isTyping(document.activeElement) || hasOverlayOrMenu()) { return; }
+    if (ev.defaultPrevented || isTyping(document.activeElement) || hasOverlayOrMenu()) { return; }  // the search box takes its own arrows
     var items = Array.prototype.slice.call(document.querySelectorAll(".ny-list .ny-li"));
     if (!items.length) { return; }
     var cur = -1;

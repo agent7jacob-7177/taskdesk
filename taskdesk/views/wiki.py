@@ -1,6 +1,6 @@
-"""Wiki screen (task 841): the agent-notes clone, read-only, behind the login.
+"""Wiki screen (task 841, updated task 2727): the agent-notes clone, read-only, behind the login.
 
-GET /wiki                   -> index.md
+GET /wiki                   -> front page (search first, what changed, pinned, folders)
 GET /wiki/{path}            -> a .md page, or a folder (its README.md and a listing); ?all=1 lists
                                _Archive and 00_Raw_Sources too
 GET /wiki/search?q=&all=1   -> results from QMD, or from a scan of the files when QMD does not answer
@@ -8,6 +8,7 @@ GET /wiki-file/{path}       -> images and PDFs
 """
 import logging
 import posixpath
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
@@ -15,6 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Res
 
 from taskdesk import deps, qmd, wiki
 from taskdesk.ui import page_context, templates
+from taskdesk.views.flow import local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 log = logging.getLogger(__name__)
@@ -84,11 +86,23 @@ def _show(request: Request, rel: str, show_all: bool) -> Response:
 
 
 @router.get("/wiki", response_class=HTMLResponse)
-def wiki_index(request: Request, all: str = "") -> Response:
-    response = _show(request, "index.md", all == "1")
-    if response.status_code == 404:  # no index.md: the top folder
-        return _show(request, "", all == "1")
-    return response
+def wiki_home(request: Request) -> Response:
+    root = _root(request)
+    if root is None:
+        return _unconfigured(request)
+    ctx = page_context(request, "wiki")
+    changes = wiki.recent_changes(root)
+    now = datetime.now(local_tz())
+    entries = [{**item, "when": wiki.format_when(item["ts"], now)} for item in changes["items"]]
+    readme = wiki.resolve(root, "README.md")
+    return templates.TemplateResponse(request, "wiki/home.html", {
+        **ctx,
+        "changes_source": changes["source"],
+        "changes": entries,
+        "pins": wiki.pinned_pages(root, ctx["reg"].setting("wiki_pins")),
+        "folders": wiki.top_folders(root),
+        "has_readme": readme is not None and readme.is_file(),
+    })
 
 
 def _qmd_results(root: Path, hits: list[dict], show_all: bool, query: str = "") -> list[dict]:

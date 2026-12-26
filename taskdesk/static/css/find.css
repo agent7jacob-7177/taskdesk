@@ -1,0 +1,161 @@
+/* Global search box (piece A3): Cmd+K / Ctrl+K / / dialog and phone search sheet.
+   Uses only custom properties from tokens.css. */
+
+.find-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--scrim);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+}
+
+.find-box {
+  width: min(620px, 100%);
+  max-height: min(76vh, 640px);
+  background: var(--surf);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: pop var(--t-pop) var(--ease-pop) both;
+}
+
+.find-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--bd);
+  color: var(--mut);
+}
+
+.find-head input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  padding: 15px 0;
+  font-size: var(--fs-lg);
+  color: var(--tx);
+  outline: none;
+}
+
+.find-head input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+
+.find-head input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.find-x {
+  display: none;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  place-items: center;
+  color: var(--mut);
+}
+
+.find-x:hover {
+  color: var(--tx);
+  background: var(--surf2);
+}
+
+.find-list {
+  padding: 8px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.find-item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  color: var(--tx);
+  text-decoration: none;
+  transition: background var(--t-fast);
+}
+
+.find-item:hover,
+.find-item.on,
+.find-item[aria-selected="true"] {
+  background: var(--surf3);
+  text-decoration: none;
+}
+
+.find-item:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+
+.find-kind {
+  width: 64px;
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+
+.find-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.find-txt {
+  color: var(--tx);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.find-sub {
+  font-size: var(--fs-xs);
+  color: var(--mut);
+  overflow-wrap: anywhere;
+}
+
+.find-empty {
+  padding: 10px 12px;
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+
+.find-more {
+  margin-top: 4px;
+  border-top: 1px solid var(--bd);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  padding-top: 11px;
+}
+
+@media (max-width: 719.98px) {
+  .find-ov {
+    padding: 10px;
+  }
+
+  .find-box {
+    max-height: calc(100dvh - 20px);
+  }
+
+  .find-x {
+    display: grid;
+  }
+
+  .find-kind {
+    width: 54px;
+  }
+}

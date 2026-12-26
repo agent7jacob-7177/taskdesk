@@ -823,7 +823,63 @@ with sync_playwright() as p:
               tph.locator(".ny-list").is_visible() and not tph.locator("#ny-detail").is_visible())
         tph.close()
 
+    # 13. Search box (piece A3): Ctrl+K / / opens, Esc closes, keys 1-5 open the 5 pages, phone search icon
+    dp.goto(BASE + "/board"); dp.wait_for_timeout(800)
+    check("sidebar has no search button", dp.locator(".sidebar [data-find]").count() == 0)
+    dp.keyboard.press("Control+k"); dp.wait_for_timeout(300)
+    check("Ctrl+K opens the search dialog and focuses input",
+          dp.locator("#find .find-box[role='dialog']").is_visible()
+          and dp.evaluate("document.activeElement.id") == "find-in")
+    dp.locator("#find-in").fill("task"); dp.wait_for_timeout(400)
+    check("search box lists results and ends with Search the wiki for ...",
+          dp.locator("#find-list .find-item").count() >= 2
+          and "Search the wiki for" in dp.locator("#find-list .find-item").last.inner_text()
+          and "/wiki/search?q=task" in (dp.locator("#find-list .find-item").last.get_attribute("href") or ""))
+    dp.keyboard.press("Escape"); dp.wait_for_timeout(200)
+    check("Escape closes the search dialog", dp.locator("#find").is_hidden())
+    dp.keyboard.press("2"); dp.wait_for_load_state(); dp.wait_for_timeout(500)
+    check("key 2 opens Usage", dp.url.endswith("/finance/usage"), dp.url)
     dp.close()
+
+    ph_find = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    ph_find.goto(BASE + "/live"); ph_find.wait_for_timeout(800)
+    check("phone top bar has search button", ph_find.locator(".mbar [data-find]").is_visible())
+    ph_find.locator(".mbar [data-find]").click(); ph_find.wait_for_timeout(300)
+    check("phone search button opens the search dialog",
+          ph_find.locator("#find .find-box[role='dialog']").is_visible() and no_overflow(ph_find))
+    ph_find.close()
+
+    # 13. Wiki (task 2727): search first, what changed, pinned (when set), folders, About this wiki, phone stack
+    wp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    werrs = []
+    watch_errors(wp, werrs)
+    wp.goto(BASE + "/wiki"); wp.wait_for_timeout(800)
+    check("wiki: search form first, submits to /wiki/search",
+          wp.locator('form.wsearch[action="/wiki/search"][method="get"]').count() == 1)
+    check("wiki: What changed and Folders cards shown",
+          wp.locator('#wh-changed').is_visible() and wp.locator('#wh-folders').is_visible())
+    if not sql("select value from entity_settings where key = 'wiki_pins'"):
+        check("wiki: no Pinned card without the setting wiki_pins", wp.locator("#wh-pinned").count() == 0)
+    if wp.locator(".wabout").count():
+        href = wp.locator(".wabout").get_attribute("href")
+        check("wiki: About this wiki opens README", href == "/wiki/README.md", href)
+    wp.locator('.wsearch input[name="q"]').fill("task")
+    wp.locator('.wsearch input[name="q"]').press("Enter"); wp.wait_for_timeout(800)
+    check("wiki: Enter in the search field opens /wiki/search", "/wiki/search?" in wp.url, wp.url)
+    check("wiki: no JS errors", not werrs, werrs[:4])
+    wp.close()
+
+    wph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    wph.goto(BASE + "/wiki"); wph.wait_for_timeout(800)
+    check("wiki phone: no horizontal overflow", no_overflow(wph))
+    ys = wph.evaluate("""() => {
+      const box = (sel) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect().top : null; };
+      return [box('.wsearch'), box('#wh-changed'), box('#wh-pinned'), box('#wh-folders')];
+    }""")
+    ordered = [y for y in ys if y is not None]
+    check("wiki phone: search, what changed, pinned, folders stacked vertically",
+          len(ordered) >= 3 and ordered == sorted(ordered), ys)
+    wph.close()
     b.close()
 
 finish()
