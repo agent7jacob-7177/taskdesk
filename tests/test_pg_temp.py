@@ -67,6 +67,23 @@ def test_no_fallback_to_service_agent_db_and_pgservicefile_isolated(monkeypatch,
         monkeypatch.setattr(conftest, "_cached_dsn", None)
 
 
+def test_default_settings_never_name_a_real_host_before_the_instance_runs(tmp_path):
+    """A new session with a real-looking service file and an exported DSN: neither may be used."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".pg_service.conf").write_text("[agent_db]\nhost=live.invalid\ndbname=agent_db\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("PG_TEST_DSN", "PGSERVICEFILE")}
+    env |= {"HOME": str(home), "TASKDESK_DSN": "host=live.invalid dbname=agent_db"}
+    code = ("import conftest\nfrom taskdesk.config import Settings\nfrom taskdesk.pg import inline_service\n"
+            "print(inline_service(Settings().dsn))\n")
+    tests_dir = os.path.dirname(os.path.abspath(conftest.__file__))
+    env["PYTHONPATH"] = os.pathsep.join([tests_dir, os.path.dirname(tests_dir)])
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,  # noqa: S603
+                         text=True, check=True).stdout
+    assert "live.invalid" not in out
+    assert out.strip() == "service=agent_db"  # unresolved: libpq refuses it, no host is contacted
+
+
 def test_missing_binaries_gives_clear_error(tmp_path):
     linux_root = tmp_path / "linux"
     homebrew_root = tmp_path / "homebrew"

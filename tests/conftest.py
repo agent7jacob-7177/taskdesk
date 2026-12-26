@@ -31,6 +31,13 @@ SEED_FILES = tuple(sorted((DB_DIR / "seed" / "example").glob("*.sql")))
 SCHEMA = f"taskdesk_test_{os.getpid()}_{int(time.time())}"
 STALE_AFTER_S = 24 * 3600
 
+# Nothing may reach a real database before the throwaway instance runs: default settings and subprocesses resolve
+# "service=agent_db" through the service file, and an exported TASKDESK_DSN would win over the test database.
+# PgTemp.start() points PGSERVICEFILE at the instance; stop() puts this empty file back.
+os.environ.pop("TASKDESK_DSN", None)
+if not os.environ.get("PG_TEST_DSN"):
+    os.environ["PGSERVICEFILE"] = os.devnull
+
 _temp_pg: PgTemp | None = None
 _cached_dsn: str | None = None
 _prev_sigterm = None
