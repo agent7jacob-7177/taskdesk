@@ -15,6 +15,11 @@ GRANTS = GRANTS.replace("task_enqueue(text,text,text,text,text,text,integer,inte
 # 040 (task 2177) replaced the 16-argument task_plan the same way.
 _PLAN = "task_plan(text,text,text,text,text,text,text,text[],text,bigint,bigint[],boolean,text,text,integer,integer"
 GRANTS = GRANTS.replace(_PLAN + ")", _PLAN + ",text[],text,text)")
+# 056 (task 1634) added p_pid_start to res_request and res_take.
+_REQ = "res_request(text,text,text,text,bigint,integer,boolean,integer,text,integer"
+GRANTS = GRANTS.replace(_REQ + ")", _REQ + ",text)")
+_TAKE = "res_take(text,text,text,text,text,bigint,integer,text,integer"
+GRANTS = GRANTS.replace(_TAKE + ")", _TAKE + ",text)")
 
 
 def one(db, query, *params):
