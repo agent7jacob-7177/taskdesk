@@ -198,14 +198,8 @@ viewport = "desktop"
 theme = "light"
 
 [[shot]]
-id = "finance-risk"
-path = "/finance/risk"
-viewport = "desktop"
-theme = "light"
-
-[[shot]]
-id = "finance-paths"
-path = "/finance/paths"
+id = "finance-planned"
+path = "/finance/planned"
 viewport = "desktop"
 theme = "light"
 wait = [".comments .nthread"]

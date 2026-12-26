@@ -1,0 +1,78 @@
+/* Finance, Planned view (task 2797): tokens only, no hex colours. */
+
+.fin-planned { gap: 4px; }
+.fin-planned .fsec { margin-top: 16px; }
+.fin-planned a.num { font-family: var(--font-mono); }
+
+.pl-sent { font-size: var(--fs-lg); line-height: 1.5; margin: 4px 0 0; max-width: 70ch; }
+.pl-sent a { color: var(--tx); border-bottom: 1px dotted var(--mut); }
+.pl-sent a:hover { color: var(--acc); text-decoration: none; border-bottom-color: var(--acc); }
+
+/* one surface per part, one line per thing */
+.pl-list { background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); padding: 4px 16px; }
+.pl-r { display: grid; align-items: baseline; gap: 4px 12px; margin: 0; padding: 10px 0; border-top: 1px solid var(--bd); font-size: var(--fs-md); color: var(--tx); }
+.pl-r:first-child { border-top: 0; }
+a.pl-r:hover { text-decoration: none; }
+a.pl-r:hover .pl-name { color: var(--acc); }
+.pl-name { min-width: 0; overflow-wrap: anywhere; }
+.pl-name small, .pl-side, .pl-id { color: var(--mut); font-size: var(--fs-sm); }
+.pl-amt, .pl-over { text-align: right; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.pl-side { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-over { color: var(--prob); }
+.pl-empty { color: var(--mut); }
+.pl-free { display: block; color: var(--mut); font-size: var(--fs-sm); }
+.pl-free a { color: var(--mut); border-bottom: 1px dotted var(--mut); }
+.pl-free a:hover { color: var(--acc); text-decoration: none; }
+
+.pl-use { grid-template-columns: minmax(0, 1fr) minmax(110px, 36%) 88px 120px; align-items: center; }
+.pl-bar { position: relative; height: 9px; }
+.pl-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: var(--w); border-radius: var(--r-pill); background: var(--g-0); transform-origin: left; animation: grow .6s var(--ease-out) backwards; }
+.pl-bar i.most { background: color-mix(in srgb, var(--g-0) 32%, transparent); }
+
+.pl-late { grid-template-columns: 56px minmax(0, 1fr) 88px 150px; }
+.pl-sug { grid-template-columns: 24px minmax(0, 1fr) 88px 70px; }
+.pl-num { font-family: var(--font-mono); }
+.pl-sug .pl-name small { display: block; }
+.pl-sug .pl-side { grid-column: 4; }
+.pl-ids { font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.7; }
+.pl-ids a { margin-right: 4px; }
+.pl-ids details { display: inline; }
+.pl-ids summary { display: inline; cursor: pointer; color: var(--acc); font-family: var(--font-sans); }
+.pl-ids details[open] summary { margin-right: 8px; }
+
+.pl-t { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+.pl-t th, .pl-t td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--bd); vertical-align: baseline; }
+.pl-t th:first-child, .pl-t td:first-child { padding-left: 0; width: 44px; }
+.pl-t th:last-child, .pl-t td:last-child { padding-right: 0; }
+.pl-t thead th { border-top: 0; color: var(--mut); font-size: var(--fs-sm); font-weight: 600; }
+.pl-t .r { text-align: right; }
+.pl-t td.r { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.pl-note { margin-top: 10px; padding: 14px 16px; }
+.pl-note > p { margin: 0 0 10px; color: var(--mut); font-size: var(--fs-md); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-bar i { animation: none; }
+}
+
+@media (max-width: 719.98px) {
+  .pl-list { padding: 4px 14px; }
+  .pl-note { padding: 12px 14px; }
+  .pl-use { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px; }
+  .pl-use .pl-bar { display: none; }
+  .pl-use .pl-amt { grid-column: 2; grid-row: 1; }
+  .pl-use .pl-side { grid-column: 2; grid-row: 2; justify-self: end; }
+  .pl-late { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .pl-late .pl-side { grid-column: 2 / -1; }
+  .pl-sug { grid-template-columns: 20px minmax(0, 1fr) auto; grid-template-rows: auto 1fr; }
+  .pl-sug .pl-num { grid-row: 1 / span 2; }
+  .pl-sug .pl-name { grid-column: 2; grid-row: 1 / span 2; }
+  .pl-sug .pl-amt { grid-column: 3; grid-row: 1; }
+  .pl-sug .pl-side { grid-column: 3; grid-row: 2; align-self: start; justify-self: end; }
+  .pl-sug .pl-side.none { grid-row: 1; }
+  .pl-t th, .pl-t td { padding: 8px 4px; }
+  .pl-t thead th { font-size: var(--fs-xs); vertical-align: bottom; }
+  .pl-t th:first-child, .pl-t td:first-child { width: 26px; }
+  .pl-t td small { display: block; font-size: var(--fs-xs); white-space: nowrap; }
+  .pl-t td.r { font-size: var(--fs-sm); }
+}

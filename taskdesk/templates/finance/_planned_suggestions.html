@@ -1,0 +1,32 @@
+{% from "finance/_macros.html" import money %}
+<section class="fsec">
+  <div class="fh"><h2>What could be cheaper</h2>
+    <p>Only suggestions that change something.{% if subset %} With projects picked, only their open tasks are listed; taking a suggestion acts on all projects.{% endif %}</p></div>
+  <div class="pl-list">
+    {% for c in cards %}
+    <div class="pl-r pl-sug" id="s{{ c.number }}">
+      <b class="pl-num">{{ c.number }}</b>
+      <div class="pl-name">{{ c.what }}
+        {% if c.note %}<small>{% if c.href %}<a href="{{ c.href }}">{{ c.note }}</a>{% else %}{{ c.note }}{% endif %}</small>{% endif %}
+        {% if c.ids %}
+        <div class="pl-ids">
+          {% for i in c.ids %}<a href="/task/{{ i }}">#{{ i }}</a> {% endfor %}
+          {% if c.more %}<details><summary>and {{ c.more|length }} more</summary>{% for i in c.more %}<a href="/task/{{ i }}">#{{ i }}</a> {% endfor %}</details>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% if c.saving %}<b class="pl-amt">{{ money(c.saving) }}</b><small class="pl-side">saved</small>
+      {% else %}<small class="pl-side none">no saving</small>{% endif %}
+    </div>
+    {% else %}
+    <p class="pl-r pl-empty">No suggestion changes anything now.</p>
+    {% endfor %}
+  </div>
+  {% if not quota_ok %}<p class="foot">Quota: not enough readings to tell whether it lasts until its reset.</p>{% endif %}
+  {% if finance_task %}
+  <div class="pl-list pl-note">
+    {% if cards %}<p>To take a suggestion, write <code>apply {{ cards[0].number }}</code> here, with its number.{% if cards|selectattr("kind", "equalto", "resize")|list %} A new size goes after it: <code>apply {{ (cards|selectattr("kind", "equalto", "resize")|first).number }}: L</code>.{% endif %}</p>{% endif %}
+    <div class="comments" hx-get="/notes/task/{{ finance_task }}" hx-trigger="load" hx-swap="innerHTML"><p class="foot">Loading comments… <a href="/task/{{ finance_task }}">Open task {{ finance_task }}</a> if they do not appear.</p></div>
+  </div>
+  {% endif %}
+</section>

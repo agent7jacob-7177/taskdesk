@@ -78,7 +78,7 @@ CREATE TABLE entity_settings (
 );
 -- keys used: login_user (the web login name), site_label (login page footer), finance_epic (task id where
 -- "apply N" comments land), quota_host (Prometheus host label to prefer). Example values: login_user = owner,
--- site_label = 'demo · home network', finance_epic = 0 (= no epic; the Paths view then hides the apply section).
+-- site_label = 'demo · home network', finance_epic = 0 (= no epic; the Planned page then hides the note box).
 
 -- People: the owner and anyone else the UI names.
 CREATE TABLE entity_people (

@@ -634,17 +634,19 @@ Contract, data sources, endpoint shape and file owners: `docs/CALENDAR.md`; mock
 
 ## Finance (epic 1584, contract `docs/FINANCE.md`)
 
-- **What it is:** a Finance section (in the More menu) with four views — Spend, Risk, Paths and Efficiency — over the
+- **What it is:** a Finance section (in the More menu) with three views — Spend, Planned and Efficiency — over the
   projects and the ways of working. Usage (`/finance/usage`) has its own item in the navigation and no switcher.
-  It is read-only, except for the comments on task #1584, which the Paths page embeds.
-- **Routes:** `GET /finance` (Spend), `GET /finance/risk`, `GET /finance/paths`, `GET /finance/usage` and
-  `GET /finance/efficiency` (`?kind=reviews` for review tasks). The projects dropdown sends
+  It is read-only, except for the comments on task #1584, which the Planned page embeds.
+- **Routes:** `GET /finance` (Spend), `GET /finance/planned`, `GET /finance/usage` and
+  `GET /finance/efficiency` (`?kind=reviews` for review tasks); `/finance/risk` and `/finance/paths` answer 303 to
+  Planned with the same query. The projects dropdown sends
   `?project=KEY` once per chosen project (a comma-joined value works too); none or all chosen means every project.
-  The Paths page loads the epic task's notes (`/notes/task/<epic id>`).
+  The Planned page loads the epic task's notes (`/notes/task/<epic id>`).
 - **Files:** `taskdesk/finance.py` (pure math, tasks 1589-1590); `taskdesk/fin_db.py` and `taskdesk/quota.py`
   (reads from agent_db and Prometheus, task 1591); `taskdesk/views/finance.py` (routes, page and header, task 1592);
-  `taskdesk/finance_view.py` (shared view layer) and `finance_spend.py` (task 1593); `finance_risk.py` (task 1594);
-  `finance_paths.py` and `finance_apply.py` (task 1595); `taskdesk/templates/finance/`,
+  `taskdesk/finance_view.py` (shared view layer) and `finance_spend.py` (task 1593); `finance_planned.py` (the Planned page,
+  task 2797); `finance_risk.py` (the quota forecast); `finance_paths.py` (the suggestions) and
+  `finance_apply.py` (task 1595); `taskdesk/templates/finance/`,
   `taskdesk/static/css/finance*.css` and `taskdesk/static/js/finance.js`.
 - **Efficiency (task 2507):** `taskdesk/finance_efficiency.py` over the views `worker_efficiency` and `time_results`
   (migration 050); its list filters `efficiency`, `accepted`, `predicted` and `pred_part` are in `db._where`. Rules:

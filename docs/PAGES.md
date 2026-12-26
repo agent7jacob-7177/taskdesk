@@ -85,7 +85,7 @@ Question: am I running out of anything?
 | Nearly full | no reset (a level) and used is 80 % or more | amber; red from 95 % |
 | Fine | no reset and used is under 80 % | green |
 
-Order: used up, red, amber, then the rest by the higher of `even` and used. The large history chart, the "At a glance" tiles, the Activity tiles and the Subscriptions table leave this page. Subscriptions move to Spend, below its cash figures. The page's title is "Usage" and it has no Finance switcher; that one keeps Spend, Risk, Paths and Efficiency. No JSON route changes.
+Order: used up, red, amber, then the rest by the higher of `even` and used. The large history chart, the "At a glance" tiles, the Activity tiles and the Subscriptions table leave this page. Subscriptions move to Spend, below its cash figures. The page's title is "Usage" and it has no Finance switcher; that one keeps Spend, Planned and Efficiency. No JSON route changes.
 
 ## Calendar (`/calendar`)
 
@@ -162,8 +162,8 @@ Question: what will the open work use, and what could be cheaper? One page in pl
 | Sentence | how many open tasks there are, what they will probably use, the amount they will very likely stay under, and how many started tasks take much longer than usual |
 | What the open work will use | per project the expected amount and the most it is likely to be (the pale end of the bar), and its number of tasks. Projects that use nothing share one line |
 | Taking longer than usual | started tasks past the time nine in ten such tasks need: number, title, time so far, usual limit. "Nothing takes longer than usual" when empty |
-| Who gets a task first | the rule by size, one line each: where it goes first, right first time, expected cost, the cost with the next model alone, open tasks now. "few tasks so far" where the numbers are thin |
-| What could be cheaper | only suggestions that change something: number, what to do, the tasks, what it saves. The number is the one `finance_apply` uses, so gaps are right |
+| Who gets a task first | the rule by size, one line each: where it goes first, right first time, expected cost, the cost with the next model alone, open tasks now. "few tasks so far" where the numbers are thin. XL has a line only while such a task is open |
+| What could be cheaper | only suggestions that change something: number, what to do, the tasks, what it saves. The number is the one `finance_apply` uses, so gaps are right. With no usable quota readings, one line says "not enough readings to tell"; with projects picked, one sentence says a suggestion acts on all |
 | Note box | how to take a suggestion (`apply 1`), and what was said before |
 | How this is computed | closed; the definitions |
 
@@ -522,3 +522,19 @@ Each piece adds what it did differently, and why.
   (`"show N more"`).
 - `static/css/project.css` drops the old `border: 1px solid var(--bd)` rules on `.pdesc` and `.psec` in favour of
   `box-shadow: var(--shadow-card)` (matching L2) and styles the folded `<details>` summaries.
+
+### D3 (task 2797): Planned
+
+- The sentence's amount is the expected one, the sum of the project lines, not the middle outcome of the simulation:
+  with one project picked the two differed visibly. "Very likely less than" is nine in ten outcomes of all together.
+- The phone keeps "at most", "usually under" and the "Sonnet only" column, which the picture leaves out; only the bars
+  go.
+- Where no lane qualifies for a size, "Goes first to" is the registry's default lane for that size.
+- `finance_risk.py` is down to the quota forecast `_quota()`, without what only the fan chart drew. `finance_paths.py`
+  is down to `compute()` and `finance_epic()`. A dry run of `finance_apply` prints the same before and after.
+- Changed beyond the named files: `finance_apply.py` (two sentences of help text), `finance_view.py` (`lane_colour`
+  and `fmt_when` removed), `templates/finance/_macros.html`, `_how.html`, `page.html` and `static/css/finance.css`
+  (what only Risk and Paths used), and the comments of the demo seed.
+- The `/list` filters `timed`, `has_cost`, `done_after` and `done_before` stay in `db.py`; no page links to them now.
+- Gap, there before: `tier` and `order` exist only with quota readings, so without them the later suggestion numbers
+  move up, and `apply N` means the numbering at the time it is run.

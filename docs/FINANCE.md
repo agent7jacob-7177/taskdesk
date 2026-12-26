@@ -11,7 +11,7 @@ If something here is impossible, stop and say so in your result rather than work
 - **D2:** cost is cash plus metered. Cash covers the subscription, domains, developer accounts, electricity and
   home-lab hardware spread over 3 years. Metered is Claude quota use, shown as API-equivalent dollars.
 - **D3:** revenue shows only once it is real, recorded from the owner's notes.
-- **D4:** the Paths view only suggests. The owner applies a suggestion with a comment, and the main agent's ingest job carries it out.
+- **D4:** the Planned page (until task 2797: the Paths view) only suggests. The owner applies a suggestion with a comment, and the main agent's ingest job carries it out.
 - **D5:** open on the home network like the rest of Task Desk (when open LAN mode is on). The ledger holds amounts and vendors only, never account or card
   numbers.
 
@@ -20,8 +20,8 @@ If something here is impossible, stop and say so in your result rather than work
 | View | Route | Concept | Screenshots | `concepts.html` |
 |---|---|---|---|---|
 | Spend | `/finance` | A "Statement" | `spend_a.jpg`, `-light`, `-phone` | `?only=0` |
-| Risk | `/finance/risk` | A "Rate manual" | `risk_a.jpg`, `-light`, `-phone` | `?only=2` |
-| Paths | `/finance/paths` | B "Ladder" | `paths_b.jpg`, `-light`, `-phone` | `?only=5` |
+
+Risk and Paths are one page since task 2797: **Planned** (`/finance/planned`), described in `docs/PAGES.md` "Planned".
 
 **Reference implementation:** The design archive's `build.py` computed every number in the concepts from a live
 snapshot. Port its rules rather than reinventing them. The rules below restate it, fix the review findings
@@ -30,7 +30,7 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
 ## Rules for every piece
 - **Read-only.**
   - GET pages only: no forms of our own, and no buttons that change state.
-  - **One exception: comments.** The owner's standing rule allows notes and comments. The Paths page embeds the existing
+  - **One exception: comments.** The owner's standing rule allows notes and comments. The Planned page embeds the existing
     notes panel of the Finance epic (`/notes/task/<epic id>`, loaded by htmx like the task page's comments). It is the
     only form on the Finance pages; its comments land on the Finance epic task (the `finance_epic` setting), where the main agent's ingest job reads them.
   - A suggestion shows how to apply it as text ("comment `apply 2` below").
@@ -43,7 +43,7 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
   (see Routes). Followed, a link lists exactly the number shown.
 - **Header:**
   - The title "Finance" and one subtitle sentence, stating each count once.
-  - The projects dropdown sits left of the **Spend | Risk | Paths** switcher. Reserve the bold label width, and keep the
+  - The projects dropdown sits left of the **Spend | Planned | Efficiency** switcher. Reserve the bold label width, and keep the
     header bar top-aligned.
   - The switcher sits at the same x/y/width on all three views (the walk measures it).
 - **Layout:**
@@ -73,19 +73,19 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
 | Expected cost (lane, size) | The blended mean cost; $0 for Local Qwen and Gemini |
 | Main-agent work | An open row labelled `plan`, or whose title starts with Plan, Review, Deploy, Seed, Backfill, Apply, Verify or Install, or whose likely lane is `main agent (Opus)`. It is neither routed nor committed, and is shown as a count |
 | Likely lane | 1. a `lane:<x>` label (an explicit routing decision, e.g. an applied suggestion; it wins over `local-agent` whatever the label order). 2. label `local-agent`: Local Qwen. 3. the first lane named after `Lane:` in the brief (lane words match at a word start, so "global" is not "local"). 4. standing rule (task 814): XS/S Local Qwen, M Claude Code Sonnet, L Claude Code Opus. A `lane:` label naming no lane falls through to 3 |
-| Routable rows | Open sized rows that are not main-agent work. **One set** for committed, the Risk bars, the Paths groups and the portfolio |
-| Ladder (Paths B) | Rungs Local Qwen, then Claude Code Sonnet, then Claude Code Opus. Reached-by(rung i) = Π over earlier rungs of (1 − first-pass). Fails = 100 − first-pass. Expected = Σ reached-by(i) × cost(i) |
+| Routable rows | Open sized rows that are not main-agent work. **One set** for committed, Spend's definitions and Planned's open counts |
+| Ladder | Rungs Local Qwen, then Claude Code Sonnet, then Claude Code Opus. Reached-by(rung i) = Π over earlier rungs of (1 − first-pass). Fails = 100 − first-pass. Expected = Σ reached-by(i) × cost(i) |
 | Route target | A rung qualifies only with n ≥ 20 done rows of that size and blended first-pass ≥ 85% |
 | Suggestion for a row | The cheapest qualifying path (a single lane, or the ladder starting lower) against its likely lane. Saving = expected(likely) − expected(path); shown only if > 0. Confidence: **high** when every cell used has n ≥ 50, **medium** when n ≥ 20, otherwise no suggestion. Moving an M or L row down the ladder lowers confidence by one step (selection bias: local lanes got the small, well-specified rows) |
 | Committed | Per project, over routable rows: **average** = Σ expected(likely lane, size). P50/P90 come from 1,000 joint draws, each row drawing from its cell's known costs when nc ≥ 5, else from the size's Claude Code costs. The total row is labelled "simulated together", with the note "percentiles of a total are not sums of percentiles", beside the plain sum of averages |
 | Quota windows | Hourly `claude_max_utilization_percent{window="7d"}`. A window ends where the value drops more than 20 points between two readings. The current window ends at `claude_max_resets_at_seconds{window="7d"}` and **starts 7 days earlier** (one source for both). Cap hours = readings ≥ 99.5 |
 | Burn | Points per day since the window start, and the mean of the positive day-over-day increments over the last 7 days. Show both |
-| Quota risk | 4,000 paths from the current use to the reset, each day's burn drawn from the daily increments of the last 14 days (the last day prorated). Risk = share of paths reaching 100. Also give the median path's crossing time, and P10/P50/P90 at the reset (the axis goes above 100) |
-| Dollars per quota point | **Estimate**: metered dollars in the last complete window ÷ its peak points. It is labelled "estimate (main-agent use not metered)" wherever it is used, including the headroom and the portfolio "fits this week" |
+| Quota risk | 4,000 paths from the current use to the reset, each day's burn drawn from the daily increments of the last 14 days (the last day prorated). Risk = share of paths reaching 100. No page draws it since task 2797; the `tier` suggestion reads it. With too few readings there is no forecast, never 0% |
+| Dollars per quota point | **Estimate**: metered dollars in the last complete window ÷ its peak points. It gives the headroom of the `order` suggestion, whose text calls it an estimate (main-agent use not metered) |
 | Cash per month | Ledger row by cadence: `month` = amount; `year` = amount / 12; `once` = in its month, or amount / spread_months for spread_months months from starts_on; `per_kwh` = rate × kWh that month. kWh = Σ over every UPS of `ups_load_percent` / 100 × `ups_realpower_nominal_watts` × hours. Rows with removed_at, or ended before the month, don't count |
 | Cash charged | A ledger row's `project`; null = "Shared" (its own row in the projects table). Revenue rows (kind `revenue`) show in the Revenue tile and table, "No revenue recorded" when there are none |
 | Sizing check | Per size: average and P90 of row cost over the size's done rows with a known cost, and median/P90 hours. "Far off" = done rows above the size's cost P90. The same row set as the rate table |
-| Practice change | Per row **with a recorded cost** on both sides of the date: dollars ÷ rows with cost, shown as "n with cost / n rows", plus first-pass. Bars share one scale. Built in: one project and date set in `finance_risk.py` (`PRACTICE_PROJECT`, `PRACTICE_ON`; example: 2026-12-14, Opus to Sonnet) |
+| Practice change | Per row **with a recorded cost** on both sides of the date: dollars ÷ rows with cost, shown as "n with cost / n rows", plus first-pass. `finance.practice_change`; no page shows it since task 2797 |
 
 ## One rule, one place
 - **Rules that drill-downs need live in SQL** in the view `fin_task_facts`: lane, likely lane, main-agent work, trouble,
@@ -147,7 +147,7 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
     - `survival(done_rows, open_rows) -> dict[lane, Curve]` and `at_risk(open_rows, curves)`;
     - `quota_windows(series)`, `quota_risk(now_pct, reset_at, now, increments, sims=4000) -> QuotaRisk`;
     - `sizing_check(rows)`, `practice_change(rows, project, on)`.
-  - The development triangle and chain ladder are **not** in the picked Risk A, so they are not built.
+  - The development triangle and chain ladder are not built.
   - Types are frozen dataclasses with the fields the templates read. `Rate` also carries `first_pass_used` and
     `cost_used`: the values the ladder and routing compute with. They equal the shown values, except that n = 0 falls
     back to the size mean, while the shown value is None ("–").
@@ -190,9 +190,9 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
 - **Suggestions:**
   - **Kinds:** `route` (one per size and target), `tier`, `order`, `review`, `resize`.
   - **Identity:** each has a stable `key`, for example `route-S-local`. Its number is its position in a fixed order
-    (kind rank, then key). The page shows both ("1 · route-S-local").
+    (kind rank, then key). The page shows the number.
   - **Payload:** `apply` is a machine-readable dict: the action plus row ids and values, rendered as text under the card
-    ("apply sets label lane:local on #1441, #1443 …").
+    (the Planned page words it itself, `finance_planned._suggestion`).
   - **Applying** (task 1595, `taskdesk/finance_apply.py`, run by the main agent with its own DB role, never by the web app):
     - Usage: `python -m taskdesk.finance_apply <number|key> [--apply]`. A dry run is the default.
     - It recomputes the suggestions, prints what it would change, and with `--apply` performs it through `task_edit` /
@@ -200,8 +200,9 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
     - `tier` and `review` have no automatic action. Their text says what needs the owner or the main agent.
 
 ## Routes, filters and files
-- **Routes:** `GET /finance` (Spend), `GET /finance/risk`, `GET /finance/paths`; later `GET /finance/usage`
-  (`docs/USAGE.md`) and `GET /finance/efficiency` (see "Efficiency view").
+- **Routes:** `GET /finance` (Spend), `GET /finance/planned`, `GET /finance/usage` (`docs/USAGE.md`) and
+  `GET /finance/efficiency` (see "Efficiency view"). `GET /finance/risk` and `GET /finance/paths` answer 303 to
+  `/finance/planned` with the same query.
 - **New `Filters` fields** (in `db._where`; the list joins `fin_task_facts f` when any is set):
   - `lane`: `f.lane`;
   - `likely`: `f.likely_lane`;
@@ -227,6 +228,10 @@ listed at the end, and move the rules that drill-downs need into SQL (see "One r
 | 1599 docs | `docs/ARCHITECTURE.md`, the wiki's Task Desk page |
 | 1600 deploy | `deploy/smoke.sh` (the three pages, a 404 counts as "not in this build"), skills |
 
+Since task 2797 the files of 1594 and 1595 are: `finance_planned.py`, `templates/finance/planned.html` + `_planned_*.html`,
+`static/css/finance_planned.css`, `finance_risk.py` (the quota forecast), `finance_paths.py` (the suggestions),
+`finance_apply.py`, `tests/test_finance_planned.py`, `tests/test_finance_paths.py`, `tests/test_finance_quota.py`.
+
 **Gate:** `uv run ruff check . && uv run pytest -q -p no:cacheprovider tests --ignore=tests/e2e`.
 Database tests run in the throwaway schema built from `db/ORDER`.
 
@@ -236,47 +241,49 @@ Database tests run in the throwaway schema built from `db/ORDER`.
 - Give the projects table a "No project" row so the rows add up to the total.
 - A legend's "Other projects (N)" counts only projects with spend in the window.
 - Compute per-row figures from the same period as their numerator.
-- The sizing cards and the rate table use the same row set.
+- A sizing check and a rate table over the same rows use the same row set.
 - Stacked group tables share one `colgroup` (`table-layout: fixed`).
-- One thin rule (n < 5), the same in the grid, the table and the ladder.
-- Survival P90 ticks within 0.2 h of each other are offset.
+- One thin rule (n < 5) wherever a blended rate is used.
 - Spell out the plural ("1 row").
 
 ## Spend view and the shared view layer (task 1593), as built
-Risk (1594) and Paths (1595) reuse these; do not fork them.
+The other Finance views reuse these; do not fork them.
 - **`taskdesk/finance_view.py`** (pure helpers):
-  - formatting: `fmt_money`, `fmt_pct`, `plural`, `fmt_day`, `fmt_when`, `eastern_month`, `month_days`;
-  - colours: `lane_colour`, `project_series(spend, names, top_n, colour_of)`. Project colours follow `ui.project_colour` unless two series would collide; slot 3 is cash and slot 7 is Other;
+  - formatting: `fmt_money`, `fmt_pct`, `plural`, `fmt_day`, `eastern_month`, `month_days`;
+  - colours: `lane_slot`, `project_series(spend, names, top_n, colour_of)`. Project colours follow `ui.project_colour` unless two series would collide; slot 3 is cash and slot 7 is Other;
   - the daily stacked chart: `stacked_chart(...)`, drawn by the `stacked_svg` macro (with `axis_ticks`, `day_fraction`, `svg_path`);
-  - `how_context(...)`: the numbers for the "How this is computed" note that all three views include.
+  - `how_context(...)`: the numbers for the "How this is computed" notes of Spend and Planned.
 - **Daily charts show four weeks at most** (`CHART_DAYS = 28`, `chart_first`). The totals and tables keep every day, and the page says so once the range is cut. Quota windows that ended before the first day shown are left out, both in the bands and in the phone's "Per quota window" list. The chart legend counts only projects with bars on the days shown (`finance_spend._chart_series`).
 - **Band labels** are placed right to left, so the current window always shows: at its band's start when it fits, otherwise ending at the plot's right edge. An earlier label is drawn only inside its own band and clear of the label to its right. Every band has a `<title>` with its whole label.
 - **Templates:**
-  - `finance/_macros.html`: `sec`, `more`, `kpi`, `fig`, `money`, `pct`, `pill_project`, `pill_lane(lane, colour)`, `tag`, `none_v`, `legend`, `stackbar`, `colgroup` (the one shared colgroup for stacked tables), `stacked_svg`, `pbars`;
+  - `finance/_macros.html`: `sec`, `more`, `kpi`, `fig`, `money`, `pct`, `tag`, `none_v`, `legend`, `stackbar`;
   - `finance/_how.html`: the definitions note; `finance/page.html` loads `static/js/finance.js`, which opens `more` blocks on desktop and handles the projects dropdown (the CSP blocks inline scripts).
 - **CSS:** shared styles are in `finance.css` and the Spend-only ones in `finance_spend.css`, tokens only. Ledger sources are clamped to two lines, with the whole note on hover.
 - **`fin_db.cash_month`** rows also carry `amount_usd`, `cadence`, `spread_months` and `starts_on`, for the ledger's Basis column.
 - **Pills in the tables** take the chart's colour, so a pill matches its bars. A project inside "Other" shows grey.
 - **Subset selection:** cash, the cash KPI and lane cash always use the whole ledger and fleet-wide metered shares (cash is not split by project). The page says so.
-- **`project=none`** (task 1621) selects rows without a project (`agent_task_dash` shows a NULL project as `(none)`); `project=none,<project key>` lists both. With it the list shows an on "No project" chip that drops only `none`. Every view links its "No project" figures with it: Spend's cells and chart segments, Risk's committed bar, and Paths' route group and portfolio row (Risk and Paths added in the main agent's review; they landed after the brief).
+- **`project=none`** (task 1621) selects rows without a project (`agent_task_dash` shows a NULL project as `(none)`); `project=none,<project key>` lists both. With it the list shows an on "No project" chip that drops only `none`. Every view links its "No project" figures with it: Spend's cells and chart segments, and Planned's project line.
 - **Rows with a cost but no done event** (a few rows on the live data) count in "to date", matching `costed=1&state=done`, but cannot be placed on a day. The chart says so.
 
-## Risk view (task 1594), as built
-- `taskdesk/finance_risk.py` `context(store, sel)`. Fleet-wide whatever is selected: the rate manual, quota risk, lane curves, size stats. Filtered to the selection: committed bars, started rows past P90, far-off rows. The page says so.
-- **`QuotaRisk.fan`** (additive): `(time, p10, p50, p90)` at now, each day boundary and the reset. The fan chart draws it.
-- **New `Filters` fields** (all in the `fin_task_facts` clause, each with a list chip): `timed` (`done_at > first_start_at`, the rule behind hours to done), `has_cost` (`cost_usd IS NOT NULL`, unlike `costed` which is above $0), `done_after` (done at or after Eastern midnight of the date), `done_before`.
-- **Done-row links carry `kind=task`.** The list's Done tab also counts done epics and admin rows, so a link for "done rows" without it lists more than the figure.
-- P90 ticks: one row per lane (labels in the gutter), so ticks closer than 0.2 h never overlap.
-- **Counts with no link** (no `Filters` field expresses them): rows with a known cost in the sizing cards (includes Local/Gemini $0 rows), "sized" rows, the open rows past their lane's P90 in the lane table, open sized main-agent rows. Each is listed as text next to rows that do link.
-- Practice change constants: `PRACTICE_PROJECT`, `PRACTICE_ON`, `PRACTICE_NOTE` in `finance_risk.py`.
-- `.pbars` styles moved from `finance_spend.css` to `finance.css` (Risk uses them on phones).
+## Planned (task 2797), as built
+`/finance/planned`, in place of Risk (task 1594) and Paths (task 1595). What is on it: `docs/PAGES.md` "Planned".
 
-## Paths view and `finance_apply` (task 1595), as built
-- **`finance_paths.compute(store, now, sel=None) -> Paths`** is the one source of the suggestion numbers: it builds the `quota` input (ended windows, cap windows, risk %, `extra_per_month=100`, headroom, committed dollars) and the `cash` input from the stores. The page and `finance_apply` both call it. The page passes the selection, so its route and order cards list only the selected rows, but every card keeps its number for all projects, which is what `apply N` acts on. `review` and `resize` are always fleet-wide.
-- **Comments:** the Paths page loads `/notes/task/<epic id>` into a div with htmx (`FINANCE_TASK` in `finance_paths.py`). It is the only form on the Finance pages.
-- **`finance_apply`:** `python -m taskdesk.finance_apply <number|key> [value] [--apply] [--dsn DSN]`, default role `service=agent_db` (refuses `taskdesk_app`). Writes with `task_edit` and `note_add` with the main agent's key as actor. `route` replaces any `lane:*` label with the target's; `order` raises rows to 3/2/1 by thirds of the project order and never lowers one (main-agent review). `finance.Sizing.n_far` (additive) counts every done row above its size's cost P90; `far_off` lists only the newest 8, so counts use `n_far`. The scorecard and the resize card agree; `resize` needs the size. Started rows are skipped and named. Exit codes: 0 ok, 1 a change refused by the database, 2 unknown suggestion or bad value, 3 nothing to apply (tier and review have no automatic action).
-- **Counts with no link** (no `Filters` field expresses them): rows with a suggestion and the saving (a suggestion is a rate rule, not a row property), main-agent and unsized open rows, sums of two sizes or lanes in the scorecard (Local XS+S, Opus non-L), costed rows of the scorecard, review and plan rows (the list's `q` is a substring match, not "starts with"), rows above their size's P90.
-- **Not built:** the concept's Antigravity allowances line (not in the brief), and the portfolio's "next phase" column.
+- **`finance_planned.context(store, sel, now, lanes=..., finance_task=...)`** puts it together from
+  `finance_paths.compute` (facts, rates, committed cost, suggestions), `finance.survival` and `finance.at_risk` (tasks
+  past their usual time) and `finance._path` with `finance.ladder` (the rule by size). It computes no rate of its own.
+- **Fleet-wide whatever is selected:** the rule by size, and the review, resize and plan suggestions. Filtered to the
+  selection: the projects, the started tasks, the open counts, and the tasks of the route and order suggestions.
+- **Where no lane qualifies** for a size, its line names the registry's default lane for the size (`default_sizes`,
+  the rule behind `likely_lane`), with "few tasks so far" under 20 finished tasks.
+- **Hidden suggestions** (`finance_planned.changes_something`): `tier` while it says to keep the plan, `order` and
+  `review` while they name no row. Numbers are never changed.
+- **`/list` filters** `timed`, `has_cost`, `done_after` and `done_before` (added for Risk) stay, although no page
+  links to them now.
+
+## The suggestions and `finance_apply` (task 1595), as built
+- **`finance_paths.compute(store, now, sel=None) -> Paths`** is the one source of the suggestion numbers: it builds the `quota` input (ended windows, cap windows, risk %, `extra_per_month=100`, headroom, committed dollars) and the `cash` input from the stores. The page and `finance_apply` both call it. The page passes the selection, so its route and order suggestions list only the selected rows, but each keeps its number for all projects, which is what `apply N` acts on. `review` and `resize` are always fleet-wide. `tier` and `order` need quota readings, so without them the later numbers move up.
+- **Comments:** the Planned page loads `/notes/task/<epic id>` (`finance_paths.finance_epic`) into a div with htmx. It is the only form on the Finance pages.
+- **`finance_apply`:** `python -m taskdesk.finance_apply <number|key> [value] [--apply] [--dsn DSN]`, default role `service=agent_db` (refuses `taskdesk_app`). Writes with `task_edit` and `note_add` with the main agent's key as actor. `route` replaces any `lane:*` label with the target's; `order` raises rows to 3/2/1 by thirds of the project order and never lowers one (main-agent review). `finance.Sizing.n_far` (additive) counts every done row above its size's cost P90; `far_off` lists only the newest 8, so counts use `n_far`. `resize` needs the size. Started rows are skipped and named. Exit codes: 0 ok, 1 a change refused by the database, 2 unknown suggestion or bad value, 3 nothing to apply (tier and review have no automatic action).
 
 ## Efficiency view (task 2507), as built
 `GET /finance/efficiency[?kind=reviews]`, the tab after Usage. Files: `taskdesk/finance_efficiency.py`,
@@ -311,7 +318,7 @@ compares every group's list with the view.
 
 - **Not in this build**
 - Spend B (Sankey), Risk B (curves), Paths A (decision list): not picked. Their code stays in `build.py` as reference only.
-- Development triangle and chain ladder: not in the picked Risk A.
+- Development triangle and chain ladder.
 - The hardware line shows "import pending" until task 1601 imports the items the owner confirms.
 
 ## Spend view (task 2795, phase "19 Reimagined"), as built

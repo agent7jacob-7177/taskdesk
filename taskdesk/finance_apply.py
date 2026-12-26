@@ -7,8 +7,8 @@ Run by the main agent with its own database role, never by the web app (Task Des
 The default is a dry run that prints what would change. ``--apply`` makes the changes through the database
 functions ``agent-task`` uses (``task_edit``, ``note_add``) as the main agent (its key in the entity registry), then
 adds the summary paragraph as a comment on the Finance epic (the registry setting ``finance_epic``). The numbering is
-``finance_paths.compute``'s, the page's own. The output is one short paragraph that the main agent's ingest job can
-paste as its reply note.
+``finance_paths.compute``'s, the Planned page's own. The output is one short paragraph that the main agent's ingest job
+can paste as its reply note.
 
 Exit codes: 0 done (or planned); 1 a change was refused by the database; 2 unknown suggestion or bad value;
 3 nothing to apply (no automatic action, or no row can change).
@@ -184,7 +184,7 @@ def run(db: Database, target: str, value: str | None = None, apply: bool = False
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m taskdesk.finance_apply", description=__doc__.split("\n\n")[0])
-    ap.add_argument("target", help="suggestion number or key, as on the Finance Paths page")
+    ap.add_argument("target", help="suggestion number or key, as on the Planned page")
     ap.add_argument("value", nargs="?", help="for a re-size: the size the owner chose (XS, S, M, L or XL)")
     ap.add_argument("--apply", action="store_true", help="make the change (default: a dry run)")
     ap.add_argument("--dsn", default=DEFAULT_DSN, help="libpq connection string (default: the main agent's role)")

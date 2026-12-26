@@ -114,8 +114,7 @@ T3 implements it; ids are fixed, paths with `{anchor ...}` are resolved from `db
 | `scheduled` | `/scheduled` | desktop |
 | `scheduled-job` | `/scheduled/{anchor job}` | desktop |
 | `finance-spend` | `/finance` | desktop |
-| `finance-risk` | `/finance/risk` | desktop |
-| `finance-paths` | `/finance/paths` | desktop |
+| `finance-planned` | `/finance/planned` | desktop |
 
 Viewports: desktop 1440x900, phone 390x844; light theme unless the id ends in `-dark`.
 
