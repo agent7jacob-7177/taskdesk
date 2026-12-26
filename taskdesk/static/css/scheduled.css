@@ -1,52 +1,87 @@
-/* Scheduled jobs page and job page (tasks 1517, 2721). Colours come from tokens.css only. */
+/* Scheduled jobs page and job page (tasks 1517, 2721, 2799). Colours come from tokens.css only. */
 .sh { font-size: var(--fs-lg); margin: 16px 0 8px; }
-.sagenda { color: var(--mut); font-size: var(--fs-md); margin-bottom: 12px; }
+.ssent { font-size: var(--fs-lg); line-height: 1.5; margin: 2px 0 12px; max-width: 72ch; }
+.ssent .sfail { font-size: inherit; }
+.ssent small { color: var(--mut); font-size: var(--fs-md); }
 .srem { margin-top: 12px; font-size: var(--fs-md); }
-.shostwarn { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; padding: 8px 12px; color: var(--needs);
-  background: var(--surf); box-shadow: var(--shadow-card); border-radius: var(--r-sm); }
-.slist { list-style: none; padding: 0; }
-.sitem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 12px; margin-bottom: 4px;
-  background: var(--surf); box-shadow: var(--shadow-card); border-radius: var(--r-sm); }
-.shost { margin: 12px 0; }
-.shost h3 { font-size: var(--fs-base); margin-bottom: 4px; }
-.shost h3 small { color: var(--mut); font-weight: 400; }
-.twrap { overflow-x: auto; border-radius: var(--r-lg); background: var(--surf); box-shadow: var(--shadow-card); }
-.stable { width: 100%; border-collapse: collapse; font-size: var(--fs-md); table-layout: fixed; }
-/* Fixed widths so the tables of all hosts line up; the name takes the rest. */
-.stable .c-src { width: 8.5rem; } .stable .c-sc { width: 9.5rem; } .stable .c-kd { width: 12rem; }
-.stable .c-ls { width: 12rem; } .stable .c-nx { width: 7.5rem; }
-.stable td { overflow-wrap: break-word; }
-.stable .lbl { display: none; }
-.stable th, .stable td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--bd); vertical-align: top; }
-.stable th { color: var(--mut); font-weight: 600; font-size: var(--fs-sm); }
-.stable tr:last-child td { border-bottom: 0; }
-.stable tr.gone { opacity: .55; }
+.sec:last-of-type { padding-bottom: 24px; }
+
+.shostwarn {
+  display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; padding: 8px 12px;
+  color: var(--needs); background: var(--surf); box-shadow: var(--shadow-card); border-radius: var(--r-sm);
+}
+
+.scard {
+  background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); padding: 4px 16px;
+}
+.smut { color: var(--mut); font-size: var(--fs-sm); }
 .sbadge { padding: 1px 7px; border-radius: var(--r-pill); background: var(--surf3); color: var(--mut); font-size: var(--fs-2xs); }
-.sfail { color: var(--prob); font-size: var(--fs-sm); }
-.sprompt { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surf);
-  box-shadow: var(--shadow-card); border-radius: var(--r-md); font: var(--fs-xs) var(--font-mono); }
+.sfail { color: var(--prob); font-size: var(--fs-sm); font-weight: 600; }
+
+/* Failed and per-machine job rows: aligned columns on desktop/tablet, compact two-line stack on phone */
+.srow {
+  display: grid; grid-template-columns: minmax(0, 1fr) 180px 250px 84px;
+  gap: 6px 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--bd);
+  font-size: var(--fs-md);
+}
+.srow:first-child { border-top: 0; }
+.srow-main { min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.srow-main a { color: var(--tx); font-weight: 560; }
+.srow-main a:hover { color: var(--acc); }
+.srow-meta { display: contents; }
+.srow-sched, .srow-last { color: var(--mut); font-size: var(--fs-sm); min-width: 0; overflow-wrap: anywhere; }
+.srow-sched.mono { font-size: var(--fs-xs); }
+.srow-last.sfail { color: var(--prob); font-weight: 600; }
+.srow-next { text-align: right; color: var(--mut); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.srow.gone { opacity: .55; }
+
+/* By machine: closed <details> rows */
+.smach + .smach { border-top: 1px solid var(--bd); }
+.smach > summary {
+  display: flex; align-items: baseline; gap: 10px; padding: 11px 0; cursor: pointer;
+  list-style: none; border-radius: var(--r-sm); font-size: var(--fs-md);
+}
+.smach > summary::-webkit-details-marker { display: none; }
+.smach > summary:hover .smach-name { color: var(--acc); }
+.schev {
+  width: 7px; height: 7px; flex: none; align-self: center;
+  border-right: 2px solid var(--mut); border-bottom: 2px solid var(--mut);
+  transform: rotate(-45deg); transition: transform var(--t-fast); margin-right: 2px;
+}
+.smach[open] > summary .schev { transform: rotate(45deg); }
+.smach-name { font-weight: 650; color: var(--tx); }
+.smach-next { margin-left: auto; color: var(--mut); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.smach-jobs .srow { padding: 8px 0 8px 20px; border-top: 1px solid var(--bd); }
+
+/* Job detail page (/scheduled/<id>) */
+.slist { list-style: none; padding: 0; }
+.sitem {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 12px; margin-bottom: 4px;
+  background: var(--surf); box-shadow: var(--shadow-card); border-radius: var(--r-sm);
+}
+.sprompt {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surf);
+  box-shadow: var(--shadow-card); border-radius: var(--r-md); font: var(--fs-xs) var(--font-mono);
+}
 .sjob { max-width: 880px; }
 
-/* Tablet: narrower fixed columns so Name keeps enough room without squeezing to one letter a line */
 @media (min-width: 720px) and (max-width: 1099.98px) {
-  .stable .c-src { width: 6rem; } .stable .c-sc { width: 7rem; } .stable .c-kd { width: 7.5rem; }
-  .stable .c-ls { width: 7.5rem; } .stable .c-nx { width: 4.5rem; }
-  .stable th, .stable td { padding: 7px 8px; }
+  .srow { grid-template-columns: minmax(0, 1fr) 120px 225px 70px; gap: 6px 10px; }
 }
 
 @media (max-width: 719.98px) {
-  /* Phone: each job is a small card (name and next run, then source, schedule and kind, then last run). */
-  .twrap { overflow: visible; }
-  .stable, .stable tbody { display: block; }
-  .stable thead, .stable colgroup { display: none; }
-  .stable tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "nm nm nx" "src sc kd" "ls ls ls"; gap: 3px 10px; padding: 10px 12px;
-    border-bottom: 1px solid var(--bd); }
-  .stable tbody tr:last-child { border-bottom: 0; }
-  .stable tbody td { display: block; padding: 0; border: 0; min-width: 0; }
-  .stable td.nm { grid-area: nm; } .stable td.nx { grid-area: nx; justify-self: end; white-space: nowrap; }
-  .stable td.src { grid-area: src; } .stable td.sc { grid-area: sc; } .stable td.kd { grid-area: kd; justify-self: end; }
-  .stable td.src, .stable td.sc, .stable td.kd, .stable td.ls { font-size: var(--fs-sm); color: var(--mut); }
-  .stable td.ls { grid-area: ls; }
-  .stable .lbl { display: inline; }
+  .scard { padding: 4px 14px; }
+  .srow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "main next" "meta meta";
+    gap: 3px 10px;
+  }
+  .srow-main { grid-area: main; }
+  .srow-next { grid-area: next; }
+  .srow-meta {
+    grid-area: meta; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline;
+    font-size: var(--fs-sm); color: var(--mut);
+  }
+  .smach > summary { flex-wrap: wrap; gap: 4px 8px; padding: 10px 0; }
+  .smach-jobs .srow { padding: 8px 0 8px 12px; }
 }

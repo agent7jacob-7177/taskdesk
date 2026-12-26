@@ -115,17 +115,22 @@ It skips stock OS timers (apt, logrotate, fstrim, snap, ...). It counts only lau
 `script` holds the command they run (the service's `ExecStart` argv, or `ProgramArguments`), redacted like prompts
 (task 1549); launchd records no next or last run time.
 
-## 3. Scheduled page and Calendar Agenda (tasks 1517, 1518, 2721)
+## 3. Scheduled page and Calendar Agenda (tasks 1517, 1518, 2721, 2799)
 
 Both pages are read-only like the rest of Task Desk:
 - **`/calendar/agenda`** holds the dated part (the next 14 days of planned starts, due dates, overdue first, one-shot
   jobs, recurring jobs that run less often than daily, and quota resets), grouped by day with one entry per task and
   day (`"09:20, due 23:59"` when both fall on one day), days without entries left out, and the Calendar Show menu and
   lane filter. Daily and more frequent jobs stay in `/scheduled` unless `Routine jobs, every run` is turned on;
-- **`/scheduled`** keeps the recurring table by host, one warning line per host and error when a read failed, `?removed=1`,
-  and a link to `/calendar/agenda`;
-- **`/scheduled/{id}`** shows one job with its full prompt and linked tasks; for systemd and launchd jobs the unit,
-  user or domain and the command instead of the Hermes-only fields (task 1550);
+- **`/scheduled`** opens with the summary sentence (how many jobs on how many machines, how many failed in the last run
+  or that all worked, and a link to `/calendar/agenda`), then one warning line per host and error when a read failed,
+  then **Failed** (live, non-paused recurring jobs with `failure_streak > 0`, absent when nothing failed), then
+  **By machine** (one `<details>` line per machine showing name, jobs, failed/paused counts when any, and soonest next
+  run — all closed at first except when there is only one — opening its jobs with name, schedule, last run and next run,
+  without Source or Kind; schedules stay in words where the data has them, and 5-field cron expressions carry their
+  words in `title`), and `?removed=1`;
+- **`/scheduled/{id}`** shows one job with its Source, Kind, full prompt and linked tasks; for systemd and launchd jobs
+  the unit, user or domain and the command instead of the Hermes-only fields (task 1550);
 - a "Scheduled jobs" block on each linked task;
 - the board card ("starts Tue 10:00" note, "due Fri" / "overdue" chip), the list ("Starts ..." pill, Due column,
   Overdue / Due in 7 days / Scheduled filters) and the task panel's state pill show the dates (task 1518).

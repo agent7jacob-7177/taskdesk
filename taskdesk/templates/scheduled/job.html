@@ -21,7 +21,7 @@
   {% call prop("Unit") %}<span class="mono">{{ job.job_key }}</span>{% endcall %}
   {% if job.scope %}{% call prop("User") %}{{ job.scope }}{% endcall %}{% endif %}
   {% endif %}
-  {% call prop("Schedule") %}<span class="mono">{{ job.schedule or "–" }}</span>{% if job.one_shot %} (one-shot){% endif %}{% endcall %}
+  {% call prop("Schedule") %}<span class="mono"{% if schedule_title %} title="{{ schedule_title }}"{% endif %}>{{ job.schedule or "–" }}</span>{% if job.one_shot %} (one-shot){% endif %}{% endcall %}
   {% if hermes %}{% call prop("Timezone") %}{{ job.timezone or "–" }}{% endcall %}{% endif %}
   {% call prop("Kind") %}{{ kind_label or "–" }}{% endcall %}
   {% call prop("State") %}{{ job.state or "–" }}{% if job.enabled is false %} <span class="sbadge">paused</span>{% endif %}{% endcall %}

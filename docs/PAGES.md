@@ -454,3 +454,56 @@ Each piece adds what it did differently, and why.
 - `GET /api/summary` adds `waiting` (at most 20 items) from `tasks.needs_items`, preserving the Tasks page's groups
   (`"work waits"`, `"when you have time"`) and order, while keeping `needs_you`, `questions`, `build` and `server_time`
   unchanged.
+
+### C2 (task 2730): the whole app
+
+- The three views under Live are titled "Live", as the menu names them; they said "Graph".
+- Live's Person tile and box also count agents' open questions, so they show the number of the Tasks badge.
+- Calendar: a task and its lane copy with the same date are one entry (`Database.lane_copies`, the rule of Live's
+  fold); the week's "running now" is the number of tasks the Today strip lists, without the quiet ones; a person's lane
+  whose label is its key shows the person's name.
+- The task page keeps to its column at 820 px (a long title under "Blocks" widened it).
+- Answers from Prometheus leave the cache after their 60 s. Those of range queries used to stay for good.
+- iPad: the menu is as high as the visible page (`100dvh`), so "More" stays in view under Safari's tab strip; on a
+  narrow Board column a long project name wraps in its chip.
+- The walk's limit for the arcs beside a picked one is the look's own value (0.14 in dark), which L2 set along with
+  the thinner arcs.
+- Gaps: the first `/finance/usage` or `/finance` after a quiet minute takes 0.6 s, because the view `fin_task_facts`
+  takes 0.5 s to read; at 820 px Spend and Paths cut a few labels.
+
+### D2 (task 2795): Spend
+
+- Changed beyond the named files: `views/finance.py`, `templates/finance/_header.html` and `static/js/finance.js` pass
+  and preserve `?by=model` when choosing projects (including re-selecting all projects); `finance_view.py` adds
+  optional `fill=True` (`--g-*` chart fills) to `project_series` and `compact=True` (380 px phone SVG without right
+  axis or bands) to `stacked_chart`; `docs/FINANCE.md` and `docs/guide/screens/finance.md` are updated; `finance_spend._chart_series`
+  stays for `tests/test_finance_view.py`.
+- `Where the quota went` renders a compact 4-week daily bar SVG on phones (`< 720 px`) with the `by project` /
+  `by model` switch and clickable bars instead of duplicating the Projects list with `pbars`, and drops `Per quota
+  window`.
+- `Projects` computes cost per task from the same month as the row's amount (not to date) and includes `No project` in
+  the ranked list so the top 8 rows plus the closed rest row always equal `Metered, <Month>`.
+- `What I pay a month` starts all three `<details>` groups closed (whereas `spend_desk.webp` showed the first one open)
+  and groups `fin_ledger` cost rows by `category` / `cadence` (`electricity` / `per_kwh` -> Power, `hardware` ->
+  Hardware, the rest -> Subscriptions and accounts).
+- `tests/test_finance_usage.py` updates its Spend assertions to check the new `What I pay a month` groups in place of
+  the removed Subscriptions table (`finance_usage.subscriptions()` and `/api/usage` are unchanged).
+
+### D4 (task 2799): Scheduled jobs
+
+- `Failed` selects live, non-paused recurring jobs with `failure_streak > 0` (the same field `.sfail` uses); paused and
+  removed jobs are excluded from `Failed` and from each machine's failed count.
+- Schedules keep the data's words as stored; 5-field cron expressions keep their English description in `title` on both
+  `/scheduled` and `/scheduled/<id>`.
+- On a phone (`< 720 px`), an opened machine job row wraps its schedule and last run on a second meta line so all four
+  fields (name, schedule, last run, next run) stay visible without horizontal overflow.
+
+### D6 (task 2803): task panel
+
+- Kept `Dependencies, parent, children, scheduled jobs` grouped after `Comments` (done) / `Comments` (open) as
+  written in the contract table above, rather than splitting `Dependencies` before `Brief` as `propose.py` did.
+- `Expected time` is omitted and `Brief` is folded for both `done` and `cancelled` tasks; `N more details` counts the
+  rendered hidden fields (9 without a working directory, 10 with one).
+- Fragment identifiers `#brief-<id>` and `#history-<id>` stay on the inner elements inside their `<details>` so
+  opening a link to them unfolds the section even without JavaScript, while `task.js` preserves opened `<details>` and
+  unsaved comment/answer drafts across panel refreshes.

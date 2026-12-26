@@ -107,25 +107,30 @@ view `taskdesk/views/task.py`
 card or list row, or as a standalone page at the URL path.
 
 **What you see.** The panel header shows the task ID, a state pill, the project pill, and a
-paperclip badge. Below, a title, and a fields section with Assignee, Kind, Priority, Size, Phase,
-Labels, Repo, Planned start, Due, Created, Updated, Worker (when different from assignee), Cost,
-and Workdir.
+paperclip badge. Below, a title, and a top facts row with Assignee, Size, Worker (when different
+from assignee), Cost, and Planned start / Due when set, followed by a folded `N more details`
+section with Kind, Priority, Model, Thinking, Phase, Labels, Repo, Created, Updated, and Workdir.
 
-The panel continues with sections for Result (when the task status is done), Error (when failed or
-blocked), Attachments (when any exist), Brief, Dependencies, Parent epic, Children, Scheduled jobs,
-Comments, and History.
+The panel continues with Error (when failed or blocked) or Result (when done) first below the
+facts, Expected time (while open), Attachments (when any exist), Brief (open while the task is open,
+folded when done or cancelled), Comments (right after Result and Attachments when done, after Brief
+when open), Dependencies, Parent epic, Children, Scheduled jobs, and a folded History section with
+its event count.
 
 The Dependencies section shows two groups: "Waits on" (tasks this task depends on) and "Blocks"
 (tasks blocked by this one). Each dependency is a clickable chip linking to that task.
 
-The History section is a timeline of events. Each event shows who performed it, when, and a
-description. Edit events show the old and new values. Done events show the result note.
+The History section is a folded `<details>` timeline of events. Each event shows who performed it,
+when, and a description. Edit events show the old and new values. Done events show the result
+note.
 
 The Comments section loads the note thread from `/notes/task/{id}`.
 
-**What you can do.** Click dependency chips to open other task panels. Click the project pill to
-open the project page. Write a comment in the text box and press Ctrl+Enter. Click the Close
-button or press Escape to dismiss the panel. Click Back to return to the Board.
+**What you can do.** Open folded `<details>` sections (or jump to `#brief-{id}` or `#history-{id}`
+to open them directly); opened sections and half-written comments stay across panel refreshes.
+Click dependency chips to open other task panels. Click the project pill to open the project page.
+Write a comment in the text box and press Ctrl+Enter. Click the Close button or press Escape to
+dismiss the panel. Click Back to return to the Board.
 
 **Data.** The panel reads the task from `db.task()`, events from `agent_task_events`, dependencies
 from `agent_task_deps`, scheduled jobs from `ScheduledStore`, and attachments from

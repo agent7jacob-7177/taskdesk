@@ -44,7 +44,11 @@ def _get(path: str, params: dict, fetch=None) -> dict:
             body = json.loads(resp.read())
     if body.get("status") != "success":
         raise ValueError(f"prometheus: {body.get('error', 'bad response')}")
-    _cache[url] = (time.monotonic(), body)
+    now = time.monotonic()
+    # A range query's address holds its times, so it is never asked again; kept, every page view would add to memory.
+    for old in [u for u, (at, _) in list(_cache.items()) if now - at >= TTL_S]:
+        _cache.pop(old, None)
+    _cache[url] = (now, body)
     return body
 
 
