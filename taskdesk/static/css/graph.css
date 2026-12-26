@@ -23,6 +23,7 @@
 .gwin a { padding: 5px 10px; }
 
 @media (max-width: 719.98px) {
-  .gviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .gviews a { padding: 5px 6px; font-size: var(--fs-sm); justify-content: center; text-align: center; white-space: normal; }
+  /* one row for Live's three and Finance's four entries: each takes the room its name needs */
+  .gviews { width: 100%; order: -1; display: flex; }
+  .gviews a { flex: 1 1 auto; padding: 5px 6px; font-size: var(--fs-sm); text-align: center; white-space: normal; }
 }
