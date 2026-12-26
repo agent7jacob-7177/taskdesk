@@ -97,7 +97,7 @@ def test_list_shows_starts_pill_and_due_column(client, rows):
 
 def test_board_card_note_and_due_chip(client, rows):
     page = client.get("/board").text
-    assert re.search(r"starts \w{3} \d\d:\d\d", card(page, rows["sched"]))
+    assert re.search(r'data-hold="scheduled"[^>]*>.*?<b class="hn">1</b>', page, re.S)
     late = card(page, rows["late"])
     assert 'class="due late"' in late and ">overdue<" in late
     assert re.search(r">due \w{3}<", card(page, rows["soon"]))
@@ -109,8 +109,9 @@ def test_board_card_note_and_due_chip(client, rows):
 
 def test_far_start_shows_a_date(client, data, db):
     tid = make(data, db, "far start", start=timedelta(days=30))
-    assert re.search(r"starts [A-Z][a-z]{2} \d+<", card(client.get("/board").text, tid))
+    assert re.search(r'data-hold="scheduled"[^>]*>.*?<b class="hn">1</b>', client.get("/board").text, re.S)
     assert re.search(r"Starts [A-Z][a-z]{2} \d+<", client.get("/list").text)
+    assert f"#{tid}" in client.get("/list?state=hold&hold=scheduled").text
 
 
 def test_panel_pill_and_scheduled_overdue_link(client, data, db, rows):

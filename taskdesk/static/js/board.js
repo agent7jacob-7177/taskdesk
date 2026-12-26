@@ -1,21 +1,22 @@
-/* Board screen (task 3.2), deferred after htmx and app.js. Read-only since task 973: cards open the panel,
-   there is no drag and drop.
-   - filters: project chips feed the filter form, selects mark themselves as set
-   - live refresh: #columns polls every 10 s (hx-trigger in board/_columns.html); polls are skipped while an
-     overlay is open or the tab is hidden; each column keeps its scroll position
-     (the lanes strip its sideways one)
-   - phone: state tabs switch the shown column without a reload
+/* Board screen (task 3.2, B6), deferred after htmx and app.js. Read-only since task 973.
+   - filters: one-line Filter menu + removable active chips; project changes update the phase options
+   - live refresh: #columns polls every 10 s; polls pause while an overlay is open or the tab is hidden;
+     each column and the page keep their scroll position, the open panel stays open, and focus inside #columns
+     is restored after a swap.
    Server text is only ever set with textContent. */
 (function () {
   "use strict";
 
-  var missedPoll = false;    // a poll was skipped; refresh as soon as it is allowed again
-  var shown = null;          // column the phone shows
-  var scrolls = {};          // column key -> scrollTop, kept across swaps
-  var lanesScroll = 0;       // sideways position of the lanes strip on the phone, kept across swaps
+  var missedPoll = false;
+  var scrolls = {};          // column key -> scrollTop
+  var winScroll = null;      // { x, y } during a swap
+  var boardScroll = 0;       // .board scrollLeft
+  var lanesScroll = 0;       // .lanes scrollLeft
+  var pendingFocus = null;   // focus target inside #columns across swap
   var lastRefresh = Date.now();
 
   function columns() { return document.getElementById("columns"); }
+  function filterForm() { return document.getElementById("filters"); }
 
   function overlayOpen() {
     return ["dialog", "panel"].some(function (id) {
@@ -37,7 +38,6 @@
     if (!d.elt || d.elt.id !== "columns") { return; }
     var trig = d.triggeringEvent;
     var isPoll = !trig || trig.type === "hx:poll:trigger";
-    // Plain polls wait for overlays to close and the tab to be visible.
     if (isPoll && paused()) {
       ev.preventDefault();
       missedPoll = true;
@@ -51,14 +51,52 @@
   document.addEventListener("visibilitychange", resumeIfMissed);
   document.addEventListener("overlay-closed", function () { window.setTimeout(resumeIfMissed, 0); });
 
+  function describeFocus(root) {
+    var el = document.activeElement;
+    if (!el || !root || !root.contains(el)) { return null; }
+    var taskEl = el.closest("[data-id]");
+    if (taskEl) { return { kind: "task", id: taskEl.getAttribute("data-id") }; }
+    var qEl = el.closest("[data-question]");
+    if (qEl) { return { kind: "question", id: qEl.getAttribute("data-question") }; }
+    var holdEl = el.closest("[data-hold]");
+    if (holdEl) { return { kind: "hold", hold: holdEl.getAttribute("data-hold") }; }
+    if (el.closest("[data-done-link]")) { return { kind: "done" }; }
+    var moreCol = el.closest(".more") && el.closest(".col[data-key]");
+    if (moreCol) { return { kind: "more", key: moreCol.getAttribute("data-key") }; }
+    return null;
+  }
+
+  function restoreFocus(root) {
+    if (!pendingFocus || !root) { pendingFocus = null; return; }
+    var f = pendingFocus;
+    pendingFocus = null;
+    var target = null;
+    if (f.kind === "task") {
+      target = root.querySelector('.card[data-id="' + f.id + '"] a.t') ||
+               root.querySelector('[data-id="' + f.id + '"]');
+    } else if (f.kind === "question") {
+      target = root.querySelector('[data-question="' + f.id + '"] a.t');
+    } else if (f.kind === "hold") {
+      target = root.querySelector('[data-hold="' + f.hold + '"]');
+    } else if (f.kind === "done") {
+      target = root.querySelector("[data-done-link]");
+    } else if (f.kind === "more") {
+      target = root.querySelector('.col[data-key="' + f.key + '"] .more');
+    }
+    if (target && target.focus) { target.focus({ preventScroll: true }); }
+  }
+
   function saveScrolls() {
     var root = columns();
     if (!root) { return; }
+    winScroll = { x: window.scrollX, y: window.scrollY };
+    var board = root.querySelector(".board");
+    boardScroll = board ? board.scrollLeft : 0;
     root.querySelectorAll(".cards[data-key]").forEach(function (list) {
       scrolls[list.getAttribute("data-key")] = list.scrollTop;
     });
     var lanes = root.querySelector(".lanes");
-    if (lanes) { lanesScroll = lanes.scrollLeft; }
+    lanesScroll = lanes ? lanes.scrollLeft : 0;
   }
 
   function restoreScrolls() {
@@ -68,13 +106,20 @@
       var top = scrolls[list.getAttribute("data-key")];
       if (top) { list.scrollTop = top; }
     });
+    var board = root.querySelector(".board");
+    if (board && boardScroll) { board.scrollLeft = boardScroll; }
     var lanes = root.querySelector(".lanes");
-    if (lanes) { lanes.scrollLeft = lanesScroll; }
+    if (lanes && lanesScroll) { lanes.scrollLeft = lanesScroll; }
+    if (winScroll) {
+      window.scrollTo(winScroll.x, winScroll.y);
+      winScroll = null;
+    }
   }
 
   document.addEventListener("htmx:beforeSwap", function (ev) {
     var t = ev.detail && ev.detail.target;
     if (t && t.id === "columns") {
+      pendingFocus = describeFocus(t);
       saveScrolls();
       // Cards play their entrance only on the first load: a refresh every 10 s must not make the board flicker.
       document.body.classList.add("board-refreshed");
@@ -82,17 +127,22 @@
   });
 
   function afterColumnsSwap() {
-    restoreScrolls();
-    if (shown) { showColumn(shown); }
     var root = columns();
-    if (root) { root.setAttribute("data-board-ready", ""); }
+    if (!root || root.hasAttribute("data-board-ready")) { return; }
+    root.setAttribute("data-board-ready", "");
+    restoreScrolls();
+    restoreFocus(root);
     lastRefresh = Date.now();
     tick();
   }
 
+  document.addEventListener("htmx:afterSwap", function (ev) {
+    var t = ev.detail && ev.detail.target;
+    if (t && t.id === "columns") { afterColumnsSwap(); }
+  });
+
   document.addEventListener("htmx:afterSettle", function () {
-    var root = columns();
-    if (root && !root.hasAttribute("data-board-ready")) { afterColumnsSwap(); }
+    afterColumnsSwap();
   });
 
   /* ---------- "updated N s ago" ---------- */
@@ -104,73 +154,103 @@
   }
 
   /* ---------- filters ---------- */
-  function filterForm() { return document.getElementById("filters"); }
-
-  document.addEventListener("click", function (ev) {
-    var chip = ev.target.closest("#filters a[data-project]");
-    if (!chip || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) { return; }
-    var form = filterForm();
-    if (!form || !window.htmx || !form.requestSubmit) { return; }
-    ev.preventDefault();
-    var key = chip.getAttribute("data-project");
-    form.querySelector("[data-project-input]").value = key;
-    // The phase list belongs to the old project.
+  function syncPhases(form) {
+    var proj = form.querySelector('select[name="project"]');
     var phase = form.querySelector('select[name="phase"]');
-    if (phase) { phase.value = ""; markSelect(phase); }
-    form.querySelectorAll("a[data-project]").forEach(function (a) {
-      var on = a === chip;
-      a.classList.toggle("on", on);
-      if (on) { a.setAttribute("aria-current", "true"); } else { a.removeAttribute("aria-current"); }
-    });
-    form.requestSubmit();
-  });
+    if (!proj || !phase) { return; }
+    var raw = phase.getAttribute("data-phases");
+    if (!raw) { return; }
+    var map;
+    try { map = JSON.parse(raw); } catch (e) { return; }
+    var choices = map[proj.value] || map[""] || [];
+    var current = phase.value;
+    var keep = choices.indexOf(current) >= 0 ? current : "";
+    var opts = [new Option("All phases", "")];
+    choices.forEach(function (v) { opts.push(new Option(v, v, false, v === keep)); });
+    phase.replaceChildren.apply(phase, opts);
+    phase.value = keep;
+  }
 
-  function markSelect(sel) {
-    var chip = sel.closest(".fsel");
-    if (chip) { chip.classList.toggle("set", sel.value !== ""); }
+  function selectedText(form, name) {
+    var sel = form.querySelector('select[name="' + name + '"]');
+    if (!sel || !sel.value) { return null; }
+    var opt = sel.options[sel.selectedIndex];
+    return { text: opt ? opt.textContent.trim() : sel.value, title: (opt && opt.title) || sel.value };
+  }
+
+  function renderActiveChips() {
+    var form = filterForm();
+    if (!form) { return; }
+    var box = form.querySelector(".bfilters-active");
+    if (!box) { return; }
+    var items = [];
+    var proj = selectedText(form, "project");
+    if (proj) { items.push({ name: "project", label: proj.text, title: proj.title }); }
+    var phase = selectedText(form, "phase");
+    if (phase) { items.push({ name: "phase", label: "Phase: " + phase.text, title: phase.title }); }
+    var assignee = selectedText(form, "assignee");
+    if (assignee) { items.push({ name: "assignee", label: "Assignee: " + assignee.text, title: assignee.title }); }
+    var kind = selectedText(form, "kind");
+    if (kind) { items.push({ name: "kind", label: "Kind: " + kind.text, title: kind.title }); }
+    var quiet = form.querySelector('input[name="quiet"]');
+    if (quiet && quiet.checked) { items.push({ name: "quiet", label: "Quiet only", title: "Only quiet tasks" }); }
+    var q = document.getElementById("q");
+    if (q && q.value.trim()) { items.push({ name: "q", label: "Search: " + q.value.trim(), title: q.value.trim() }); }
+    var nodes = items.map(function (it) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip on";
+      btn.setAttribute("data-clear", it.name);
+      btn.title = it.title;
+      btn.textContent = it.label + " ×";
+      return btn;
+    });
+    box.replaceChildren.apply(box, nodes);
   }
 
   document.addEventListener("change", function (ev) {
-    if (ev.target.matches && ev.target.matches("#filters select")) { markSelect(ev.target); }
+    var form = filterForm();
+    if (!form || !form.contains(ev.target)) { return; }
+    if (ev.target.name === "project") { syncPhases(form); }
+    renderActiveChips();
+  });
+
+  document.addEventListener("input", function (ev) {
+    if (ev.target && ev.target.id === "q") { renderActiveChips(); }
+  });
+
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest("#filters [data-clear]");
+    if (!btn || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) { return; }
+    var form = filterForm();
+    if (!form || !window.htmx || !form.requestSubmit) { return; }
+    ev.preventDefault();
+    var name = btn.getAttribute("data-clear");
+    if (name === "quiet") {
+      var cb = form.querySelector('input[name="quiet"]');
+      if (cb) { cb.checked = false; }
+    } else if (name === "q") {
+      var q = document.getElementById("q");
+      if (q) { q.value = ""; }
+    } else {
+      var sel = form.querySelector('select[name="' + name + '"]');
+      if (sel) { sel.value = ""; }
+      if (name === "project") { syncPhases(form); }
+    }
+    renderActiveChips();
+    form.requestSubmit();
   });
 
   /* ---------- cards open the panel through htmx (the link is the no-JS fallback) ---------- */
   document.addEventListener("click", function (ev) {
-    var link = ev.target.closest("#columns .card a.t");
+    var link = ev.target.closest("#columns .card a.t, #columns .qline");
     if (!link || !window.htmx || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) { return; }
-    ev.preventDefault();  // the card's hx-get loads the panel; the click still bubbles to it
-  });
-
-  /* ---------- phone tabs ---------- */
-  function showColumn(key) {
-    var root = columns();
-    if (!root) { return; }
-    shown = key;
-    root.setAttribute("data-shown", key);
-    root.querySelectorAll(".ptabs [data-show]").forEach(function (b) {
-      b.setAttribute("aria-selected", b.getAttribute("data-show") === key ? "true" : "false");
-    });
-  }
-
-  document.addEventListener("click", function (ev) {
-    var tab = ev.target.closest("#columns .ptabs [data-show]");
-    if (tab) { showColumn(tab.getAttribute("data-show")); }
-  });
-
-  document.addEventListener("keydown", function (ev) {
-    var tab = ev.target.closest && ev.target.closest("#columns .ptabs [data-show]");
-    if (!tab || (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft")) { return; }
-    var tabs = Array.prototype.slice.call(tab.parentNode.querySelectorAll("[data-show]"));
-    var next = tabs[(tabs.indexOf(tab) + (ev.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
     ev.preventDefault();
-    showColumn(next.getAttribute("data-show"));
-    next.focus();
   });
 
   function start() {
     var root = columns();
     if (!root) { return; }
-    shown = root.getAttribute("data-shown");
     afterColumnsSwap();
     window.setInterval(tick, 1000);
   }

@@ -238,8 +238,8 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
   `views/calendar.week_start(day)`, gives the Sunday on or before a date: `/calendar/week/{date}` opens the week holding that date
   under its Sunday's address, the month grid starts on the Sunday on or before the 1st and ends on the Saturday on or after
   the last day, and the month header row is built from the first grid row's weekday names, so it cannot disagree with the
-  cells. The mockups and the as-built screenshots still show Monday-start weeks. Out of scope: the Graph's
-  "Tasks this week" and the list's "Worked on in the last 7 days" are rolling 7-day windows, not calendar weeks.
+  cells. The mockups and the as-built screenshots still show Monday-start weeks. Out of scope: the list's
+  "Worked on in the last 7 days" (`?week=7`) is a rolling 7-day window, not a calendar week.
 
 ## Built differently / gaps (B3, task 2719 / 2720)
 - `calendar.js` is removed: on a phone, the Today strip sits at the top of the page, followed by the next seven days as

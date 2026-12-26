@@ -52,7 +52,8 @@ def _header_context(project: dict) -> dict:
 
 def _groups(db: Database, key: str) -> list[dict]:
     board = db.board(Filters(project=key))
-    return [{"key": col, "label": label, "rows": board.get(col, [])} for col, label in OPEN_COLUMNS]
+    rows = {**board, "hold": db.tasks(Filters(project=key, state="hold"), sort="-priority")}
+    return [{"key": col, "label": label, "rows": rows.get(col, [])} for col, label in OPEN_COLUMNS]
 
 
 def _phases(db: Database, key: str) -> dict | None:

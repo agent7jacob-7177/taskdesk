@@ -41,6 +41,7 @@
   .list-tbl tbody tr.selected td, .list-tbl tbody tr.selected td:first-child { background: none; box-shadow: none; }
   .list-tbl td.id { grid-area: id; }
   .list-tbl td.st { grid-area: st; overflow: hidden; }
+  .list-tbl td.st .state { white-space: normal; }  /* "Waits on #1, #2, #3" takes a second line */
   .list-tbl td.tt { grid-area: tt; width: auto; max-width: none; white-space: normal; overflow-wrap: anywhere; }
   .list-tbl td.pr { grid-area: pr; overflow: hidden; }
   .list-tbl td.du { grid-area: du; justify-self: end; }

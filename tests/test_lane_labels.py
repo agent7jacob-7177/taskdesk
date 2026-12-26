@@ -37,7 +37,7 @@ KEY = re.compile(r"(?<![\w-])(" + "|".join(re.escape(k) for k in sorted(LABELS, 
                  + r")(?![\w-])")
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 PAGES = ["/board", "/board/columns", "/board?assignee=beta", "/list", "/list?assignee=owner&state=all", "/projects",
-         "/live", "/live/wall", "/graph", "/graph/now", "/graph/now/live", "/graph/clock", "/graph/clock/live",
+         "/live", "/live/wall", "/graph/now", "/graph/now/live", "/graph/clock", "/graph/clock/live",
          "/graph/clock?window=1h", "/graph/clock/wall", "/graph/clock/wall/live", "/calendar", "/calendar?lane=beta",
          "/calendar?lane=alpha", f"/calendar/week/{TODAY}", f"/calendar/week/{TODAY}?lane=alpha",
          f"/calendar/day/{TODAY}", "/calendar/agenda", "/calendar/agenda?lane=beta", "/scheduled", "/finance",

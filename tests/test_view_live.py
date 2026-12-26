@@ -55,6 +55,7 @@ def test_live_flow_is_the_first_view_of_the_graph_switcher(app):
     for url, current in (("/live", True), ("/graph/now", False)):
         switcher = client.get(url).text.split('class="gviews"')[1].split("</nav>")[0]
         links = re.findall(r'<a href="([^"]+)"[^>]*?( aria-current="page")?>', switcher)
+        assert [href for href, _ in links] == ["/live", "/graph/now", "/graph/clock"]
         assert links[0] == ("/live", ' aria-current="page"' if current else "")
 
 

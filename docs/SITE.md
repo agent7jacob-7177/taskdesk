@@ -104,7 +104,6 @@ T3 implements it; ids are fixed, paths with `{anchor ...}` are resolved from `db
 | `login` | `/login` | desktop |
 | `live` | `/live` | desktop, Live flow, the landing page |
 | `live-phone` | `/live` | phone |
-| `graph-week` | `/graph` | desktop, Tasks this week |
 | `graph-now` | `/graph/now` | desktop |
 | `graph-clock` | `/graph/clock` | desktop |
 | `graph-wall` | `/graph/clock/wall` | desktop |

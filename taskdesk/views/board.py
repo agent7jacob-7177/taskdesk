@@ -1,12 +1,14 @@
-"""Board screen (task 3.2): six status columns, filters, search, live refresh; read-only since task 973.
+"""Board screen (task 3.2, B6): six status columns, one-line filters, live refresh; read-only since task 973.
 
 GET /              -> 303 to /live (Live flow, the landing page since task 2474; was /graph/now, task 1045)
-GET /board         -> page; query: project, phase, assignee, kind, q
+GET /board         -> page; query: project, phase, assignee, kind, q, quiet
 GET /board/columns -> the columns partial only (polled every 10 s and swapped by the filter form)
 
 Needs you also holds the open agent questions (task 975), as question cards above the task cards.
 """
 import datetime as dt
+import re
+from dataclasses import replace
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
@@ -14,29 +16,34 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
 from taskdesk import deps, ui
-from taskdesk.db import Database, Filters
+from taskdesk.db import BOARD_DONE_DAYS, Database, Filters
 from taskdesk.flow import duration
 from taskdesk.views.flow import local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
-# Board key, header label, label in the phone tabs.
+# Board key, header label.
 COLUMNS = (
     ("needs", "Needs you"),
     ("todo", "To do"),
     ("prog", "In progress"),
     ("hold", "On hold"),
     ("prob", "Problem"),
-    ("done", "Done (7 days)"),
+    ("done", "Done, 7 days"),
+)
+HOLD_KINDS = (
+    ("manual", "Held by hand"),
+    ("deps", "Waiting for another task"),
+    ("scheduled", "Waiting for a date"),
 )
 CARD_LIMIT = 50
 QUESTION_CHARS = 120  # a question card shows this much of the question
 KINDS = ("task", "epic", "admin", "gate")
 FILTER_KEYS = ("project", "phase", "assignee", "kind", "q", "quiet")
 FORM_ID = "filters"  # id of the filter form; htmx sends it as the HX-Trigger request header
-UP_WITHIN = dt.timedelta(minutes=3)  # lanes strip: a sign of life newer than this means up
+UP_WITHIN = dt.timedelta(minutes=3)  # lanes: a sign of life newer than this means up
 STALE_WITHIN = dt.timedelta(minutes=15)  # up to this old it is stale, beyond it off or down
-STATE_WORDS = {"off": "off (part-time)"}  # lane states shown in other words than their key
+_FILE_REASON = re.compile(r"^(?:(?:~|/|[A-Za-z]:[\\/])[^\s<>]+|[^\s<>]+\.pause)$", re.I)
 
 Db = Annotated[Database, Depends(deps.get_db)]
 
@@ -58,6 +65,12 @@ Current = Annotated[Filters, Depends(_filters)]
 def _query(filters: Filters, **extra: str) -> str:
     """Query string of the set filters (plus ``extra``), in a stable order."""
     pairs = [(key, "1" if key == "quiet" else getattr(filters, key)) for key in FILTER_KEYS if getattr(filters, key)]
+    return urlencode([*extra.items(), *pairs])
+
+
+def _list_query(filters: Filters, **extra: str) -> str:
+    """Query string for /list drill-downs: board-only flags like quiet are omitted."""
+    pairs = [(key, getattr(filters, key)) for key in FILTER_KEYS if key != "quiet" and getattr(filters, key)]
     return urlencode([*extra.items(), *pairs])
 
 
@@ -85,11 +98,21 @@ def pause_end(until: dt.datetime | None, now: dt.datetime) -> str:
     return f"{local:%a %H:%M}" if days <= 6 else f"{local.day} {local:%b %H:%M}"
 
 
-def _pauses(db: Database) -> list[dict]:
-    """The banner lines of the paused lanes (task 1469)."""
-    now = dt.datetime.now(dt.UTC)
-    return [{"key": p["agent"], "label": db.reg.label(p["agent"]),
-             "until": pause_end(p["paused_until"], now), "reason": p["reason"]} for p in db.lane_pauses()]
+def _pause_reason(reason: str | None) -> str:
+    """Clean a pause reason so a raw pause-file path or empty file marker reads cleanly."""
+    text = " ".join((reason or "").split())
+    if not text:
+        return "paused"
+    if text.lower().startswith("pause file:"):
+        inner = text.split(":", 1)[1].strip()
+        if not inner or inner == "(no text)" or _FILE_REASON.match(inner):
+            return "paused on host"
+        if inner.startswith("role-switch"):
+            return "role switch"
+        return inner
+    if _FILE_REASON.match(text):
+        return "paused on host"
+    return text
 
 
 def lane_state(now: dt.datetime, *, paused: bool, inbox_at: dt.datetime | None,
@@ -110,52 +133,136 @@ def lane_state(now: dt.datetime, *, paused: bool, inbox_at: dt.datetime | None,
     return "off" if power == "on_demand" else "down"
 
 
-def _lanes(db: Database) -> list[dict]:
-    """The items of the lanes strip (task 1470). It ignores the board's filters."""
+def _lane_alerts(db: Database) -> list[dict]:
+    """One-line alerts above the columns, present only when a lane is paused or down."""
     now = dt.datetime.now(dt.UTC)
-    lanes = []
+    alerts = []
     for row in db.lane_status():
         state = lane_state(now, paused=row["pause_reason"] is not None, inbox_at=row["inbox_at"],
                            run_heartbeat_at=row["run_heartbeat_at"], power=row["power"])
-        claimed = row["claimed_at"]
-        lanes.append({
+        if state not in ("paused", "down"):
+            continue
+        item = {
             "key": row["agent"],
             "label": row["label"],
             "state": state,
-            "words": STATE_WORDS.get(state, state),
-            # There is no health metric: the dispatcher pauses its own lane when its model does not answer.
             "model_down": (row["pause_actor"] == f"dispatcher:{row['agent']}"
-                           and row["pause_reason"].startswith("model unavailable")),
-            "task_id": row["task_id"],
-            "task_title": row["task_title"],
-            "queued": row["queued"],
-            "queued_href": "/list?" + urlencode({"assignee": row["agent"], "kind": "task", "queued": "1"}),
-            "claimed": f"{duration((now - claimed).total_seconds())} ago" if claimed else None,
-        })
-    return lanes
+                           and (row["pause_reason"] or "").startswith("model unavailable")),
+        }
+        if state == "paused":
+            item["until"] = pause_end(row["paused_until"], now)
+            item["reason"] = _pause_reason(row["pause_reason"])
+        else:
+            seen = row["inbox_at"] or row["run_heartbeat_at"]
+            item["down_for"] = duration(max(0, (now - seen).total_seconds())) if seen else None
+        alerts.append(item)
+    return alerts
 
 
 def _columns_context(db: Database, filters: Filters) -> dict:
     board = db.board(filters)
-    # Open agent questions (task 975) sit at the top of Needs you. They follow the project filter only:
-    # the other filters describe tasks.
-    questions = [_question(q) for q in db.questions(filters.project)]
+    now = dt.datetime.now(dt.UTC)
+    # Open agent questions (task 975) sit at the top of Needs you. They follow the project filter only.
+    questions = [] if filters.quiet else [_question(q) for q in db.questions(filters.project)]
+    hold_counts = board.hold_counts
     columns = []
     for key, label in COLUMNS:
-        rows = board.get(key, [])
-        asks = questions if key == "needs" else []
-        columns.append({
-            "key": key,
-            "label": label,
-            "count": len(rows) + len(asks),
-            "questions": asks,
-            "cards": rows[:CARD_LIMIT],
-            "more_href": f"/list?{_query(filters, state=key)}" if len(rows) > CARD_LIMIT else None,
-        })
-    # The phone shows one column at a time: start on Needs you when it has cards, else To do.
-    shown = "needs" if board.get("needs") or questions else "todo"
-    return {"columns": columns, "shown": shown, "query": _query(filters), "filters": filters,
-            "pauses": _pauses(db), "lanes": _lanes(db)}
+        if key == "hold":
+            hold_rows = [
+                {"key": reason, "label": text, "count": hold_counts[reason],
+                 "href": f"/list?{_list_query(filters, state='hold', hold=reason)}"}
+                for reason, text in HOLD_KINDS
+            ]
+            columns.append({
+                "key": key,
+                "label": label,
+                "count": hold_counts["total"],
+                "hold_rows": hold_rows,
+                "rail": False,
+            })
+        elif key == "done":
+            columns.append({
+                "key": key,
+                "label": label,
+                "count": board.done_count,
+                "href": f"/list?{_list_query(filters, state='done', done_days=str(BOARD_DONE_DAYS))}",
+                "rail": True,
+            })
+        elif key == "prog":
+            rows = board.get("prog", [])
+            moving = []
+            quiet = []
+            for row in rows:
+                if row.get("idle_hours") is not None:
+                    quiet.append(row)
+                else:
+                    started = row.get("started_at")
+                    running_for = duration(max(0, (now - started).total_seconds())) if started else None
+                    moving.append({**row, "running_for": running_for})
+            columns.append({
+                "key": key,
+                "label": label,
+                "count": len(rows),
+                "moving": moving[:CARD_LIMIT],
+                "quiet": quiet,
+                "more_href": f"/list?{_list_query(filters, state='prog')}" if len(moving) > CARD_LIMIT else None,
+                "rail": False,
+            })
+        else:
+            rows = board.get(key, [])
+            asks = questions if key == "needs" else []
+            total = len(rows) + len(asks)
+            columns.append({
+                "key": key,
+                "label": label,
+                "count": total,
+                "questions": asks,
+                "cards": rows[:CARD_LIMIT],
+                "more_href": f"/list?{_list_query(filters, state=key)}" if len(rows) > CARD_LIMIT else None,
+                "rail": key in ("todo", "prob") and total == 0,
+            })
+    return {
+        "columns": columns,
+        "query": _query(filters),
+        "filters": filters,
+        "alerts": _lane_alerts(db),
+    }
+
+
+def _without(filters: Filters, *keys: str) -> Filters:
+    return Filters(**{k: (None if k in keys else getattr(filters, k)) for k in FILTER_KEYS if k != "quiet"},
+                   quiet=filters.quiet)
+
+
+def _active_chips(db: Database, filters: Filters, project_names: dict[str, str]) -> list[dict]:
+    """Chips shown on the one-line filter bar: only the filters that are currently set."""
+    chips = []
+    if filters.project:
+        full = project_names.get(filters.project, filters.project)
+        q = _query(_without(filters, "project", "phase"))
+        chips.append({"name": "project", "label": ui.short_name(full) or filters.project,
+                      "title": full, "href": "/board" + (f"?{q}" if q else "")})
+    if filters.phase:
+        q = _query(_without(filters, "phase"))
+        chips.append({"name": "phase", "label": f"Phase: {filters.phase}",
+                      "title": filters.phase, "href": "/board" + (f"?{q}" if q else "")})
+    if filters.assignee:
+        q = _query(_without(filters, "assignee"))
+        chips.append({"name": "assignee", "label": f"Assignee: {db.reg.label(filters.assignee)}",
+                      "title": filters.assignee, "href": "/board" + (f"?{q}" if q else "")})
+    if filters.kind:
+        q = _query(_without(filters, "kind"))
+        chips.append({"name": "kind", "label": f"Kind: {filters.kind}",
+                      "title": filters.kind, "href": "/board" + (f"?{q}" if q else "")})
+    if filters.quiet:
+        q = _query(replace(filters, quiet=False))
+        chips.append({"name": "quiet", "label": "Quiet only",
+                      "title": "Only quiet tasks", "href": "/board" + (f"?{q}" if q else "")})
+    if filters.q:
+        q = _query(_without(filters, "q"))
+        chips.append({"name": "q", "label": f"Search: {filters.q}",
+                      "title": filters.q, "href": "/board" + (f"?{q}" if q else "")})
+    return chips
 
 
 @router.get("/")
@@ -167,35 +274,30 @@ def home() -> RedirectResponse:
 @router.get("/board")
 def page(request: Request, filters: Current, db: Db) -> Response:
     options = db.options()
-    phases = sorted({p for found in options["phases"].values() for p in found})
-    if filters.project and filters.project in options["phases"]:
-        phases = options["phases"][filters.project]
+    all_phases = sorted({p for found in options["phases"].values() for p in found})
+    phases = options["phases"].get(filters.project, []) if filters.project in options["phases"] else all_phases
     if filters.phase and filters.phase not in phases:
         phases = [*phases, filters.phase]
     assignees = list(options["assignees"])
     if filters.assignee and filters.assignee not in assignees:
         assignees.append(filters.assignee)
-    project_links = [
-        {"key": None, "name": "All projects", "href": "/board?" + _query(_without(filters, "project", "phase"))}]
-    project_links += [
-        {"key": p["key"], "name": p["name"] or p["key"],
-         "href": "/board?" + _query(_without(filters, "project", "phase"), project=p["key"])}
-        for p in options["projects"]]
+    projects = [{"key": p["key"], "name": p["name"] or p["key"]} for p in options["projects"]]
+    if filters.project and filters.project not in {p["key"] for p in projects}:
+        projects.append({"key": filters.project, "name": filters.project})
+    project_names = {p["key"]: p["name"] for p in projects}
+    phases_by_project = {"": all_phases, **options["phases"]}
     return ui.templates.TemplateResponse(request, "board/page.html", {
         **ui.page_context(request, "board"),
         **_columns_context(db, filters),
-        "project_links": project_links,
+        "projects": projects,
         "project_count": len(options["projects"]),
         "phases": phases,
+        "phases_by_project": phases_by_project,
         "assignees": assignees,
         "kinds": KINDS,
+        "active_chips": _active_chips(db, filters, project_names),
         "form_id": FORM_ID,
     })
-
-
-def _without(filters: Filters, *keys: str) -> Filters:
-    return Filters(**{k: (None if k in keys else getattr(filters, k)) for k in FILTER_KEYS if k != "quiet"},
-                   quiet=filters.quiet)
 
 
 @router.get("/board/columns")

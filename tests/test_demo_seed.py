@@ -30,7 +30,6 @@ ROWS = {"agent_tasks": 161, "agent_task_events": 462, "agent_task_deps": 7, "age
 
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
-           "/graph",
            "/graph/now", "/graph/clock", "/graph/clock/wall", "/calendar",
            f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/calendar/agenda", "/scheduled", "/scheduled/{job}",
            "/finance",
@@ -219,7 +218,7 @@ def test_screen_has_no_empty_state(client, template):
 
 
 @pytest.mark.parametrize("template, texts", [
-    ("/board", ["alpha asks", "overdue", "waits on", "held by hand"]),
+    ("/board", ["alpha asks", "overdue", "Held by hand", "Waiting for another task", "Waiting for a date"]),
     ("/task/{task}", ["Design the sync format", "Offline sync: conflict screen", "Nightly task digest"]),
     ("/task/{task}/attachments", ["Offline sync plan", "Sync test run", "Download"]),
     ("/notes/project/{project}", ["Testers asked for a way to print"]),

@@ -303,6 +303,30 @@ def test_row_cells_links_and_selection(client, data, db):
     assert 'class="selected"' not in row_html(page, bare)
 
 
+def test_hold_filter_and_chip_and_tasks_switcher(client, data, db):
+    dep = make(data, db, title="dep")
+    manual = make(data, db, title="manual", hold=True)
+    by_deps = make(data, db, title="deps", depends_on=[dep], hold=True)
+    db.execute("UPDATE agent_tasks SET hold_reason = 'deps' WHERE id = %s", (by_deps,))
+    sched = make(data, db, title="sched")
+    db.execute("SELECT task_schedule(%s, 'tester', '{\"start_after\": \"2035-01-01T00:00:00Z\"}'::jsonb)", (sched,))
+
+    for reason, expected_id, label in (
+        ("manual", manual, "Held by hand"),
+        ("deps", by_deps, "Waiting for another task"),
+        ("scheduled", sched, "Waiting for a date"),
+    ):
+        page = get(client, f"/list?state=hold&hold={reason}")
+        assert ids(page) == [expected_id]
+        assert f"{label} ×" in page
+        assert f'<input type="hidden" form="list-search" name="hold" value="{reason}">' in page
+        assert "hold" not in parse_qs(urlsplit(chip_href(page, label)).query)
+
+    full = get(client)
+    assert '<nav class="tviews" aria-label="Tasks view">' in full
+    assert re.search(r'<a href="/list" aria-current="page">', full)
+
+
 def test_filter_menus_offer_phases_of_the_chosen_project(client, data, db):
     project(db, "alpha", "Alpha")
     project(db, "beta", "Beta")
@@ -322,3 +346,21 @@ def test_no_external_urls(client, mix):
 def test_login_is_required(client):
     del client.app.dependency_overrides[deps.require_login]
     assert client.get("/list", follow_redirects=False).status_code == 303
+
+
+def test_list_week_and_multi_project_filters(client, data, db):
+    from taskdesk.db import Filters
+    for key, name in (("a", "Alpha"), ("b", "Beta"), ("c", "Gamma")):
+        project(db, key, name)
+    ids_map = {key: make(data, db, project=key) for key in ("a", "b", "c")}
+    quiet = make(data, db, project="a")
+    db.execute("UPDATE agent_tasks SET created_at = now() - interval '30 days' WHERE id = %s", (quiet,))
+    db.execute("UPDATE agent_task_events SET at = now() - interval '30 days' WHERE task_id = %s", (quiet,))
+    got = {r["id"] for r in data.tasks(Filters(project="a,b", week=7))}
+    assert got == {ids_map["a"], ids_map["b"]}
+    assert quiet not in got and quiet in {r["id"] for r in data.tasks(Filters(project="a"))}
+    assert {r["id"] for r in data.tasks(Filters(week=7, origin="carried"))} == set()
+    assert data.counts(Filters(project="a,b,c", week=7))["all"] == 3
+    assert data.counts(Filters(project="a"))["all"] == 2
+    carried = client.get("/list?week=7&origin=new").text
+    assert "New this week ×" in carried and "Worked on in the last 7 days ×" in carried

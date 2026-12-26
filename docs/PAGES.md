@@ -46,7 +46,7 @@ Question: what is happening now? The tiles, the machine map, the TV control and 
 
 | Element | Tells the reader |
 |---|---|
-| Switcher | the four ways to look at the same work: now, this week, the main agent's last 24 hours as a list, and as a dial |
+| Switcher | the three ways to look at the same work: what every machine does now, and the main agent's last 24 hours as a list and as a dial |
 | "updated 1 s ago" | whether the page can be trusted |
 | Colour key | what each state colour means; also "quiet = silent for 3 h" |
 | TV control, Wall view | what the wall screen shows; opens it here |
@@ -318,6 +318,37 @@ Each piece adds what it did differently, and why.
 - Contract vs brief: `docs/PAGES.md` names the verdicts (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
   `Nearly full`, `Fine`), the `"Spend"` button, and `"Where the week went"` (over the design mockup's `"Ahead of pace"`
   and `"Spend and finance"`), and was followed.
+
+### B6 (task 2725): Board, List and Projects
+
+- Changed beyond the named files: `views/project.py` (`_groups`) loads its `hold` rows through `db.tasks()` because
+  `db.board()` no longer loads On hold or Done cards; `templates/components/macros.html` (`task_card`) renders
+  `running_for` when provided for moving In progress cards; `static/css/components.css` aligns `.topbar:has(> .tviews)`
+  across all four Tasks pages and drops the old `section.col` / `.lane-pause` rules; `views/list.py` and
+  `templates/list/_table.html` support the `hold=manual|deps|scheduled` filter and chip.
+- Removed the temporary `Tasks` group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`) as planned in A2.
+- The Board header keeps its `Board` / `List` / `Projects` `<h1>` and search field (A3 keeps search on Board and List),
+  with the Tasks switcher pinned at the same top-right spot across all four views.
+- Filters sit in one line (`Filter` menu + removable chips for only the active filters), and the one-line `.lanes` alert
+  bar appears only when a lane is paused or down (cleaning raw pause-file paths and `"pause file: ..."` markers).
+- `Done, 7 days` opens `/list?state=done&done_days=7`: a second new filter (`Filters.done_days`), so that the list holds
+  the number on the strip. The board, the Projects tile (`db.done_count()`) and the list share one rule: done, and last
+  changed within 7 days.
+
+### B8 (task 2776): remove Tasks this week
+
+- `static/js/graph.js` and the `.gpmenu`/`.gpop` rules in `static/css/graph.css` were still shared by the Finance
+  project dropdown (`templates/finance/_header.html`), so the dropdown script moved to `static/js/finance.js` (loaded
+  from `templates/finance/page.html` instead of `finance/_how.html`) and the dropdown styles moved to
+  `static/css/finance.css`.
+- `GET /graph` (with any query) and `GET /graph/inout` return a 303 redirect directly to `/live` in `taskdesk/views/flow.py`,
+  allowing `taskdesk/views/graph.py` to be deleted without editing `taskdesk/app.py`.
+- `Filters.week`, `Filters.origin` and `FLOW_EVENT_KINDS` stay in `taskdesk/db.py` and `taskdesk/views/list.py`
+  because the `handoff` filter and the `list-filtered` docs shot still use them; only `Database.week_flow` was
+  removed.
+- On phones (`max-width: 719.98px`), `.gviews` uses three equal columns (`repeat(3, minmax(0, 1fr))`) with wrapped text
+  so all three switcher entries stand in one row at 390 px without cutting words or leaving an entry alone on a second
+  row.
 
 ### B4 (task 2721 / 2722): Calendar: Agenda
 
