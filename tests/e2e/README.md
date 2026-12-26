@@ -55,11 +55,36 @@ one of them, which reads as "only in new". A build from before `preview.py` has 
 
 # Browser walk
 
-`walk.py` and `walk_notes.py` drive the real app in Chromium and check each step against the database. They are not
-part of the gate or CI (they need a browser and a scratch copy of the task tables); run them before a release and
-after changes to a screen.
+`walk.py`, `walk_notes.py`, `walk_wiki.py` and `walk_auth.py` (the last two have their own sections below) drive the
+real app in Chromium and check what it shows against the database. CI runs all four on made-up data for every pull
+request and push to main (job `e2e` in `ci.yml`). They are not part of the local gate.
 
-They only ever use the schema `taskdesk_review`, a scratch copy. Never point them at `public`.
+## On made-up data (CI)
+
+`run_ci.sh` takes `E2E_DSN`, an empty database of a throwaway PostgreSQL on a loopback port, and has no default. It
+loads `db/seed/demo/` and `seed.sql`, makes `preview.py`'s wiki and Prometheus, starts `devapp.py` on a free port and
+runs the walks on the schema `public` of that database: `walk_wiki.py` on an app of its own with `wiki_fixture/wiki`,
+`walk_auth.py` with a password made for the run. It exits 1 when a check fails, when a walk skips a part or when an app
+logs a Traceback, and then prints the app log. CI uploads the screenshots only when the job fails.
+
+To run it here the way CI does (PostgreSQL 18 binaries, or Docker):
+
+```sh
+uv run --with playwright python -m playwright install chromium   # once
+export RUNNER_TEMP=$(mktemp -d) GITHUB_ENV=$(mktemp)
+.github/pg-start.sh 18
+. <(grep -E '^PG_(BASE|PORT)=' "$GITHUB_ENV")
+E2E_DSN="$PG_BASE/postgres" tests/e2e/run_ci.sh /tmp/taskdesk-e2e
+eval "$(sed -n 's/^PG_STOP=//p' "$GITHUB_ENV")"
+```
+
+A second run needs a new PostgreSQL: the database is no longer empty.
+
+## On a copy of live data
+
+Run this before a release and after changes to a screen: live data has shapes the made-up data lacks. Keep its
+screenshots and logs private. Here the walks use the schema `taskdesk_review`, a scratch copy. Never point them at the
+live `public`.
 `make_review_schema.sh` loads the same SQL files as `tests/conftest.py`: both read `db/ORDER`, in one transaction.
 
 ```sh
@@ -76,13 +101,19 @@ TASKDESK_DSN="$DSN" TASKDESK_SCHEMA=taskdesk_review \
   uv run uvicorn --app-dir tests/e2e devapp:app --host 127.0.0.1 --port 8799 &
 
 # 3. the walks; screenshots land in the directory given (once: uv run --with playwright python -m playwright install chromium)
-WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk.py /tmp/taskdesk-walk
-WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk_notes.py /tmp/taskdesk-walk-notes
+OUT=$(mktemp -d)
+WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk.py "$OUT/walk"
+WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk_notes.py "$OUT/notes"
 ```
+
+Both walks take `--desktop WxH` (default 1440x900) and `--phone WxH` (default 390x844) for their windows. The wall
+screens and the 360 px phone check of the calendar keep their own sizes.
 
 The walks read `WALK_DSN` (else `TASKDESK_DSN`, else `service=agent_db`) for their own SQL checks, always with
 `search_path=taskdesk_review`; `walklib.py` holds the shared helpers. Each prints PASS/FAIL per check and a summary
-(`N/M passed`, then the failed checks); exit code 0 means every check passed. They pick their tasks from the copy
+(`N/M passed`, then the failed and the skipped checks). The exit code is 0 only when every check that ran passed;
+a failed check, a crash or a run without checks is not 0. `walk.py` skips the Usage drill-downs without a Prometheus
+reading and the wiki without `TASKDESK_WIKI_DIR`; the summary names what it skipped. They pick their tasks from the copy
 (a To do task with a brief and history; the newest `taskdesk` task), so run step 1 again before a fresh walk: the
 walks leave comments, notes, answered questions and one row set to running behind.
 
@@ -121,6 +152,32 @@ Ctrl+Enter, edit, delete, the main agent's question on the owner's note answered
 Read again, a project-level agent question answered from the Answer box at the top of the notes (the "N questions
 for you" heading and the Board badge update), a comment in the task panel, phone width, unknown project.
 
+## Wiki and task search walk
+
+`walk_wiki.py` needs the app on the demo data plus `seed.sql` in a throwaway database (schema `public`), with
+`wiki_fixture/wiki` as its wiki folder. Not a copy of that folder: the traversal checks ask for `outside.md` and
+`outside.svg`, which lie next to it. `TASKDESK_QMD_URL` points at a closed port, so that search scans the files and no
+real search server answers.
+
+```sh
+DSN="postgresql://...throwaway..."   # an empty database: never service=agent_db
+python3 db/apply.py --dsn "$DSN" --fresh --seed db/seed/demo      # uv run python if psycopg is not installed
+psql -X -v ON_ERROR_STOP=1 -d "$DSN" -f tests/e2e/seed.sql
+TASKDESK_DSN="$DSN" TASKDESK_SCHEMA=public TASKDESK_WIKI_DIR="$PWD/tests/e2e/wiki_fixture/wiki" \
+  TASKDESK_QMD_URL=http://127.0.0.1:9/mcp uv run uvicorn --app-dir tests/e2e devapp:app --host 127.0.0.1 --port 8799 &
+WALK_DSN="$DSN" WALK_SCHEMA=public uv run --with playwright python tests/e2e/walk_wiki.py "$(mktemp -d)"
+```
+
+It takes `--desktop` and `--phone` as the other walks do, and exits 0 only when every check passed. It covers:
+
+1. the Wiki index, a folder, a page with headings, a code block and a table, an internal link and Back, an image and a
+   file link through `/wiki-file`;
+2. `/wiki/search`: a known page found and opened, an empty search, a search without a match;
+3. the task search of the search box (Ctrl+K; the search button on a phone): a known task found and opened. There is
+   no `/tasks/search` page and no dependency picker, as Task Desk does not create tasks;
+4. `../` (also percent-encoded) under `/wiki/` and `/wiki-file/` answers 404;
+5. phone window: no horizontal overflow, no script errors.
+
 ## Switchover probe
 
 `switchover_probe.py BASE_URL TEST_TASK_ID PASSWORD_FILE SECONDS` writes once a second through a Task Desk instance
@@ -131,3 +188,24 @@ delete comments, so every one starts with `[switchover probe]`; remove them afte
 ```sql
 DELETE FROM agent_task_events WHERE kind = 'commented' AND detail LIKE '[switchover probe]%'; DELETE FROM agent_notes WHERE body LIKE '[switchover probe]%';
 ```
+
+## Login and CSRF
+
+`walk.py` and `walk_notes.py` run through `devapp.py`, which switches both off. `walk_auth.py` checks them: it starts
+the real app (`taskdesk.app`) itself on a free loopback port, with open LAN mode off and a temporary config directory
+that holds the hash of `WALK_PASSWORD`, so nothing has to run first and no password file of an install is read or
+written. Give it a made-up, throw-away password, never a real one, and do not commit it.
+
+```sh
+# data: step 1 above, or a throwaway database with db/seed/demo/ and seed.sql (WALK_SCHEMA=public)
+WALK_PASSWORD=$(openssl rand -hex 12) WALK_DSN="$DSN" \
+  uv run --with playwright python tests/e2e/walk_auth.py "$(mktemp -d)"
+```
+
+It checks: `/healthz` answers without a login; `/board` leads to `/login?next=`; a wrong password shows the error and
+sets no session; the right one lands on the page asked for; a task comment from the page is stored; the same POST
+without the CSRF token or with a wrong one gets 403 and stores nothing; Sign out leads to `/login` and `/board`
+redirects again; login and Sign out on a phone. The write is a comment because the web UI cannot change a task's state.
+It leaves two comments behind, uses one of the five wrong passwords of its own temporary lockout, and writes the
+screenshots and the app log to the directory given. It takes `--desktop WxH` (default 1440x900) and `--phone WxH`
+(default 390x844).

@@ -1,12 +1,12 @@
 """Browser walk of the project page, notes, comments and agent questions on the scratch schema taskdesk_review.
-Never public. Setup as in README.md (make_review_schema.sh, devapp on :8799). Usage: walk_notes.py OUT_DIR"""
+Never public. Setup as in README.md (make_review_schema.sh, devapp on :8799). Usage: walk_notes.py OUT_DIR [--desktop WxH] [--phone WxH]"""
 import os
-import sys
 
 from playwright.sync_api import sync_playwright
-from walklib import BASE, check, finish, main_key, no_overflow, owner_key, sql, watch_errors
+from walklib import BASE, arguments, check, finish, main_key, no_overflow, owner_key, sql, watch_errors
 
-OUT = sys.argv[1]
+ARGS = arguments(__doc__)
+OUT = ARGS.out
 os.makedirs(OUT, exist_ok=True)
 OWNER, MAIN = owner_key(), main_key()  # from the registry
 P = "taskdesk"
@@ -25,7 +25,7 @@ def heading_count(page):
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    pg = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark", device_scale_factor=1.5)
+    pg = b.new_page(viewport=ARGS.desktop, color_scheme="dark", device_scale_factor=1.5)
     errs = []
     watch_errors(pg, errs)
     pg.on("dialog", lambda d: d.accept())
@@ -98,7 +98,10 @@ with sync_playwright() as p:
     first = pg.locator("#pnotes .nlist").first.locator("li.nitem").first
     check("question first in the notes, with the Answer box",
           first.get_attribute("id") == f"note-{qid}" or pg.locator(f"#pnotes li.ask#note-{qid}").count() == 1)
-    check("question shows the asker", f"{MAIN.lower()} asks" in pg.inner_text(f"#note-{qid}").lower())
+    # the page shows the agent's label from the registry; its key is the title
+    asker = pg.locator(f"#note-{qid} .nql[title='{MAIN}']")
+    check("question shows the asker", asker.count() == 1 and asker.inner_text().strip().lower().endswith(" asks"),
+          pg.locator(f"#note-{qid} .nql").all_inner_texts())
     check("question has no Edit or Delete", pg.locator(f"#note-{qid} [data-note-edit], #note-{qid} .ndel").count() == 0)
     check("Board badge counts it", int(pg.locator(".sidebar .nbadge").inner_text()) == badge0 + 1)
     pg.screenshot(path=OUT + "/notes_4_project_question.png", full_page=True)
@@ -134,7 +137,7 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT + "/notes_6_comment.png", full_page=True)
 
     # 7. light theme and phone width
-    pl = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="light", device_scale_factor=2)
+    pl = b.new_page(viewport=ARGS.phone, color_scheme="light", device_scale_factor=2)
     pl.goto(BASE + f"/project/{P}"); pl.wait_for_timeout(2000)
     check("phone: no horizontal scroll", no_overflow(pl))
     pl.screenshot(path=OUT + "/notes_7_phone_light.png", full_page=True)
