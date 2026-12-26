@@ -1,8 +1,8 @@
-"""055_rl_dead_pid.sql (task 1634): pid_start, res_host_requests, res_release_dead, resource_events index."""
+"""056_rl_dead_pid.sql (task 1634): pid_start, res_host_requests, res_release_dead, resource_events index."""
 
 from conftest import SQL_DIR
 
-MIGRATION_055 = SQL_DIR / "055_rl_dead_pid.sql"
+MIGRATION_056 = SQL_DIR / "056_rl_dead_pid.sql"
 
 
 def test_schema_and_rerunnable(db):
@@ -21,7 +21,7 @@ def test_schema_and_rerunnable(db):
     assert col and col["data_type"] == "text"
 
     # Safe to re-run
-    db.execute(MIGRATION_055.read_text())
+    db.execute(MIGRATION_056.read_text())
 
 
 def test_res_release_dead_and_settle(db):
@@ -64,3 +64,24 @@ def test_res_release_dead_and_settle(db):
 
     # Subsequent call on already-ended request returns false
     assert db.execute("SELECT res_release_dead(%s, 'host-a', 1234) AS ok", (g["id"],)).fetchone()["ok"] is False
+
+
+def test_the_new_functions_keep_the_grants_of_the_old_ones(db):
+    """A site's own login role, unknown to the migration, may still ask for a lease after it (DROP loses grants)."""
+    old = "res_request(text,text,text,text,bigint,integer,boolean,integer,text,integer)"
+    new = old[:-1] + ",text)"
+    role = db.execute("SELECT rolname FROM pg_roles WHERE rolname <> current_user AND starts_with(rolname, 'pg_')"
+                      " AND NOT has_function_privilege(rolname, %s, 'EXECUTE') ORDER BY 1",
+                      (new,)).fetchone()["rolname"]
+    db.execute(f"DROP FUNCTION {new}")
+    db.execute("CREATE FUNCTION res_request(a text, b text, c text, d text, e bigint, f integer, g boolean, h integer,"
+               " i text, j integer) RETURNS integer LANGUAGE sql AS 'SELECT 1'")
+    db.execute(f"REVOKE ALL ON FUNCTION {old} FROM PUBLIC")
+    db.execute(f"GRANT EXECUTE ON FUNCTION {old} TO {role}")
+    try:
+        db.execute(MIGRATION_056.read_text())
+        assert db.execute("SELECT to_regprocedure(%s) AS f", (old,)).fetchone()["f"] is None
+        assert db.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE') AS ok", (role, new)).fetchone()["ok"]
+        assert not db.execute("SELECT has_function_privilege('public', %s, 'EXECUTE') AS ok", (new,)).fetchone()["ok"]
+    finally:
+        db.execute(f"REVOKE ALL ON FUNCTION {new} FROM {role}")

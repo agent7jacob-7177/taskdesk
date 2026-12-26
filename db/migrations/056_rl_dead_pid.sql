@@ -1,9 +1,18 @@
--- 055_rl_dead_pid.sql (task 1634): store holder pid_start, add same-host dead-pid release
+-- 056_rl_dead_pid.sql (task 1634): store holder pid_start, add same-host dead-pid release
 -- (res_host_requests, res_release_dead), and index resource_events (request_id).
 
 ALTER TABLE resource_requests ADD COLUMN IF NOT EXISTS pid_start text;
 
 CREATE INDEX IF NOT EXISTS resource_events_request_id_idx ON resource_events (request_id);
+
+-- DROP FUNCTION also drops the grants. Remember who may call the two functions that get one more argument (a site gives
+-- its own login roles rights this file does not know) and grant the new versions to the same roles below.
+CREATE TEMP TABLE rl_old_grants AS
+SELECT p.proname::text AS fn, a.grantee::regrole::text AS role
+  FROM pg_proc p, aclexplode(p.proacl) a
+ WHERE p.oid IN (to_regprocedure('res_request(text,text,text,text,bigint,integer,boolean,integer,text,integer)'),
+                 to_regprocedure('res_take(text,text,text,text,text,bigint,integer,text,integer)'))
+   AND a.privilege_type = 'EXECUTE' AND a.grantee <> 0 AND a.grantee <> p.proowner;
 
 DROP FUNCTION IF EXISTS res_request(text, text, text, text, bigint, integer, boolean, integer, text, integer);
 CREATE OR REPLACE FUNCTION res_request(
@@ -205,3 +214,16 @@ BEGIN
       TO taskdesk_app;
   END IF;
 END $$;
+
+DO $$
+DECLARE g record;
+BEGIN
+  FOR g IN SELECT * FROM rl_old_grants LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %s',
+                   CASE g.fn
+                     WHEN 'res_request' THEN 'res_request(text,text,text,text,bigint,integer,boolean,integer,text,integer,text)'
+                     ELSE 'res_take(text,text,text,text,text,bigint,integer,text,integer,text)'
+                   END, g.role);
+  END LOOP;
+END $$;
+DROP TABLE rl_old_grants;
