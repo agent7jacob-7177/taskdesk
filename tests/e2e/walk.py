@@ -299,8 +299,6 @@ with sync_playwright() as p:
     check("main agent clock: a refresh keeps the ring on the seconds and flashes it once",
           (abs(f2 - sec) < 1.5 or abs(f2 - sec) > 58.5) and pg.locator("[data-clock-ring].flash").count() == 1, (f2, sec))
     pg.screenshot(path=OUT + "/walk_6e_flow_clock.png")
-    header = re.search(r"Last 24 hours: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out",
-                       pg.locator("#fclock-h").inner_text()).groups()
     check("main agent clock: links to the wall view", pg.locator('a.fwall[href="/graph/clock/wall"]').count() == 1)
     # task 1312: the seam label stays clear of the hand (every angle is in test_flow_layout; this is the real font)
     # task 1357: the hand points up inside a group rotated to the time (clock.js turns it), so take its ends through
@@ -347,9 +345,11 @@ with sync_playwright() as p:
     ends = pg.evaluate("""(() => { const s = document.querySelector('svg.fclock');
       return [...s.querySelectorAll('path.fopenarc')].map(p => { const e = p.getPointAtLength(p.getTotalLength());
         return (Math.atan2(e.x - 380, 380 - e.y) * 180 / Math.PI + 360) % 360; }); })()""")
+    n_open = int(re.search(r"(\d+) still out", pg.locator("#fclock-h").inner_text()).group(1))
     hand = pg.evaluate(hand_angle)
     check("main agent clock 1 h: the open arcs end at the hand",
-          bool(ends) and all(abs((e - hand + 180) % 360 - 180) < 0.3 for e in ends), (hand, ends))
+          (bool(ends) and all(abs((e - hand + 180) % 360 - 180) < 0.3 for e in ends)) if n_open else not ends,
+          ("in-flight" if n_open else "quiet", n_open, hand, ends))
     swap = pg.evaluate("""new Promise(done => {
       const angle = () => parseFloat(/rotate\\(([-\\d.]+)/.exec(document.querySelector('svg.fclock [data-clock-hand]')
         .getAttribute('transform'))[1]);
@@ -405,8 +405,10 @@ with sync_playwright() as p:
         check(f"wall {w}x{h}: no corner line wraps; the switch and the full-screen button share one row",
               not lines["wrapped"] and lines["row"], lines)
         if w == 1920:
+            live = wl.evaluate("fetch('/graph/clock/live').then(r => r.text())")
+            head24 = re.search(r"Last 24 hours: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", live).groups()
             nums = tuple(wl.locator(".wc.bl .wline b").all_inner_texts())
-            check("wall: corner numbers = the clock page's header", nums == header, (nums, header))
+            check("wall: corner numbers = the clock page's header", nums == head24, (nums, head24))
             t0 = wl.locator("[data-wall-time]").inner_text(); wl.wait_for_timeout(1200)
             t1 = wl.locator("[data-wall-time]").inner_text()
             now = dt.datetime.now(ZoneInfo(os.environ.get("TASKDESK_TZ", "America/New_York")))
