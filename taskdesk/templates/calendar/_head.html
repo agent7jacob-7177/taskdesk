@@ -1,5 +1,5 @@
-{# The top bar every calendar view shares: title, Month | Week | Day switcher, prev/next + fixed-width range, and
-   the Show menu (<details> with links, works without JS). Links only. #}
+{# The top bar every calendar view shares: title, Month | Week | Day | Agenda switcher, prev/next + fixed-width
+   range, and the Show menu (<details> with links, works without JS). Links only. #}
 {% from "components/icons.html" import icon %}
 <header class="topbar">
   <div class="ttl"><h1>Calendar</h1></div>
@@ -7,9 +7,9 @@
     {% for v in views %}<a href="{{ v.href }}" data-label="{{ v.label }}"{% if v.current %} aria-current="page"{% endif %}>{{ v.label }}</a>{% endfor %}
   </nav>
   <div class="calnav">
-    <a class="btn sm" href="{{ prev_href }}" aria-label="{{ prev_label }}">‹</a>
+    {% if prev_href %}<a class="btn sm" href="{{ prev_href }}" aria-label="{{ prev_label }}">‹</a>{% endif %}
     <b class="range">{{ range }}</b>
-    <a class="btn sm" href="{{ next_href }}" aria-label="{{ next_label }}">›</a>
+    {% if next_href %}<a class="btn sm" href="{{ next_href }}" aria-label="{{ next_label }}">›</a>{% endif %}
   </div>
   <details class="menu showmenu">
     <summary class="btn sm{{ ' on' if show_diffs }}"{% if lane %} title="Lane: {{ lane_label }} ({{ lane }})"{% endif %}>Show{% if show_diffs %} · {{ show_diffs }}{% endif %}</summary>

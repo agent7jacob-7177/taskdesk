@@ -116,7 +116,7 @@ def test_far_start_shows_a_date(client, data, db):
 def test_panel_pill_and_scheduled_overdue_link(client, data, db, rows):
     panel = client.get(f"/task/{rows['sched']}").text
     assert re.search(r"Starts \w{3} \d\d:\d\d", panel) and "Planned start" in panel
-    page = client.get("/scheduled").text
+    page = client.get("/calendar/agenda").text
     assert 'href="/list?due=overdue"' in page
 
 

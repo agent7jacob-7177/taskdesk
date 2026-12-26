@@ -32,7 +32,8 @@ TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
            "/graph",
            "/graph/now", "/graph/clock", "/graph/clock/wall", "/calendar",
-           f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/scheduled", "/scheduled/{job}", "/finance",
+           f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/calendar/agenda", "/scheduled", "/scheduled/{job}",
+           "/finance",
            "/finance/risk", "/finance/paths", "/task/{task}/attachments", "/notes/task/{task}",
            "/notes/project/{project}"]
 # What only Prometheus can give (README.md "What SQL cannot give").
@@ -222,7 +223,8 @@ def test_screen_has_no_empty_state(client, template):
     ("/task/{task}", ["Design the sync format", "Offline sync: conflict screen", "Nightly task digest"]),
     ("/task/{task}/attachments", ["Offline sync plan", "Sync test run", "Download"]),
     ("/notes/project/{project}", ["Testers asked for a way to print"]),
-    ("/scheduled", ["the host is asleep", "Overdue", "2 failed in a row"]),
+    ("/calendar/agenda", ["Overdue", "Release status report"]),
+    ("/scheduled", ["the host is asleep", "2 failed in a row", "Calendar · Agenda"]),
     ("/finance/risk", ["Before Dec 14", "After Dec 14"]),
     ("/finance/paths", ["route-S-local", "apply sets label"]),
 ])

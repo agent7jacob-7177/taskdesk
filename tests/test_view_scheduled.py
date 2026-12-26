@@ -1,18 +1,19 @@
-"""Scheduled page (task 1517): timeline, recurring table, job page, task page block. Throwaway schema."""
+"""Calendar Agenda and Scheduled jobs (tasks 1517, 2721): /calendar/agenda, recurring table, job page, task block."""
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from taskdesk import deps
+from taskdesk import deps, quota
 from taskdesk.app import create_app
 from taskdesk.config import Settings
 from taskdesk.db import Database
 from taskdesk.views.flow import local_tz
 
 HX = {"HX-Request": "true"}
+NO_QUOTA = {"stale": False, "events": []}
 
 
 @pytest.fixture
@@ -27,6 +28,7 @@ def data(db, schema, test_dsn):
 @pytest.fixture
 def client(data, tmp_path, monkeypatch):
     monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(quota, "quota_events", lambda *a, **k: NO_QUOTA)
     app = create_app()
     app.state.db = data
     app.dependency_overrides[deps.require_login] = lambda: "owner"
@@ -55,8 +57,8 @@ def job(key, **kw):
     return base
 
 
-def new_task(data, title, **dates):
-    task_id = data.create({"title": title, "assignee": "worker"})
+def new_task(data, title, assignee="worker", **dates):
+    task_id = data.create({"title": title, "assignee": assignee})
     if dates:
         data._all("SELECT task_schedule(%s, 'tester', %s::jsonb) AS r", (task_id, json.dumps(dates)))
     return task_id
@@ -69,28 +71,69 @@ def page(client, url="/scheduled"):
 
 
 def test_empty_state(client):
-    assert "Nothing is scheduled" in page(client)
+    sched = page(client, "/scheduled")
+    assert "No recurring jobs" in sched and 'href="/calendar/agenda"' in sched
+    ag = page(client, "/calendar/agenda")
+    assert "Nothing in the next 14 days" in ag
 
 
-def test_day_groups_in_order_and_overdue(client, data, db):
+def test_agenda_day_groups_in_order_overdue_and_empty_days_omitted(client, data, db):
     a = new_task(data, "start soon", start_after=at(1, 10))
     b = new_task(data, "due later", due_at=at(3, 9))
     c = new_task(data, "was due", due_at=at(-1, 9))
     d = new_task(data, "done already", due_at=at(-1, 8))
     data._all("UPDATE agent_tasks SET status = 'done' WHERE id = %s RETURNING id", (d,))
     sync(db, [job("os", name="one shot", one_shot=True, next_run_at=at(0, 23, 59), task_ids=[a])])
-    html = page(client)
-    labels = re.findall(r"<h3>(?:<a[^>]*>)?([^<]+)(?:</a>)?</h3>", html.split('id="next-h"')[1].split('id="rec-h"')[0])
-    assert labels[0] == "Overdue" and labels[1] == "Today" and labels[2] == "Tomorrow"
-    assert labels[3] == f"{now() + timedelta(days=3):%a %b} {(now() + timedelta(days=3)).day}"
+    html = page(client, "/calendar/agenda")
+    labels = re.findall(r'<h2 class="ag-h">(?:<a[^>]*>)?([^<]+)(?:</a>)?</h2>', html)
+    assert labels == ["Overdue", "Today", "Tomorrow",
+                      f"{now() + timedelta(days=3):%a %b} {(now() + timedelta(days=3)).day}"]
     assert f'href="/task/{c}"' in html and "was due" in html and f'href="/task/{d}"' not in html
     assert "Starts 10:00" in html and f'href="/task/{a}"' in html and f'href="/task/{b}"' in html
     assert f'href="/task/{a}" title' in html  # chip of the one-shot job's linked task
     assert re.search(r'Hermes job 23:59.*?one shot', html, re.S)
 
 
-def test_only_jobs_rarer_than_daily_are_in_the_timeline(client, db):
-    """Task 1550: nightly timers stay in the tables; weekly ones show, also when they have not run since boot."""
+def test_agenda_merges_same_day_start_and_due(client, data):
+    tid = new_task(data, "same day task", start_after=at(2, 9, 20), due_at=at(2, 23, 59))
+    other = new_task(data, "split days", start_after=at(3, 8, 15), due_at=at(4, 17, 0))
+    html = page(client, "/calendar/agenda")
+    assert html.count(f'href="/task/{tid}"') == 1
+    assert "09:20, due 23:59" in html
+    assert html.count(f'href="/task/{other}"') == 2
+    assert "Starts 08:15" in html and "Due 17:00" in html
+
+
+def test_agenda_show_menu_lane_filter_and_quota(client, data, db, monkeypatch):
+    a = new_task(data, "alpha plan", assignee="alpha", start_after=at(1, 9, 0))
+    b = new_task(data, "beta due", assignee="beta", due_at=at(2, 16, 0))
+    sync(db, [job("daily", name="daily job", schedule="0 7 * * *", next_run_at=at(1, 7), last_run_at=at(0, 7))])
+    weekly = {"at": datetime.fromisoformat(at(2, 20, 0)).astimezone(UTC),
+              "provider": "Claude Max", "window": "weekly", "used_pct": 41.0}
+    five_h = {"at": (datetime.now(UTC) + timedelta(minutes=30)),
+              "provider": "Gemini (Antigravity)", "window": "5h", "used_pct": 12.0}
+    monkeypatch.setattr(quota, "quota_events", lambda *a, **k: {"stale": False, "events": [weekly, five_h]})
+
+    default_html = page(client, "/calendar/agenda")
+    assert f"/task/{a}" in default_html and f"/task/{b}" in default_html
+    assert "Claude Max weekly reset · 41 % used" in default_html
+    assert "5h reset" not in default_html and "daily job" not in default_html
+
+    beta_only = page(client, "/calendar/agenda?lane=beta")
+    assert f"/task/{b}" in beta_only and f"/task/{a}" not in beta_only
+    assert "Show · 1" in beta_only and 'title="Lane: beta (beta)"' in beta_only
+
+    no_pd = page(client, "/calendar/agenda?show=quota")
+    assert f"/task/{a}" not in no_pd and f"/task/{b}" not in no_pd
+    assert "Claude Max weekly reset" in no_pd
+
+    every_5h = page(client, "/calendar/agenda?show=done,running,plan,due,notable,every,quota,5h")
+    assert "daily job" in every_5h and "Gemini (Antigravity) 5h reset · 12 % used" in every_5h
+    assert "Show · 2" in every_5h
+
+
+def test_only_jobs_rarer_than_daily_are_in_agenda(client, db):
+    """Task 1550: nightly timers stay in /scheduled; weekly ones show in Agenda, also when not run since boot."""
     sync(db, [job("fast", name="fast job", next_run_at=at(0, 23, 50), last_run_at=at(0, 23, 45)),
               job("daily", name="daily job", schedule="0 7 * * *", next_run_at=at(1, 7), last_run_at=at(0, 7)),
               job("weekly", name="weekly job", schedule="0 7 * * 1", next_run_at=at(3, 7), last_run_at=at(-4, 7))])
@@ -98,14 +141,22 @@ def test_only_jobs_rarer_than_daily_are_in_the_timeline(client, db):
     sync(db, [job("nightly.timer", name="nightly timer", schedule="daily 02:30", next_run_at=soon),
               job("sunday.timer", name="sunday timer", schedule="Sun 05:30", next_run_at=at(3, 5, 30))],
          source="systemd-user")
-    html = page(client)
-    timeline = html.split('id="next-h"')[1].split('id="rec-h"')[0]
-    table = html.split('id="rec-h"')[1]
-    assert "weekly job" in timeline and "sunday timer" in timeline and "Timer 05:30" in timeline
+    agenda = page(client, "/calendar/agenda")
+    sched = page(client, "/scheduled")
+    assert "weekly job" in agenda and "sunday timer" in agenda and "Timer 05:30" in agenda
     for name in ("fast job", "daily job", "nightly timer"):
-        assert name not in timeline, name
+        assert name not in agenda, name
     for name in ("fast job", "daily job", "weekly job", "nightly timer", "sunday timer"):
-        assert name in table, name
+        assert name in sched, name
+
+
+def test_scheduled_keeps_recurring_and_links_to_agenda(client, data, db):
+    new_task(data, "start soon", start_after=at(1, 10))
+    sync(db, [job("daily", name="daily job", schedule="0 7 * * *", next_run_at=at(1, 7), last_run_at=at(0, 7))])
+    html = page(client, "/scheduled")
+    assert 'href="/calendar/agenda"' in html
+    assert "daily job" in html
+    assert "start soon" not in html and 'id="next-h"' not in html
 
 
 def test_agent_gated_label_and_failure_streak(client, db):
@@ -186,6 +237,11 @@ def test_nav_and_no_forms(client, db):
             assert '<a href="/scheduled" aria-current="page">Scheduled jobs</a>' in html
         for form in re.findall(r"<form\b[^>]*>", html):
             assert 'action="/logout"' in form, form
+    ag = page(client, "/calendar/agenda")
+    assert 'href="/calendar" aria-current="page"' in ag
+    assert 'aria-current="page">Agenda' in ag
+    for form in re.findall(r"<form\b[^>]*>", ag):
+        assert 'action="/logout"' in form, form
 
 
 def test_only_removed_jobs_still_offers_the_link(client, db):
@@ -193,7 +249,7 @@ def test_only_removed_jobs_still_offers_the_link(client, db):
     sync(db, [job("gone1", name="goes away")])
     sync(db, [])
     html = page(client)
-    assert "Nothing is scheduled" in html and 'href="/scheduled?removed=1"' in html
+    assert "No recurring jobs" in html and 'href="/scheduled?removed=1"' in html
     assert "goes away" in page(client, "/scheduled?removed=1")
 
 

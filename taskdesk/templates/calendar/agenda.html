@@ -1,0 +1,50 @@
+{# Calendar, Agenda view (task 2721; docs/PAGES.md, docs/SCHEDULED.md). Context from views/scheduled.calendar_agenda. Links only, no forms. #}
+{% extends "base.html" %}
+{% block title %}Calendar{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css">{% endblock %}
+{% block content %}
+<div class="cal cal-agenda">
+{% include "calendar/_head.html" %}
+
+{% if groups %}
+<div class="ag-list">
+  {% for g in groups %}
+  <section class="ag-day{{ ' overdue' if g.overdue }}">
+    <h2 class="ag-h">{% if g.overdue %}<a href="/list?due=overdue">Overdue</a>{% else %}{{ g.label }}{% endif %}</h2>
+    <div class="ag-rows">
+      {% for it in g["items"] %}
+      <div class="ag-row k-{{ it.kind }}">
+        <i class="ag-dot" aria-hidden="true"></i>
+        <time class="ag-time">{{ it.text }}</time>
+        {% if it.task %}
+        <a class="ag-title" href="/task/{{ it.task.id }}" title="#{{ it.task.id }} {{ it.task.title }}"><span class="id">#{{ it.task.id }}</span> {{ it.task.title }}</a>
+        <span class="ag-meta" title="{{ it.task.assignee }}">{{ it.task.assignee|lane_label }}</span>
+        {% elif it.job %}
+        <a class="ag-title" href="/scheduled/{{ it.job.id }}" title="{{ it.job.name }}">{{ it.job.name }}</a>
+        {% if it.chips %}<span class="ag-chips">{% for c in it.chips %}<a class="ag-chip" href="/task/{{ c.id }}" title="{{ c.title }}">#{{ c.id }}</a>{% endfor %}</span>{% endif %}
+        <span class="ag-meta" title="{{ it.job.host }}">{{ it.job.host|host_label }}</span>
+        {% else %}
+        <span class="ag-title" title="{{ it.title }}">{{ it.title }}</span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<p class="ag-empty">Nothing in the next 14 days.</p>
+{% endif %}
+
+{% if kinds or stale %}
+<div class="leg">
+  {% if "start" in kinds %}<span><i class="s-todo" style="background:var(--c)"></i>planned start</span>{% endif %}
+  {% if "due" in kinds or "overdue" in kinds %}<span><i class="s-prob" style="background:var(--c)"></i>due / overdue</span>{% endif %}
+  {% if "oneshot" in kinds %}<span><i class="s-needs" style="background:var(--c)"></i>one-off job</span>{% endif %}
+  {% if "recurring" in kinds %}<span><i class="s-done" style="background:var(--c)"></i>recurring job</span>{% endif %}
+  {% if "quota" in kinds %}<span><i class="s-hold" style="background:var(--c)"></i>quota reset</span>{% endif %}
+  {% if stale %}<span>quota data unavailable</span>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

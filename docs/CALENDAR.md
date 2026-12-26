@@ -250,3 +250,9 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
   resets in the Subscriptions row when `quota` is on.
 - Month header omits the `Today` button and subtitle (`Calendar` + `Month | Week | Day` + `‹ range ›` + `Show`); the
   `Agenda` switcher entry waits for task B4.
+
+## Built differently / gaps (B4, task 2721 / 2722)
+- `Agenda` (`/calendar/agenda`) is added as the fourth entry of the switcher (`Month | Week | Day | Agenda`), served
+  by `views/scheduled.py` using the moved `timeline()` helper and `templates/calendar/agenda.html`.
+- `.calnav` keeps a fixed width (`244px` on desktop and tablet) without prev/next arrows on Agenda so `.cviews`
+  keeps the exact same position across all four Calendar views.

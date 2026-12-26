@@ -318,3 +318,15 @@ Each piece adds what it did differently, and why.
 - Contract vs brief: `docs/PAGES.md` names the verdicts (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
   `Nearly full`, `Fine`), the `"Spend"` button, and `"Where the week went"` (over the design mockup's `"Ahead of pace"`
   and `"Spend and finance"`), and was followed.
+
+### B4 (task 2721 / 2722): Calendar: Agenda
+
+- Changed beyond the named files: `views/calendar.py` (`agenda_url` and the fourth switcher item in `chrome()`),
+  `templates/calendar/_head.html` (omit prev/next arrows when unset so Agenda shows `Next 14 days` without arrows),
+  `static/css/calendar.css` (4-column phone switcher, fixed `.calnav` width so `.cviews` stays put, Agenda row and
+  2-line phone clamp rules), `static/css/scheduled.css` (remove old card borders, fix tablet column widths at 820 px
+  so job names do not squeeze to one letter a line), and `docs/CALENDAR.md`.
+- Agenda includes weekly quota resets (`quota`) and 5-hour resets (`5h`) from `quota.quota_events`, plus non-sparse
+  jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
+- On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
+  its title cut at two lines.

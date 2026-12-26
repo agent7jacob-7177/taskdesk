@@ -3,7 +3,7 @@
 .cal .topbar .ttl { flex: 1 1 auto; min-width: 0; }
 .cal .card:hover { background: var(--surf); }
 
-/* Month | Week | Day: every label reserves its bold width so the switcher keeps its size and place on every view */
+/* Month | Week | Day | Agenda: every label reserves its bold width so the switcher keeps its size and place on every view */
 .cviews { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-btn); background: var(--surf); box-shadow: var(--shadow-card); }
 .cviews a { display: inline-flex; flex-direction: column; align-items: center; padding: 5px 14px; border-radius: var(--r-md);
   color: var(--mut); font-size: var(--fs-md); font-weight: 550; white-space: nowrap; }
@@ -11,10 +11,10 @@
 .cviews a[aria-current="page"] { background: var(--surf3); color: var(--tx); font-weight: 600; }
 .cviews a::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
 
-.calnav { display: flex; align-items: center; gap: 6px; }
-/* fixed width so prev/next arrows and the switcher never jump between months, weeks and days */
+.calnav { display: flex; align-items: center; justify-content: center; gap: 6px; width: 244px; flex: none; }
+/* fixed width so prev/next arrows and the switcher never jump between months, weeks, days and agenda */
 .calnav .range { font-size: var(--fs-lg); width: 176px; flex: none; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.calnav .btn { text-decoration: none; }
+.calnav .btn { text-decoration: none; width: 28px; padding: 0; }
 
 /* Show menu (<details> with links; Escape and click-outside handled by app.js) */
 .showmenu > summary.btn { list-style: none; cursor: pointer; background: var(--surf); border-radius: var(--r-btn); }
@@ -110,9 +110,10 @@ a.mc-cnt:hover { color: var(--tx); }
 /* Phone: Today strip, next 7 days as cards, then compact month grid with numbers only */
 @media (max-width: 719.98px) {
   .cal .topbar { gap: 8px; }
-  .cviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(3, 1fr); }
-  .calnav { margin-right: auto; }
-  .calnav .range { width: auto; min-width: 136px; }
+  .cviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cviews a { padding: 5px 4px; }
+  .calnav { margin-right: auto; width: auto; justify-content: flex-start; }
+  .calnav .range { width: auto; min-width: 136px; text-align: left; }
   .ctoday { grid-template-columns: 1fr; gap: 14px; }
   .cal-next7 { display: flex; }
   .mgrid { gap: 4px; }
@@ -217,4 +218,42 @@ a.ai:hover { text-decoration: none; }
   .dwrap { flex-direction: column; }
   .dwrap .tlcard, .agenda { width: 100%; }
   .tl { --lw: 104px; }
+}
+
+/* ---- Agenda (14 days, moved from /scheduled; task 2721) ---- */
+.ag-list { display: flex; flex-direction: column; gap: 12px; }
+.ag-day { background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); padding: 12px 16px; }
+.ag-day.overdue { border: 1px solid color-mix(in srgb, var(--prob) 50%, transparent); }
+.ag-h { font-size: var(--fs-md); font-weight: 650; color: var(--mut); margin: 0 0 6px; letter-spacing: 0; }
+.ag-day.overdue .ag-h, .ag-day.overdue .ag-h a { color: var(--prob); }
+.ag-rows { display: flex; flex-direction: column; }
+.ag-row { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-top: 1px solid var(--bd); min-width: 0; }
+.ag-row:first-child { border-top: 0; padding-top: 2px; }
+.ag-row:last-child { padding-bottom: 2px; }
+.ag-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; align-self: center; }
+.ag-row.k-start { --c: var(--todo); }
+.ag-row.k-due, .ag-row.k-overdue { --c: var(--prob); }
+.ag-row.k-oneshot { --c: var(--needs); }
+.ag-row.k-recurring { --c: var(--done); }
+.ag-row.k-quota { --c: var(--hold); }
+.ag-time { font: 600 var(--fs-sm) var(--font-mono); color: var(--mut); flex: 0 0 17ch; white-space: nowrap; }
+.ag-title { flex: 1; min-width: 0; color: var(--tx); font-size: var(--fs-md); line-height: 1.35; overflow-wrap: break-word; }
+a.ag-title:hover { color: var(--acc); text-decoration: none; }
+.ag-title .id { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--mut); margin-right: 4px; }
+.ag-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: none; }
+.ag-chip { padding: 1px 8px; border-radius: var(--r-pill); background: var(--surf3); color: var(--tx);
+  font: var(--fs-xs) var(--font-mono); text-decoration: none; }
+.ag-chip:hover { color: var(--acc); text-decoration: none; }
+.ag-meta { flex: none; margin-left: auto; color: var(--mut); font-size: var(--fs-sm); white-space: nowrap; }
+.ag-empty { color: var(--mut); font-size: var(--fs-md); padding: 12px 16px; background: var(--surf);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
+@media (max-width: 719.98px) {
+  .ag-list { gap: 10px; }
+  .ag-day { padding: 10px 14px; }
+  .ag-h { margin-bottom: 4px; }
+  .ag-row { gap: 8px; padding: 6px 0; align-items: flex-start; }
+  .ag-dot { margin-top: 6px; align-self: flex-start; }
+  .ag-time { flex: 0 0 13ch; font-size: var(--fs-xs); white-space: normal; line-height: 1.35; }
+  .ag-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ag-chips, .ag-meta { display: none; }
 }

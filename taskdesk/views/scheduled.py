@@ -1,10 +1,12 @@
-"""Scheduled page (task 1517, epic 1510, docs/SCHEDULED.md section 3): everything with a date, read only.
+"""Calendar Agenda and Scheduled jobs (tasks 1517, 2721; docs/SCHEDULED.md, docs/PAGES.md): read only.
 
-GET /scheduled     the next 14 days (planned starts, due dates, one-shot jobs, jobs that run less often than daily),
-                   then a table of the recurring jobs per host. All times in Eastern time.
-GET /scheduled/{id} one job: its fields, linked tasks and its full prompt (systemd/launchd: unit or domain and the
-                   command instead of the Hermes-only fields, task 1550).
-No forms and no state buttons: changes go through notes and comments.
+GET /calendar/agenda  the next 14 days (planned starts, due dates, overdue first, one-shot and sparse recurring jobs,
+                      and quota resets), grouped by day, one entry per task and day, with the Calendar Show menu
+                      and lane filter.
+GET /scheduled        recurring jobs per host and a link to Agenda (`?removed=1` shows removed jobs).
+GET /scheduled/{id}   one job: its fields, linked tasks and its full prompt (systemd/launchd: unit or domain and the
+                      command instead of the Hermes-only fields, task 1550).
+No forms and no state buttons: changes go through notes and comments. All times in Eastern time.
 """
 import datetime as dt
 from typing import Annotated
@@ -12,19 +14,22 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
-from taskdesk import deps
+from taskdesk import deps, quota
 from taskdesk.db import Database
 from taskdesk.flow import short_duration
+from taskdesk.registry import Registry
 from taskdesk.scheduled_db import ScheduledStore
 from taskdesk.ui import page_context, templates
+from taskdesk.views.calendar import DEFAULT_SHOW, agenda_url, chrome, lanes_of, parse_show
 from taskdesk.views.flow import local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 Db = Annotated[Database, Depends(deps.get_db)]
+Reg = Annotated[Registry, Depends(deps.get_registry)]
 
 DAYS = 14
 # Recurring jobs whose runs are at least this far apart (less often than daily) are listed in the next 14 days;
-# daily and more frequent ones (the nightly backup timers) only in the tables, or they would fill "Today" every day.
+# daily and more frequent ones (the nightly backup timers) only in /scheduled, or they would fill "Today" every day.
 SPARSE = dt.timedelta(hours=36)
 _MAX_ID = 2**63 - 1
 SOURCES = {"hermes": "Hermes", "systemd": "systemd", "systemd-user": "systemd (user)", "launchd": "launchd"}
@@ -102,29 +107,68 @@ def _group_label(day: dt.date, today: dt.date) -> str:
     return f"{day:%a %b} {day.day}"
 
 
-def timeline(store: ScheduledStore, jobs: list[dict], now: dt.datetime) -> list[dict]:
-    """Groups [{label, items}]: Overdue first, then one group per day that has something."""
+def _task_entry(task: dict, start: dt.datetime | None, due: dt.datetime | None) -> dict:
+    """One agenda row for a task on one day, combining planned start and due date when both land on that day."""
+    if start and due:
+        return {"at": min(start, due), "kind": "start", "task": task, "text": f"{hm(start)}, due {hm(due)}"}
+    if start:
+        return {"at": start, "kind": "start", "task": task, "text": f"Starts {hm(start)}"}
+    return {"at": due, "kind": "due", "task": task, "text": f"Due {hm(due)}"}
+
+
+def timeline(store: ScheduledStore, jobs: list[dict], now: dt.datetime, show: frozenset[str] = DEFAULT_SHOW,
+             lane: str | None = None) -> tuple[list[dict], bool]:
+    """Groups [{label, overdue, items}] for the next 14 days: Overdue first, then one group per day that has entries.
+    Returns (groups, quota_stale)."""
     today = now.date()
-    end = dt.datetime.combine(today + dt.timedelta(days=DAYS), dt.time.min, tzinfo=now.tzinfo)
-    items: list[dict] = []
-    for t in store.planned_starts(end):
-        items.append({"at": t["start_after"], "kind": "start", "task": t, "text": f"Starts {hm(t['start_after'])}"})
-    overdue = []
-    for t in store.due(end):
-        if t["due_at"] < now:
-            overdue.append({"at": t["due_at"], "kind": "overdue", "task": t,
-                            "text": f"was due {short_day(t['due_at'])}"})
-        else:
-            items.append({"at": t["due_at"], "kind": "due", "task": t, "text": f"Due {hm(t['due_at'])}"})
+    tz = now.tzinfo
+    end = dt.datetime.combine(today + dt.timedelta(days=DAYS), dt.time.min, tzinfo=tz)
+    overdue: list[dict] = []
+    by_task_day: dict[tuple[dt.date, int], dict] = {}
+    if "plan" in show:
+        for t in store.planned_starts(end):
+            if lane and t["assignee"] != lane:
+                continue
+            day = max(t["start_after"].astimezone(tz).date(), today)
+            by_task_day.setdefault((day, t["id"]), {"task": t, "start": None, "due": None})["start"] = t["start_after"]
+    if "due" in show:
+        for t in store.due(end):
+            if lane and t["assignee"] != lane:
+                continue
+            if t["due_at"] < now:
+                overdue.append({"at": t["due_at"], "kind": "overdue", "task": t,
+                                "text": f"was due {short_day(t['due_at'])}"})
+            else:
+                day = t["due_at"].astimezone(tz).date()
+                by_task_day.setdefault((day, t["id"]), {"task": t, "start": None, "due": None})["due"] = t["due_at"]
+
+    items: list[dict] = [_task_entry(v["task"], v["start"], v["due"]) for v in by_task_day.values()]
+
     for j in jobs:
         nxt = j["next_run_at"]
         if j["removed_at"] is not None or nxt is None or nxt >= end or j["enabled"] is False:
             continue
         label = JOB_LABEL.get(j["source"], j["source"])
-        if j["one_shot"]:
-            items.append({"at": nxt, "kind": "oneshot", "job": j, "text": f"{label} {hm(nxt)}"})
-        elif _sparse(j["last_run_at"], nxt, now):
+        if j["one_shot"] or _sparse(j["last_run_at"], nxt, now):
+            if "notable" not in show:
+                continue
+            kind = "oneshot" if j["one_shot"] else "recurring"
+            items.append({"at": nxt, "kind": kind, "job": j, "text": f"{label} {hm(nxt)}"})
+        elif "every" in show:
             items.append({"at": nxt, "kind": "recurring", "job": j, "text": f"{label} {hm(nxt)}"})
+
+    q = quota.quota_events(now, end, now) if ("quota" in show or "5h" in show) else {"stale": False, "events": []}
+    for ev in q["events"]:
+        is_5h = ev["window"] == "5h"
+        if (is_5h and "5h" not in show) or (not is_5h and "quota" not in show):
+            continue
+        at_local = ev["at"].astimezone(tz)
+        if not now <= at_local < end:
+            continue
+        used = f" · {ev['used_pct']:.0f} % used" if ev.get("used_pct") is not None else ""
+        items.append({"at": at_local, "kind": "quota", "text": hm(at_local),
+                      "title": f"{ev['provider']} {ev['window']} reset{used}"})
+
     titles = {}
     ids = sorted({i for it in items if "job" in it for i in it["job"]["task_ids"]})
     for t in store.tasks(ids):
@@ -132,15 +176,16 @@ def timeline(store: ScheduledStore, jobs: list[dict], now: dt.datetime) -> list[
     for it in items:
         if "job" in it:
             it["chips"] = [titles[i] for i in it["job"]["task_ids"] if i in titles]
+
     groups = []
     if overdue:
-        groups.append({"label": "Overdue", "items": overdue})
+        groups.append({"label": "Overdue", "overdue": True, "items": overdue})
     by_day: dict[dt.date, list[dict]] = {}
     for it in sorted(items, key=lambda x: x["at"]):
-        by_day.setdefault(max(it["at"].astimezone(now.tzinfo).date(), today), []).append(it)
+        by_day.setdefault(max(it["at"].astimezone(tz).date(), today), []).append(it)
     for day in sorted(by_day):
-        groups.append({"label": _group_label(day, today), "items": by_day[day]})
-    return groups
+        groups.append({"label": _group_label(day, today), "overdue": False, "items": by_day[day]})
+    return groups, bool(q["stale"])
 
 
 def host_notes(hosts: list[dict], now: dt.datetime) -> tuple[list[dict], dict]:
@@ -182,6 +227,26 @@ def tables(jobs: list[dict], stale: dict, now: dt.datetime) -> list[dict]:
     return out
 
 
+@router.get("/calendar/agenda", response_class=HTMLResponse)
+def calendar_agenda(request: Request, db: Db, reg: Reg):
+    store = ScheduledStore(db)
+    now = _now()
+    show = parse_show(request.query_params.get("show"))
+    lane = request.query_params.get("lane", "").strip() or None
+    live = store.jobs(removed=False)
+    groups, stale = timeline(store, live, now, show, lane)
+    lanes = lanes_of(reg.calendar_lanes, reg.label)
+    ctx = {
+        **page_context(request, "calendar"),
+        **chrome("agenda", now.date(), show, lane, agenda_url, lanes),
+        "range": "Next 14 days",
+        "prev_href": None, "next_href": None, "prev_label": "", "next_label": "",
+        "groups": groups, "stale": stale, "show": show,
+        "kinds": {it["kind"] for g in groups for it in g["items"]},
+    }
+    return templates.TemplateResponse(request, "calendar/agenda.html", ctx)
+
+
 @router.get("/scheduled", response_class=HTMLResponse)
 def scheduled_page(request: Request, db: Db):
     store = ScheduledStore(db)
@@ -190,12 +255,11 @@ def scheduled_page(request: Request, db: Db):
     all_jobs = store.jobs(removed=True)
     live = [j for j in all_jobs if j["removed_at"] is None]
     notes, stale = host_notes(store.hosts(), now)
-    groups = timeline(store, live, now)
     host_tables = tables(all_jobs if show_removed else live, stale, now)
     removed_count = len(all_jobs) - len(live)
-    ctx = {**page_context(request, "scheduled"), "notes": notes, "groups": groups, "host_tables": host_tables,
+    ctx = {**page_context(request, "scheduled"), "notes": notes, "host_tables": host_tables,
            "show_removed": show_removed, "removed_count": removed_count,
-           "empty": not groups and not host_tables and not notes, "now_text": f"{hm(now)} Eastern"}
+           "empty": not host_tables and not notes, "now_text": f"{hm(now)} Eastern"}
     return templates.TemplateResponse(request, "scheduled/page.html", ctx)
 
 
