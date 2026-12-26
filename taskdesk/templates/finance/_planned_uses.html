@@ -1,0 +1,22 @@
+{% from "finance/_macros.html" import money %}
+<section class="fsec">
+  <div class="fh"><h2>What the open work will use</h2>
+    <p>Per project, what we expect and the most it is likely to be.<span class="desk-only"> The pale end of a bar is that most.</span></p></div>
+  <div class="pl-list">
+    {% for r in uses.rows %}
+    <a class="pl-r pl-use" href="{{ r.href }}">
+      <span class="pl-name">{{ r.name }} <small>{{ r.n }} task{{ "" if r.n == 1 else "s" }}</small></span>
+      <span class="pl-bar" aria-hidden="true"><i class="most" style="--w: {{ '%.2f'|format(r.w_most) }}%"></i><i style="--w: {{ '%.2f'|format(r.w) }}%"></i></span>
+      <b class="pl-amt">{{ money(r.expected) }}</b>
+      <small class="pl-side">at most {{ money(r.most) }}</small>
+    </a>
+    {% endfor %}
+    {% if uses.free %}
+    <p class="pl-r pl-free">
+      {% for r in uses.free %}<a href="{{ r.href }}">{{ r.name }}</a>{{ ", " if not loop.last }}{% endfor %}:
+      nothing from the quota; {{ "its" if uses.free|length == 1 else "their" }} {{ uses.free_n }} task{{ " runs" if uses.free_n == 1 else "s run" }} on {{ uses.free_lanes|join(" and ") }}.
+    </p>
+    {% endif %}
+    {% if not uses.rows and not uses.free %}<p class="pl-r pl-empty">No open task to plan for{{ " in the selected projects" if subset }}.</p>{% endif %}
+  </div>
+</section>
