@@ -34,7 +34,7 @@
 {% endcall %}
 {% endcall %}
 
-{% call sec("Ways of working", "The same columns per lane. Cash: subscription by metered share on the Claude lanes, power on Local Qwen." ~ (" Cash is the whole ledger, not the selection." if subset else "")) %}
+{% call sec("Ways of working", "The same columns per lane. Cash: subscription by metered share on the Claude lanes, power on " ~ how.step[0] ~ "." ~ (" Cash is the whole ledger, not the selection." if subset else "")) %}
 {% call more("Lanes table", lane_rows|length ~ " lanes") %}
 <div class="tablewrap fin"><table class="tbl fx fxt">{{ colgroup() }}{{ head("Lane") }}
 <tbody>
@@ -48,6 +48,6 @@
 <td class="r" data-th="Per row with a cost">{{ per_row(lane_total.per_row) }}</td><td class="r" data-th="Share of to date">{{ pct(lane_total.share) }}</td>
 <td class="r" data-th="Committed, average"><b>{{ committed(lane_total.committed) }}</b></td><td class="r" data-th="Cash charged"><b>{{ cash(lane_total.cash) }}</b></td></tr>
 </tfoot></table></div>
-<p class="foot">* Recorded costs only: {% for ln in how.unmeasured %}<code>{{ ln }}</code>{{ " and " if not loop.last }}{% endfor %} record a cost on a minority of rows, so their dollars are a floor and no per-row cost is shown.</p>
+<p class="foot">* Recorded costs only: {% for ln in how.unmeasured %}<code title="{{ ln }}">{{ ln|lane_label }}</code>{{ " and " if not loop.last }}{% endfor %} record a cost on a minority of rows, so their dollars are a floor and no per-row cost is shown.</p>
 {% endcall %}
 {% endcall %}

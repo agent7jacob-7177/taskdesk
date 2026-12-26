@@ -184,3 +184,11 @@ For every piece, in both themes, at 1470x923, 820x1180 and 390x844:
 ## Built differently, gaps
 
 Each piece adds what it did differently, and why.
+
+N1 names (labels, not keys):
+- Graph lane names come from `entity_flow_lanes.label`, the lane's own label: renaming an agent does not rename its flow lane.
+- Free text written by people and agents (titles, briefs, notes, result texts, rule details, resource keys such as `gpu:<host>`) is shown as written, so a key in it stays.
+- A worker's name is its own label (`entity_workers.label`); only the agents named in it are replaced, and a worker that is also a Finance lane's key shows that lane's label.
+- An avatar's tooltip is "label · key"; its colour still follows the key.
+- Changed beyond the named files, for the same rule: the finance, flow and live text builders, event history, notes and attachments.
+

@@ -8,6 +8,8 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from taskdesk.registry import relabel
+
 QUIET_AFTER = dt.timedelta(hours=3)  # running or in review with no sign of life for this long: quiet, not busy
 SAME_PICK_UP = dt.timedelta(minutes=2)  # a main task and its lane copy started this close together: one pick-up
 WINDOW = dt.timedelta(hours=1)  # facts, and how long a finished card stays
@@ -79,6 +81,16 @@ class _Names:
         self.people = {p["key"]: p["display"] for p in entities.people}
         self.workers = {w["label"]: w for w in entities.workers}
         self.models = {m["key"]: m["label"] for m in entities.models}
+        self.hosts = {h["key"]: h["label"] for h in entities.hosts}
+
+    def label(self, text: str) -> str:
+        """An agent's or lane's label; any other text (a worker) with the machines and agents named in it labelled."""
+        agent = self.agents.get(text)
+        return agent["label"] if agent else relabel(text, {**{k: a["label"] for k, a in self.agents.items()},
+                                                           **self.hosts})
+
+    def machine(self, key: str) -> str:
+        return self.hosts.get(key) or self.label(key)
 
     def is_agent_lane(self, lane: str) -> bool:
         """A lane an agent takes work from by itself: a lane copy is queued on one."""
@@ -310,8 +322,8 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
     def picked(at, order, row_id, worker, machine, used_model=None):
         row = rows[row_id][0]
         model = names.model(used_model, worker)
-        who = names.models.get(model) or worker or row["assignee"]
-        obj = f"{who} on {machine}" if machine else who
+        who = names.models.get(model) or names.label(worker or row["assignee"])
+        obj = f"{who} on {names.machine(machine)}" if machine else who
         raw.append((at, order, row_id, "picked up by", obj, "running", machine,
                     ["Task", "Worker", "Model", "Host", "Agent"]))
 
@@ -340,10 +352,12 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
             if row_id not in ran:
                 picked(e["at"], order, row_id, worker, machine)
         elif kind in ("blocked", "failed"):
-            raw.append((e["at"], order, row_id, "blocked on", machine or row["assignee"], "blocked", machine,
+            raw.append((e["at"], order, row_id, "blocked on",
+                        names.machine(machine) if machine else names.label(row["assignee"]), "blocked", machine,
                         ["Task", "Lane"]))
         elif kind == "done" and row_id != top:
-            raw.append((e["at"], order, row_id, "handed back to", groups[top][0]["assignee"], "review", machine,
+            raw.append((e["at"], order, row_id, "handed back to",
+                        names.label(groups[top][0]["assignee"]), "review", machine,
                         ["Task", "Lane"]))
         elif kind == "done":
             done = card.get(top)
@@ -351,7 +365,8 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
             raw.append((e["at"], order, row_id, "proven by", obj, "done", done and done["machine"],
                         ["Task", "Evidence"]))
         elif kind in ("released", "requeued"):
-            raw.append((e["at"], order, row_id, "queued on", row["assignee"], "waiting", machine, ["Task", "Lane"]))
+            raw.append((e["at"], order, row_id, "queued on", names.label(row["assignee"]), "waiting", machine,
+                        ["Task", "Lane"]))
 
     # Handing a task out starts the main row and its copy together; the copy's pick-up names the right machine.
     by_copy: dict[int, list] = {}
@@ -374,8 +389,9 @@ def _facts(snap: Snapshot, names: _Names, groups: dict, cards: list) -> list[dic
     words = {"grant": "leased by", "take": "taken over by"}
     newest = {r["key"]: r for r in sorted(snap.lease_events, key=lambda r: r["at"])
               if r["at"] >= since and r["event"] in words and r["kind"] != "model"}
-    for r in newest.values():
-        facts.append({"at": iso(r["at"]), "subject": r["key"], "link": words[r["event"]], "object": r["agent"],
+    for r in newest.values():  # an agent signs a lease with its machine's key, whichever lane works
+        facts.append({"at": iso(r["at"]), "subject": r["key"], "link": words[r["event"]],
+                      "object": names.machine(r["agent"]) if r["agent"] else r["agent"],
                       "task": None, "state": "needs", "machine": r["host"], "kinds": ["Resource"]})
     facts.sort(key=lambda f: f["at"], reverse=True)
     return facts[:MAX_FACTS]

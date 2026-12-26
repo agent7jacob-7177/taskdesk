@@ -10,7 +10,7 @@ Read only: links, no forms. All times in Eastern time.
 import calendar as pycal
 import datetime as dt
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated
 from urllib.parse import urlencode
@@ -36,24 +36,25 @@ OTHER_COLOUR = 7
 class Lanes:
     """Lane = assignee: the registry's agents with on_calendar, in sort order (Registry.calendar_lanes). Colours
     (docs/CALENDAR.md) are their colour_slot: an index into the solid project hues --pcs-0 .. --pcs-7. An assignee
-    without a lane gets OTHER_COLOUR."""
+    without a lane gets OTHER_COLOUR and is named by *name* (Registry.label)."""
 
     order: tuple[tuple[str, str, int], ...] = ()  # (key, label, colour)
+    name: Callable[[str], str] = str
 
     def colour(self, lane: str | None) -> int:
         return next((c for k, _, c in self.order if k == lane), OTHER_COLOUR)
 
     def label(self, lane: str | None) -> str:
-        return next((lbl for k, lbl, _ in self.order if k == lane), lane or "")
+        return next((lbl for k, lbl, _ in self.order if k == lane), self.name(lane) if lane else "")
 
     def __contains__(self, lane: object) -> bool:
         return any(k == lane for k, _, _ in self.order)
 
 
-def lanes_of(agents: Sequence[Agent]) -> Lanes:
+def lanes_of(agents: Sequence[Agent], name: Callable[[str], str] = str) -> Lanes:
     """Lanes from ``Registry.calendar_lanes`` (or any agents: those with on_calendar, by sort then key)."""
     ordered = sorted((a for a in agents if a.on_calendar), key=lambda a: (a.sort, a.key))
-    return Lanes(tuple((a.key, a.label, a.colour_slot) for a in ordered))
+    return Lanes(tuple((a.key, a.label, a.colour_slot) for a in ordered), name)
 
 # (key, label, on by default)
 FLAGS = (("done", "Done", True), ("running", "Running", True), ("plan", "Planned start", True), ("due", "Due", True),
@@ -241,7 +242,8 @@ def chrome(current: str, anchor: dt.date, show: frozenset[str], lane: str | None
     menu = [{"key": k, "label": label, "colour": c, "on": k == lane, "href": url(show, k)}
             for k, label, c in lanes.order]
     if lane and lane not in lanes:
-        menu.append({"key": lane, "label": lane, "colour": OTHER_COLOUR, "on": True, "href": url(show, lane)})
+        menu.append({"key": lane, "label": lanes.label(lane), "colour": OTHER_COLOUR, "on": True,
+                     "href": url(show, lane)})
     return {"views": views, "toggles": toggles, "lanes": menu, "lane": lane, "lane_label": lanes.label(lane),
             "all_lanes_href": url(show, None)}
 
@@ -253,6 +255,12 @@ def _shift(year: int, month: int, by: int) -> tuple[int, int]:
 
 def _hm(iso: str) -> str:
     return _when(iso).strftime("%H:%M")
+
+
+def _named(lanes: Lanes, key: str | None) -> str:
+    """A tooltip's name for a lane: the label, followed by the key when they differ."""
+    label = lanes.label(key)
+    return f"{label} ({key})" if key and label != key else label
 
 
 def _count(n: int) -> str:
@@ -304,7 +312,7 @@ def month_context(store: CalendarStore, year: int, month: int, show: frozenset[s
                 cell["heat"] = round(20 * d["done"] / top)
                 cell["count_href"] = list_link(day)
                 cell["segments"] = [{"n": n, "colour": lanes.colour(k), "href": list_link(day, k),
-                                     "title": f"{lanes.label(k)} {n}"} for k, n in d["by_lane"].items()]
+                                     "title": f"{_named(lanes, k)} {n}"} for k, n in d["by_lane"].items()]
                 cell["top"] = ", ".join(d["top_projects"])
         if kind == "today" and "running" in show:
             cell["live"] = data["live"]
@@ -353,7 +361,7 @@ def month_context(store: CalendarStore, year: int, month: int, show: frozenset[s
             "prev_href": month_url(*prev, show, lane),
             "next_href": month_url(*nxt, show, lane), "prev_label": "Previous month", "next_label": "Next month",
             "today_href": f"/calendar{_query(show, lane)}", "is_current": (year, month) == (today.year, today.month),
-            "legend_lanes": [{"label": lbl, "colour": c} for _, lbl, c in lanes.order],
+            "legend_lanes": [{"key": k, "label": lbl, "colour": c} for k, lbl, c in lanes.order],
             "has_jobs_hidden": "every" not in show, "high_runs": _count(high_runs),
             "now_text": f"{now:%H:%M}"}
 
@@ -362,7 +370,7 @@ def _render(request: Request, db: Database, reg: Registry, year: int, month: int
     show = parse_show(request.query_params.get("show"))
     lane = request.query_params.get("lane", "").strip() or None
     ctx = {**page_context(request, "calendar"),
-           **month_context(CalendarStore(db), year, month, show, lane, lanes=lanes_of(reg.calendar_lanes))}
+           **month_context(CalendarStore(db), year, month, show, lane, lanes=lanes_of(reg.calendar_lanes, reg.label))}
     return templates.TemplateResponse(request, "calendar/month.html", ctx)
 
 
@@ -487,7 +495,7 @@ def timeline_context(data: dict, jobs: list[dict], start: dt.datetime, end: dt.d
     lane_rows = []
     for key in lane_keys:
         colour = lanes.colour(key)
-        label = lanes.label(key) if key != OTHER else (lane or "Other")
+        label = lanes.label(key) if key != OTHER else (lanes.label(lane) or "Other")
         bars, spans = [], []
         for r in runs.get(key, []):
             s = _when(r["start"])
@@ -547,9 +555,10 @@ def timeline_context(data: dict, jobs: list[dict], start: dt.datetime, end: dt.d
             group_h[gname] = base + rows * MARKER_PITCH + 3 if items else 0
         height = max(bars_h, group_h["ahead"], group_h["past"], 22)
         stacked = over + mover
-        lane_rows.append({"key": key, "label": label, "colour": colour, "bars": out_bars, "markers": out_markers,
-                      "height": height, "runs": len(bars), "stacked": stacked,
-                      "href": f"/list?{urlencode({'assignee': key})}" if key != OTHER else None})
+        lane_rows.append({"key": key, "title": key if key != OTHER else lane, "label": label, "colour": colour,
+                          "bars": out_bars, "markers": out_markers, "height": height, "runs": len(bars),
+                          "stacked": stacked,
+                          "href": f"/list?{urlencode({'assignee': key})}" if key != OTHER else None})
 
     return {"mode": mode, "nominal": nominal, "axis": _axis(start, end, mode), "lanes": lane_rows,
             "now": {"pct": to_pct(now), "text": f"now {now:%H:%M}",
@@ -756,7 +765,7 @@ def _view(request: Request, name: str, ctx_fn, day: dt.date, db: Database, reg: 
     show = parse_show(request.query_params.get("show"))
     lane = request.query_params.get("lane", "").strip() or None
     ctx = {**page_context(request, "calendar"),
-           **ctx_fn(CalendarStore(db), day, show, lane, lanes=lanes_of(reg.calendar_lanes)), "view": name}
+           **ctx_fn(CalendarStore(db), day, show, lane, lanes=lanes_of(reg.calendar_lanes, reg.label)), "view": name}
     return templates.TemplateResponse(request, "calendar/timeline.html", ctx)
 
 

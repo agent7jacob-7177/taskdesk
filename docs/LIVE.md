@@ -191,7 +191,7 @@ the machine has no running card, task 2556).
 | Field | Meaning |
 |---|---|
 | `at` | when |
-| `subject`, `link`, `object` | the sentence, for example "Task 41", "picked up by", "Local model on box-b" |
+| `subject`, `link`, `object` | the sentence, for example "Task 41", "picked up by", "Local model on box-b". `object` names lanes, agents, workers and machines by their labels |
 | `task` | the card id to follow, or `null` for a lease. The card may be gone from `cards` |
 | `state` | colour: `waiting`, `running`, `blocked`, `review`, `done`, or `needs` (a person or a lease) |
 | `machine` | where the row's last run was, else the worker's or lane's host, or `null` |

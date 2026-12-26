@@ -28,7 +28,7 @@
   <label class="chip ghost fsel{{ ' set' if current }}">{{ icon("filter", 13) }}<span class="sr-only">{{ label }}</span>
     <select name="{{ name }}" aria-label="{{ label }}">
       <option value="">{{ label }}</option>
-      {% for v in values %}<option value="{{ v }}"{% if v == current %} selected{% endif %}>{{ v }}</option>{% endfor %}
+      {% for v in values %}<option value="{{ v }}"{% if v == current %} selected{% endif %}{% if name == "assignee" %} title="{{ v }}"{% endif %}>{{ v|lane_label if name == "assignee" else v }}</option>{% endfor %}
     </select>
   </label>
   {% endfor %}

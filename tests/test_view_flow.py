@@ -69,7 +69,7 @@ def test_now_page(client, db):
     r = client.get("/graph/now")
     assert r.status_code == 200
     html = r.text
-    assert 'aria-current="page">alpha now' in html
+    assert 'aria-current="page">alpha · main now' in html
     assert 'hx-get="/graph/now/live"' in html and 'class="fnow anim"' in html
     assert re.search(r"Last 24 hours: \d+ in · \d+ handed out", html)
     assert 'href="/task/2"' in html and 'href="/task/4"' in html  # task arcs open the task
@@ -179,7 +179,7 @@ def test_items_include_runs_still_out_from_earlier_days(data, db):
 def test_clock_page_and_live_block(client, db):
     seed(db)
     html = client.get("/graph/clock").text
-    assert 'aria-current="page">alpha clock' in html and 'class="fclock"' in html
+    assert 'aria-current="page">alpha · main clock' in html and 'class="fclock"' in html
     assert re.search(r"Hours with no input from you</dt><dd>\d+ \(hatched\)", html)
     assert html.count('class="fquiet"') == int(re.search(r"<dd>(\d+) \(hatched\)", html).group(1))
     live = client.get("/graph/clock/live").text
@@ -219,7 +219,7 @@ def test_clock_wall_view(client, db):
     assert 'href="/graph/clock/wall"' in page
     html = client.get("/graph/clock/wall").text
     assert '<html lang="en" class="wallpage" data-theme="dark">' in html
-    assert "<title>alpha clock wall · Task Desk</title>" in html
+    assert "<title>alpha · main clock wall · Task Desk</title>" in html
     assert 'class="sidebar"' not in html and 'class="gviews"' not in html and "theme.js" not in html
     for src in ("/static/vendor/htmx.min.js", "/static/js/clock.js", "/static/js/wall.js"):
         assert f'<script src="{src}" defer></script>' in html
@@ -294,7 +294,7 @@ def test_clock_window_switch(client, db):
     assert re.findall(r'href="([^"]+)"', switch(wall, "wwin")) == ["/graph/clock/wall?theme=light",
                                                                   "/graph/clock/wall?window=1h&amp;theme=light"]
     assert 'aria-current="page">1 h</a>' in switch(wall, "wwin")
-    assert '<div class="wname">alpha</div><div class="wsub">last hour</div>' in wall
+    assert '<div class="wname">alpha · main</div><div class="wsub">last hour</div>' in wall
     assert 'hx-get="/graph/clock/wall/live?window=1h" hx-trigger="clocktick" hx-swap="outerHTML"' in wall
     assert "older, still out</div>" in wall and "</b> last from you</div>" in wall and "quiet hour" not in wall
     header = re.search(r"Last hour: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", hour).groups()

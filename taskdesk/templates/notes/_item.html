@@ -9,7 +9,7 @@ hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
 
 {% macro _head(n) -%}
 <div class="nhead">
-  {{ avatar(n.created_by) }}<b class="nwho">{{ n.created_by }}</b><time datetime="{{ n.iso }}">{{ n.at }}</time>
+  {{ avatar(n.created_by, name=n.created_by|host_label) }}<b class="nwho" title="{{ n.created_by }}">{{ n.created_by|host_label }}</b><time datetime="{{ n.iso }}">{{ n.at }}</time>
   {%- if caller is defined %}<span class="grow"></span>{{ caller() }}{% endif %}
 </div>
 {%- endmacro %}
@@ -26,8 +26,8 @@ hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
   {{ _head(n) }}
   {% endif %}
   {% if n.question %}
-  {% set who = n.asker or reg.main_name %}
-  <div class="nq{{ ' open' if asked else ' answered' }}" role="note">
+  {% set who = n.asker|host_label if n.asker else reg.main_name %}
+  <div class="nq{{ ' open' if asked else ' answered' }}" role="note"{% if n.asker %} title="{{ n.asker }}"{% endif %}>
     <span class="nql">{{ icon("warn" if asked else "check", 13) }}{{ who ~ " asks" if asked else ("Answer to " ~ who if n.reply_to else who ~ " asked") }}</span>
     <p class="pre">{{ n.question }}</p>
   </div>
@@ -55,15 +55,15 @@ hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
 <li class="nitem asked ask" id="note-{{ n.id }}" data-note-id="{{ n.id }}" data-state="{{ n.state }}" data-kind="ask">
   {{ _head(n) }}
   <div class="nq open" role="note">
-    <span class="nql">{{ icon("warn", 13) }}{{ n.created_by }} asks</span>
+    <span class="nql" title="{{ n.created_by }}">{{ icon("warn", 13) }}{{ n.created_by|host_label }} asks</span>
     <p class="pre">{{ n.question or n.body }}</p>
   </div>
   <form class="nanswer" {{ _post("/note/%d/answer"|format(n.id)) }} data-note-form="answer">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="sr-only" for="note-{{ n.id }}-answer">Answer to {{ n.created_by }}</label>
+    <label class="sr-only" for="note-{{ n.id }}-answer">Answer to {{ n.created_by|host_label }}</label>
     <textarea class="ta" id="note-{{ n.id }}-answer" name="body" rows="3" required placeholder="Your answer…"></textarea>
     <div class="nwbar">
-      <span class="nhint">Your answer goes back to {{ n.created_by }} as your note.</span>
+      <span class="nhint" title="{{ n.created_by }}">Your answer goes back to {{ n.created_by|host_label }} as your note.</span>
       <button type="submit" class="btn primary sm">Answer</button>
     </div>
   </form>
@@ -75,11 +75,11 @@ hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
   {% if n.ask %}
   {{ _head(n) }}
   <div class="nq answered" role="note">
-    <span class="nql">{{ icon("check", 13) }}{{ n.created_by }} asked</span>
+    <span class="nql" title="{{ n.created_by }}">{{ icon("check", 13) }}{{ n.created_by|host_label }} asked</span>
     <p class="pre">{{ n.question or n.body }}</p>
   </div>
   <div class="nans">
-    <span class="nal">Your answer{% if n.answer_by and n.answer_by != n.created_by %} · <b>{{ n.answer_by }}</b>{% endif %}{% if n.answer_when %} · <time datetime="{{ n.answer_iso }}">{{ n.answer_when }}</time>{% endif %}</span>
+    <span class="nal">Your answer{% if n.answer_by and n.answer_by != n.created_by %} · <b title="{{ n.answer_by }}">{{ n.answer_by|host_label }}</b>{% endif %}{% if n.answer_when %} · <time datetime="{{ n.answer_iso }}">{{ n.answer_when }}</time>{% endif %}</span>
     {% if n.answer_body %}<p class="pre">{{ n.answer_body }}</p>{% else %}<p class="none">The answer note is gone.</p>{% endif %}
   </div>
   {% else %}
@@ -88,7 +88,7 @@ hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
   {% endcall %}
   {% if n.reply_to and n.question %}
   <div class="nq answered" role="note">
-    <span class="nql">{{ icon("check", 13) }}Answer to {{ n.asker or reg.main_name }}</span>
+    <span class="nql"{% if n.asker %} title="{{ n.asker }}"{% endif %}>{{ icon("check", 13) }}Answer to {{ n.asker|host_label if n.asker else reg.main_name }}</span>
     <p class="pre">{{ n.question }}</p>
   </div>
   {% endif %}
@@ -97,7 +97,7 @@ hx-post="{{ url }}" hx-target="closest .nthread" hx-swap="outerHTML"
   <div class="nout">
     <span class="nol">{{ icon("check", 13) }}Outcome</span>
     {% if n.outcome %}<p class="pre">{{ n.outcome }}</p>{% else %}<p class="none">No outcome recorded.</p>{% endif %}
-    <p class="nby">Ingested by <b>{{ n.ingested_by or reg.main_name }}</b>{% if n.ingested %} · <time datetime="{{ n.ingested_iso }}">{{ n.ingested }}</time>{% endif %}</p>
+    <p class="nby">Ingested by <b{% if n.ingested_by %} title="{{ n.ingested_by }}"{% endif %}>{{ n.ingested_by|host_label if n.ingested_by else reg.main_name }}</b>{% if n.ingested %} · <time datetime="{{ n.ingested_iso }}">{{ n.ingested }}</time>{% endif %}</p>
   </div>
   {% if n.tasks %}
   <ul class="nchips" aria-label="Tasks from this note">

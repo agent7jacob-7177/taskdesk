@@ -53,12 +53,12 @@
     {% if a.state == "ok" and a.group != "image" %}{{ viewer(a) }}{% endif %}
     <div class="att-meta">
       {% if a.state == "removed" %}<span>{{ "file removed" if a.kind == "file" else "removed" }} <time datetime="{{ a.removed_iso }}">{{ a.removed }}</time></span>
-      <span>added by {{ a.added_by }}</span>
+      <span title="{{ a.added_by }}">added by {{ a.added_by|host_label }}</span>
       {% else %}
       {% if a.state == "missing" %}<span>file not available</span>
       {% elif a.kind == "wiki" and not a.wiki_href %}<span>not in the wiki clone</span>{% endif %}
       {% if a.size %}<span>{{ a.size }}</span>{% endif %}
-      <span>{{ a.added_by }}</span>
+      <span title="{{ a.added_by }}">{{ a.added_by|host_label }}</span>
       <time datetime="{{ a.iso }}">{{ a.at }}</time>
       {% if a.state == "ok" and a.group == "pdf" and a.href %}<a class="att-act" href="{{ a.href }}" target="_blank" rel="noopener">{{ icon("external", 13) }}Open</a>{% endif %}
       {% if a.state == "ok" and a.download %}<a class="att-act" href="{{ a.download }}" download>{{ icon("download", 13) }}Download</a>{% endif %}

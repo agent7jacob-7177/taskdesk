@@ -6,7 +6,7 @@
 {% block content %}
 <header class="topbar"><div class="ttl"><h1>Scheduled</h1><small>planned starts, due dates and scheduled jobs · times in Eastern ({{ now_text }})</small></div></header>
 {% for n in notes %}
-<p class="shostwarn" role="status">{{ icon("clock", 14) }}<span><b>{{ n.host }}</b> · {{ n.text }}</span></p>
+<p class="shostwarn" role="status">{{ icon("clock", 14) }}<span><b title="{{ n.host }}">{{ n.host|host_label }}</b> · {{ n.text }}</span></p>
 {% endfor %}
 {% if empty %}
 {{ empty_state("Nothing is scheduled", "Planned starts, due dates and scheduled jobs show up here.", "clock") }}
@@ -21,11 +21,11 @@
         {% if it.task %}
         <span class="st">{{ it.text }}</span>
         <a href="/task/{{ it.task.id }}"><span class="id">#{{ it.task.id }}</span> {{ it.task.title }}</a>
-        <span class="sm">{{ it.task.assignee }}</span>
+        <span class="sm" title="{{ it.task.assignee }}">{{ it.task.assignee|lane_label }}</span>
         {% else %}
         <span class="st">{{ it.text }}</span>
         <a href="/scheduled/{{ it.job.id }}">{{ it.job.name }}</a>
-        <span class="sm">{{ it.job.host }}</span>
+        <span class="sm" title="{{ it.job.host }}">{{ it.job.host|host_label }}</span>
         {% for c in it.chips %}<a class="schip" href="/task/{{ c.id }}" title="{{ c.title }}">#{{ c.id }}</a>{% endfor %}
         {% endif %}
       </li>
@@ -38,7 +38,7 @@
 </section>
 <section class="sec" aria-labelledby="rec-h"><h2 id="rec-h" class="sh">Recurring</h2>
   {% for t in host_tables %}
-  <div class="shost"><h3>{{ t.host }}{% if t.as_of %} <small>as of {{ t.as_of }}</small>{% endif %}</h3>
+  <div class="shost"><h3 title="{{ t.host }}">{{ t.host|host_label }}{% if t.as_of %} <small>as of {{ t.as_of }}</small>{% endif %}</h3>
     <div class="twrap"><table class="stable">
       <colgroup><col class="c-nm"><col class="c-src"><col class="c-sc"><col class="c-kd"><col class="c-ls"><col class="c-nx"></colgroup>
       <thead><tr><th>Name</th><th>Source</th><th>Schedule</th><th>Kind</th><th>Last run</th><th>Next run</th></tr></thead>

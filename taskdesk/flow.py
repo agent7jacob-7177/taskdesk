@@ -16,7 +16,7 @@ agent. The lanes are the entity registry's flow lanes (``Registry.flow_lanes``, 
 import datetime as dt
 import math
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from taskdesk.registry import FlowLane
@@ -114,13 +114,13 @@ def heartbeat_path(times, start, end, now, y, bins=144, amp=22.0) -> str:
 
 
 def rail(events: list[dict], items: list[dict], start: dt.datetime, now: dt.datetime,
-         end: dt.datetime | None = None, *, flow_lanes: Sequence[FlowLane]) -> dict:
+         end: dt.datetime | None = None, *, flow_lanes: Sequence[FlowLane], name: Callable[[str], str] = str) -> dict:
     """The Heartbeat rail for [start, end) (default one day), drawn up to *now*. The view passes the last 24 hours
     plus half an hour of room right of "now".
 
     events: in rows ({at, lane, label, detail}); items: hand-offs ({lane, out_at, back_at, label, task_id,
     outcome}) that went out today or are still out. Items still out that went out before *start* are not drawn;
-    they are counted per lane in ``carried``.
+    they are counted per lane in ``carried``. *name* labels a peer agent's key (Registry.label).
     """
     fl = lanes_of(flow_lanes)
     end = end or start + dt.timedelta(days=1)
@@ -129,7 +129,7 @@ def rail(events: list[dict], items: list[dict], start: dt.datetime, now: dt.date
     for lane in reversed(fl.ins):  # the last in lane on top
         label, colour = fl.ins[lane]
         # A Task Desk comment or answer names its task: its dot opens the task (task 1251).
-        dots = [{"x": _x(e["at"], start, end), "title": f"{hm(e['at'])} {_in_title(e)}",
+        dots = [{"x": _x(e["at"], start, end), "title": f"{hm(e['at'])} {_in_title(e, name)}",
                  "href": f"/task/{e['task_id']}" if e.get("task_id") else None}
                 for e in events if e["lane"] == lane and start <= e["at"] < end]
         rows.append({"lane": lane, "label": label, "colour": colour, "y": y, "dots": dots, "n": len(dots)})
@@ -202,8 +202,9 @@ def rail(events: list[dict], items: list[dict], start: dt.datetime, now: dt.date
             per = {p: sum(1 for i in today if i["lane"] == p) for p in fl.peer}
             back = sum(carried.get(p, 0) for p in fl.peer)
             if any(per.values()) or back:
+                split = " · ".join(f"{fl.out[p][0]} {n}" for p, n in per.items() if n)
                 legend.append({"lane": "peers", "label": "Peer agents", "colour": "peer", "n": sum(per.values()),
-                               "carried": back, "split": " · ".join(f"{p} {n}" for p, n in per.items() if n)})
+                               "carried": back, "split": split})
             continue
         n = sum(1 for i in today if i["lane"] == k)
         if n or carried.get(k):
@@ -229,10 +230,11 @@ def task_handoffs(rail_chart: dict) -> list[dict]:
     return sorted(latest.values(), key=lambda a: (a["out_at"], a["task_id"]), reverse=True)
 
 
-def _in_title(e: dict) -> str:
+def _in_title(e: dict, name: Callable[[str], str]) -> str:
     lane = e["lane"]
     if lane == "peer":
-        return f"{e.get('detail') or 'peer'}: {e.get('label') or 'message'}"
+        sender = name(e["detail"]) if e.get("detail") else "peer"
+        return f"{sender}: {e.get('label') or 'message'}"
     if lane == "taskdesk":
         return e.get("label") or "Task Desk note"
     return {"desktop": "message on the desktop app", "tui": "message in the terminal",
@@ -312,6 +314,9 @@ TRACK0, TRACK_PITCH, TRACK_W = 226, 18, 9
 # The breathing hand (task 1099): a seconds ring INSIDE the centre disc (just outside it reads as another data
 # track) fills over the minute until the next refresh; static/js/clock.js drives it and the tip ping.
 RING_INSET = 6
+# The name in the clock's centre (.fclock-l in flow.css): 18 units of a bold mono font (advance 0.61 em), its baseline
+# 14 above the centre, so the ring is narrowest for it about 28 above, where the capitals end.
+NAME_PX, NAME_ADVANCE, NAME_TOP, NAME_GAP = 18, 0.61, 28, 4
 # The windows the clock can show, in seconds. 24h is the default (a plain URL); 1h is ?window=1h.
 CLOCK_WINDOWS = {"24h": 86400, "1h": 3600}
 DAY_S = CLOCK_WINDOWS["24h"]
@@ -372,8 +377,16 @@ def _lane_split(visible: list[dict], key: str, start: dt.datetime) -> tuple[list
             [i for i in mine if i["out_at"] < start and not i["back_at"]])
 
 
+def centre_name_px(name: str, ring_r: float) -> float | None:
+    """The smaller font size for a *name* wider than the seconds ring is inside, or None when it fits as styled. The
+    dial scales as one picture, so this holds at every size, on the wall too."""
+    room = 2 * (math.sqrt((ring_r - 1.5) ** 2 - NAME_TOP ** 2) - NAME_GAP)  # 1.5 = half the ring's stroke
+    width = len(name) * NAME_ADVANCE * NAME_PX
+    return None if width <= room else math.floor(10 * NAME_PX * room / width) / 10
+
+
 def clock(events: list[dict], items: list[dict], now: dt.datetime, window: str = "24h", *,
-          flow_lanes: Sequence[FlowLane]) -> dict:
+          flow_lanes: Sequence[FlowLane], name: Callable[[str], str] = str) -> dict:
     """The last 24 hours (or, window "1h", the last hour) up to *now* on a dial. events: the last 24 hours at least
     (the 1-hour face takes "last from you" from them); items: hand-offs overlapping the last 24 hours, plus those
     still out from before (dotted ring, counted)."""
@@ -398,7 +411,7 @@ def clock(events: list[dict], items: list[dict], now: dt.datetime, window: str =
             if e["lane"] in srcs:
                 x, y = _pt(ang(e["at"]), R_IN[key])
                 dots.append({"x": x, "y": y, "colour": colour, "op": fade(e["at"]),
-                             "title": f"{_when(e['at'], now)} {_in_title(e)}"})
+                             "title": f"{_when(e['at'], now)} {_in_title(e, name)}"})
     per_src = Counter(e["lane"] for e in inside_ev)
     rings = [{"key": k, "label": lab, "colour": c, "r": R_IN[k], "n": sum(per_src[s] for s in srcs),
               "split": " · ".join(f"{fl.in_label(s).removeprefix('You · ')} {per_src[s]}" for s in srcs

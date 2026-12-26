@@ -42,17 +42,28 @@ class Lanes:
     words: tuple[str, ...] = ()  # every lane's text words (a lane:<word> label names a lane)
     slot: Mapping[str, int] = field(default_factory=dict)  # lane -> colour slot 0..7
     owner: str = "The owner"  # who decides the plan (the owner's display name)
-    main: str = "the main agent"  # who writes review prompts (the main agent's key)
+    main: str = "the main agent"  # who writes review prompts (Registry.main_name)
+    names: Mapping[str, str] = field(default_factory=dict)  # lane -> its label
     quota_host: str | None = None  # the Prometheus host label the quota readings prefer (setting quota_host)
 
     @property
     def all(self) -> tuple[str, ...]:
         return (*self.lanes, self.other)
 
+    def name(self, lane: str) -> str:
+        """The lane's label, for text the reader sees; rows, filters and links keep the key."""
+        return self.names.get(lane, lane)
+
     def rung(self, step: int) -> str:
         """The ladder's lane at *step* (0 = the cheapest, local; 1 = the middle, Sonnet; 2 = the top, Opus), or ''
         when the ladder is shorter."""
         return self.ladder[step] if step < len(self.ladder) else ""
+
+    def steps(self, short: bool = False) -> tuple[str, str, str]:
+        """What prose calls the ladder's local, middle and top steps: their labels, or their short labels."""
+        words = ("Qwen", "Sonnet", "Opus") if short else ("Local Qwen", "Claude Code Sonnet", "Claude Code Opus")
+        names = self.short if short else self.names
+        return tuple(names.get(self.rung(i)) or word for i, word in enumerate(words))
 
     @property
     def quota(self) -> tuple[str, ...]:
@@ -78,7 +89,8 @@ def lanes_of(reg: Registry) -> Lanes:
         words=tuple(dict.fromkeys(w for ln in rows for w in ln.text_words)),
         slot={ln.key: ln.colour_slot for ln in rows},
         owner=reg.owner.display if reg.owner else "The owner",
-        main=reg.main.key if reg.main else "the main agent",
+        main=reg.main_name if reg.main else "the main agent",
+        names={ln.key: ln.label for ln in rows},
         quota_host=reg.setting("quota_host"),
     )
 
@@ -423,10 +435,10 @@ def _path(size: str, rates: Mapping[RateKey, Rate], lanes: Lanes) -> dict | None
     qualifying = {r.lane: r for r in lad.rungs if r.target_ok and r.cost_used is not None}
     singles = sorted((r.cost_used, lane) for lane, r in qualifying.items() if lane != first)
     if first in qualifying and lad.expected is not None and (not singles or lad.expected <= singles[0][0]):
-        return {"lane": first, "kind": "ladder", "name": f"{first} first", "cost": lad.expected}
+        return {"lane": first, "kind": "ladder", "name": f"{lanes.name(first)} first", "cost": lad.expected}
     if singles:
         cost, lane = singles[0]
-        return {"lane": lane, "kind": "lane", "name": lane, "cost": cost}
+        return {"lane": lane, "kind": "lane", "name": lanes.name(lane), "cost": cost}
     return None
 
 
@@ -495,7 +507,7 @@ def _route_suggestions(routable: Sequence[Row], rates: Mapping[RateKey, Rate], l
         saving = sum(r["saving"] for r in rs)
         conf = min((r["confidence"] for r in rs), key=_CONF_RANK.__getitem__)
         first = rs[0]
-        froms = sorted({r["likely_lane"] for r in rs})
+        froms = [lanes.name(ln) for ln in sorted({r["likely_lane"] for r in rs})]
         name = first["target_name"]
         text = (
             f"{size} rows on {name} finish first time {first['target_first_pass']:.0f}% of the time "

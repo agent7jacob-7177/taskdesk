@@ -14,7 +14,7 @@ from taskdesk.notes_db import NotesStore
 
 HX = {"HX-Request": "true"}
 STATIC = Path(__file__).parent.parent / "taskdesk" / "static"
-HINT = "alpha reads new notes about 10 minutes after you stop writing."
+HINT = "alpha · main reads new notes about 10 minutes after you stop writing."
 
 
 @pytest.fixture
@@ -102,7 +102,7 @@ def test_open_items_show_author_time_and_plain_text_body(client, store, db):
     first = item(page, mine)
     assert "First line\nsecond **line**</p>" in first  # line breaks kept, no markdown
     assert "<strong>" not in first and 'class="nbody pre"' in first
-    assert "<b class=\"nwho\">owner</b>" in first and "<time datetime=" in first
+    assert "<b class=\"nwho\" title=\"owner\">Alex</b>" in first and "<time datetime=" in first
     assert "data-note-edit" in first and f'hx-post="/note/{mine}/delete"' in first
     assert f'hx-post="/note/{mine}/edit"' in first
     other = item(page, theirs)
@@ -115,13 +115,13 @@ def test_question_is_shown_with_edit_to_answer(client, store, db):
     ask(db, note_id, "Which <thing>?")
     block = item(thread(client), note_id)
     assert 'class="nitem asked"' in block and 'data-state="question"' in block
-    assert 'class="nq open"' in block and "alpha asks" in block
+    assert 'class="nq open"' in block and "alpha · main asks" in block
     assert "Which &lt;thing&gt;?" in block
     assert "Edit to answer" in block
     # answering (editing) sends it back to open; the question stays visible, quieter
     assert store.edit(note_id, "The blue one") == "ok"
     block = item(thread(client), note_id)
-    assert 'class="nq answered"' in block and "alpha asked" in block and "Edit to answer" not in block
+    assert 'class="nq answered"' in block and "alpha · main asked" in block and "Edit to answer" not in block
 
 
 def test_tray_is_closed_and_counts_ingested_notes(client, store, data, db):
@@ -136,7 +136,7 @@ def test_tray_is_closed_and_counts_ingested_notes(client, store, data, db):
     assert box is not None and "<details class=\"tray\">" in box  # closed: no open attribute
     assert "<summary>Ingested (2)</summary>" in box
     newest = item(box, second)
-    assert "Created a task" in newest and "Ingested by <b>alpha</b>" in newest
+    assert "Created a task" in newest and 'Ingested by <b title="alpha">alpha</b>' in newest
     assert f'hx-post="/note/{second}/restore"' in newest and "Read again" in newest
     assert "data-note-edit" not in newest and "/delete" not in newest
     chips = re.findall(r'<a class="nchip s-(\w+)" href="/task/(\d+)" hx-get="/task/(\d+)" hx-target="#panel" '

@@ -12,14 +12,14 @@
 <tr id="p-{{ r.id }}">
 {% if r.id == "local" %}
 <td data-th="Practice">Local first for XS and S</td>
-<td class="wrap" data-th="What the data says"><span class="wt">Local Qwen did {{ r.local }} of the {{ r.total }} XS/S done rows ({% for z in r.sizes %}{{ z.size }} {{ lnk(z.local_href, z.local) }} of {{ lnk(z.total_href, z.total) }}{{ ", " if not loop.last }}{% endfor %}); its first-pass was {{ fp(r.fp) }}, Claude Code’s {{ fp(r.cc_fp) }} ({{ r.cc_n }} rows). Claude Code XS/S rows cost {{ money(r.cc_cost) }} over {{ r.cc_nc }} rows with a cost. Not like for like: local got the small, well-specified rows.</span></td>
+<td class="wrap" data-th="What the data says"><span class="wt">{{ how.step[0] }} did {{ r.local }} of the {{ r.total }} XS/S done rows ({% for z in r.sizes %}{{ z.size }} {{ lnk(z.local_href, z.local) }} of {{ lnk(z.total_href, z.total) }}{{ ", " if not loop.last }}{% endfor %}); its first-pass was {{ fp(r.fp) }}, Claude Code’s {{ fp(r.cc_fp) }} ({{ r.cc_n }} rows). Claude Code XS/S rows cost {{ money(r.cc_cost) }} over {{ r.cc_nc }} rows with a cost. Not like for like: local got the small, well-specified rows.</span></td>
 <td data-th="Verdict">{{ verdict(r.verdict) }}</td>
 <td class="wrap" data-th="How to apply"><span class="wt">{{ nums(r.apply, "no open XS/S row has a saving that clears the evidence bar") }}</span></td>
 {% elif r.id == "opus" %}
-<td data-th="Practice">Opus only for L, or with a reason</td>
-<td class="wrap" data-th="What the data says"><span class="wt">{{ r.non_l }} of the {{ lnk(r.n_href, r.n) }} Opus done rows were not L ({% for z in r.by_size if z.size != "L" %}{{ z.size }} {{ lnk(z.href, z.n) }}{{ ", " if not loop.last }}{% endfor %}; L {{ lnk(r.by_size[3].href, r.by_size[3].n) }}{% if r.unsized %}; no size {{ r.unsized }}{% endif %}) and cost {{ money(r.non_l_cost) }} over {{ r.non_l_nc }} rows with a cost. M rows: {% for m in r.m %}{{ m.short }} {{ money(m.cost) }} average at {{ fp(m.fp) }} first-pass ({{ lnk(m.href, m.n) }} rows){{ ", " if not loop.last }}{% endfor %}.</span></td>
+<td data-th="Practice">{{ how.step_short[2] }} only for L, or with a reason</td>
+<td class="wrap" data-th="What the data says"><span class="wt">{{ r.non_l }} of the {{ lnk(r.n_href, r.n) }} {{ how.step_short[2] }} done rows were not L ({% for z in r.by_size if z.size != "L" %}{{ z.size }} {{ lnk(z.href, z.n) }}{{ ", " if not loop.last }}{% endfor %}; L {{ lnk(r.by_size[3].href, r.by_size[3].n) }}{% if r.unsized %}; no size {{ r.unsized }}{% endif %}) and cost {{ money(r.non_l_cost) }} over {{ r.non_l_nc }} rows with a cost. M rows: {% for m in r.m %}{{ m.short }} {{ money(m.cost) }} average at {{ fp(m.fp) }} first-pass ({{ lnk(m.href, m.n) }} rows){{ ", " if not loop.last }}{% endfor %}.</span></td>
 <td data-th="Verdict">{{ verdict(r.verdict) }}</td>
-<td class="wrap" data-th="How to apply"><span class="wt">{{ nums(r.apply, "no suggestion: only " ~ r.open_opus ~ " open routable " ~ ("row is" if r.open_opus == 1 else "rows are") ~ " likely to run on Opus, so there is nothing to move") }}</span></td>
+<td class="wrap" data-th="How to apply"><span class="wt">{{ nums(r.apply, "no suggestion: only " ~ r.open_opus ~ " open routable " ~ ("row is" if r.open_opus == 1 else "rows are") ~ " likely to run on " ~ how.step_short[2] ~ ", so there is nothing to move") }}</span></td>
 {% elif r.id == "review" %}
 <td data-th="Practice">Agent review of every PR</td>
 <td class="wrap" data-th="What the data says"><span class="wt">{{ r.n }} done review rows; {{ r.with_verdict }} carry a VERDICT line and {{ r.without }} do not, so they cannot be counted. {% if r.cost %}Review cost recorded: {{ money(r.cost) }}.{% else %}Review rows record no cost (main-agent work).{% endif %}</span></td>
@@ -39,5 +39,5 @@
 </tr>
 {% endfor %}
 </tbody></table></div>
-<p class="foot">Verdicts: local first is <b>keep</b> while its first-pass is 85% or more, otherwise <b>tune</b>; Opus is <b>tune</b> when over a quarter of its done rows are not L; sizing is <b>tune</b> when over 15% of costed rows are above their size’s P90. Review rows are counted from the VERDICT flag only. Counts with no link: the sums shown beside linked numbers, and the plan, review and cost counts, because the list has no filter for them.</p>
+<p class="foot">Verdicts: local first is <b>keep</b> while its first-pass is 85% or more, otherwise <b>tune</b>; {{ how.step_short[2] }} is <b>tune</b> when over a quarter of its done rows are not L; sizing is <b>tune</b> when over 15% of costed rows are above their size’s P90. Review rows are counted from the VERDICT flag only. Counts with no link: the sums shown beside linked numbers, and the plan, review and cost counts, because the list has no filter for them.</p>
 {% endcall %}

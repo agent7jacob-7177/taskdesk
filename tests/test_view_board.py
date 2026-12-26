@@ -218,7 +218,7 @@ def test_filter_controls_reflect_the_current_filters(client, data, db):
     chips = re.findall(r'<a class="chip( on)?" href="([^"]*)" data-project="([^"]*)"', html)
     assert [(c[2], bool(c[0])) for c in chips] == [("", False), ("demo", True), ("other", False)]
     assert dict((c[2], c[1]) for c in chips)["other"] == "/board?project=other&amp;assignee=opus"
-    assert '<option value="opus" selected>opus</option>' in html
+    assert '<option value="opus" selected title="opus">opus</option>' in html
     assert re.search(r'<select name="kind"[^>]*>\s*<option value="">Kind</option>', html)
     assert re.search(r'<form id="filters"[^>]*method="get" action="/board"', html)
 
@@ -353,7 +353,7 @@ def pause(db):
 def banners(client, path="/board"):
     html = client.get(path).text
     assert html.index('id="columns"') < html.index('class="ptabs"')
-    return re.findall(r'<div class="lane-pause" role="status">(.*?)</div>', html, re.S)
+    return re.findall(r'<div class="lane-pause" role="status"[^>]*>(.*?)</div>', html, re.S)
 
 
 def test_no_pause_and_expired_pause_show_no_banner(client, pause):

@@ -17,10 +17,10 @@
 
 <nav class="filters" aria-label="Show">
   <details class="menu lanemenu">
-    <summary class="fchip{{ ' on' if lane }}">{{ icon("filter", 13) }}Lane: {{ lane_label if lane else "all" }} ▾</summary>
+    <summary class="fchip{{ ' on' if lane }}"{% if lane %} title="{{ lane }}"{% endif %}>{{ icon("filter", 13) }}Lane: {{ lane_label if lane else "all" }} ▾</summary>
     <div class="menu-pop">
       <a class="chip{{ '' if lane else ' on' }}" href="{{ all_lanes_href }}">All lanes</a>
-      {% for l in lanes %}<a class="chip{{ ' on' if l.on }}" href="{{ l.href }}"><i class="sw" style="background:var(--pcs-{{ l.colour }})"></i>{{ l.label }}</a>{% endfor %}
+      {% for l in lanes %}<a class="chip{{ ' on' if l.on }}" href="{{ l.href }}" title="{{ l.key }}"><i class="sw" style="background:var(--pcs-{{ l.colour }})"></i>{{ l.label }}</a>{% endfor %}
     </div>
   </details>
   {% for t in toggles %}<a class="fchip{{ ' on' if t.on }}" href="{{ t.href }}" aria-pressed="{{ 'true' if t.on else 'false' }}"><i class="sw {{ t.key }}"></i>{{ t.label }}</a>{% endfor %}

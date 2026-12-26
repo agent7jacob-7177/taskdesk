@@ -4,16 +4,19 @@
 {% macro swap(href) -%}
 href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML" hx-push-url="true"
 {%- endmacro %}
-{% macro filter_chip(label, href, on=False) -%}
-{{ chip(label, on=on, href=href, attrs={"hx-get": href, "hx-target": "#list-body", "hx-swap": "innerHTML", "hx-push-url": "true"}) }}
+{# key: the registry key the label stands for, shown as the chip's title #}
+{% macro filter_chip(label, href, on=False, key=None) -%}
+{% set attrs = {"hx-get": href, "hx-target": "#list-body", "hx-swap": "innerHTML", "hx-push-url": "true"} %}
+{{ chip(label, on=on, href=href, attrs=dict(attrs, title=key) if key else attrs) }}
 {%- endmacro %}
-{% macro menu(label, name, values) -%}
+{# lanes: the values are registry keys, shown by their labels #}
+{% macro menu(label, name, values, lanes=False) -%}
 <details class="menu lmenu" id="menu-{{ name }}">
-  <summary class="chip{{ ' on' if chosen[name] else ' ghost' }}">{{ icon("filter", 13) }}{{ label }}{% if chosen[name] %}: {{ chosen[name] }}{% endif %}</summary>
+  <summary class="chip{{ ' on' if chosen[name] else ' ghost' }}"{% if lanes and chosen[name] %} title="{{ chosen[name] }}"{% endif %}>{{ icon("filter", 13) }}{{ label }}{% if chosen[name] %}: {{ chosen[name]|lane_label if lanes else chosen[name] }}{% endif %}</summary>
   <div class="menu-pop">
     {{ filter_chip("Any " ~ label|lower, url(**{name: ""}), on=not chosen[name]) }}
     {% for value in values %}
-    {{ filter_chip(value, url(**{name: value}), on=chosen[name] == value) }}
+    {{ filter_chip(value|lane_label if lanes else value, url(**{name: value}), on=chosen[name] == value, key=value if lanes else None) }}
     {% endfor %}
   </div>
 </details>
@@ -38,15 +41,15 @@ href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML"
     {% endif %}
   </nav>
   {{ menu("Phase", "phase", phases) }}
-  {{ menu("Assignee", "assignee", assignees) }}
+  {{ menu("Assignee", "assignee", assignees, lanes=True) }}
   {# date chips only when they would show something, or are switched on (no "Overdue (0)" clutter) #}
   {% if date_counts.overdue or chosen.due == "overdue" %}{{ filter_chip("Overdue (" ~ date_counts.overdue ~ ")", url(due="" if chosen.due == "overdue" else "overdue"), on=chosen.due == "overdue") }}{% endif %}
   {% if date_counts["7d"] or chosen.due == "7d" %}{{ filter_chip("Due in 7 days (" ~ date_counts["7d"] ~ ")", url(due="" if chosen.due == "7d" else "7d"), on=chosen.due == "7d") }}{% endif %}
   {% if date_counts.scheduled or chosen.scheduled %}{{ filter_chip("Scheduled (" ~ date_counts.scheduled ~ ")", url(scheduled="" if chosen.scheduled else "1"), on=chosen.scheduled == "1") }}{% endif %}
   {% if chosen.queued %}{{ filter_chip("Queued ×", url(queued=""), on=True) }}{% endif %}
   {% if chosen.done_on %}{{ filter_chip("Finished on " ~ chosen.done_on ~ " ×", url(done_on=""), on=True) }}{% endif %}
-  {% if chosen.lane %}{{ filter_chip("Lane: " ~ chosen.lane ~ " ×", url(lane=""), on=True) }}{% endif %}
-  {% if chosen.likely %}{{ filter_chip("Likely: " ~ chosen.likely ~ " ×", url(likely=""), on=True) }}{% endif %}
+  {% if chosen.lane %}{{ filter_chip("Lane: " ~ chosen.lane|lane_label ~ " ×", url(lane=""), on=True, key=chosen.lane) }}{% endif %}
+  {% if chosen.likely %}{{ filter_chip("Likely: " ~ chosen.likely|lane_label ~ " ×", url(likely=""), on=True, key=chosen.likely) }}{% endif %}
   {% if chosen.size %}{{ filter_chip("Size: " ~ chosen.size ~ " ×", url(size=""), on=True) }}{% endif %}
   {% if chosen.costed %}{{ filter_chip("With a cost ×", url(costed=""), on=True) }}{% endif %}
   {% if chosen.routable %}{{ filter_chip("Routable ×", url(routable=""), on=True) }}{% endif %}
@@ -100,7 +103,7 @@ href="{{ href }}" hx-get="{{ href }}" hx-target="#list-body" hx-swap="innerHTML"
         <td class="tt"><div class="ttw"><a href="{{ href }}" hx-boost="true" hx-target="#panel" hx-swap="innerHTML" hx-trigger="click consume" title="{{ t.title }}">{{ t.title }}</a>{{ clip_badge(t) }}</div></td>
         <td class="pr">{% if t.project and t.project != "(none)" %}{{ project_pill(t.project, t.project_name) }}{% else %}<span class="mut">–</span>{% endif %}</td>
         <td class="ph mut">{{ t.phase or "–" }}</td>
-        <td class="as">{% if t.assignee %}{{ avatar(t.assignee) }} <span class="mut">{{ t.assignee }}</span>{% else %}<span class="mut">–</span>{% endif %}</td>
+        <td class="as">{% if t.assignee %}{{ avatar(t.assignee) }} <span class="mut" title="{{ t.assignee }}">{{ t.assignee|lane_label }}</span>{% else %}<span class="mut">–</span>{% endif %}</td>
         <td class="si">{% if t.size %}{{ size_badge(t.size) }}{% else %}<span class="mut">–</span>{% endif %}</td>
         <td class="up mut"><time datetime="{{ t.updated_at.isoformat() }}">{{ t.updated }}</time></td>
       </tr>
