@@ -205,7 +205,7 @@ def test_unset_environment_leaves_the_settings_empty(monkeypatch):
 def test_get_registry_and_page_context(app):
     with TestClient(app) as client:  # the lifespan loads the registry at start-up
         html = client.get("/graph/now").text
-    assert "<title>alpha · main now · Graph · Task Desk</title>" in html
+    assert "<title>alpha · main now · Live · Task Desk</title>" in html
     assert 'id="registry-empty"' not in html
 
 
@@ -235,7 +235,7 @@ def test_empty_registry_banner_and_behaviour(app, data, db):
         page = client.get(path)
         assert page.status_code == 200, path
         assert 'id="registry-empty"' in page.text and "db/apply.py --seed db/seed/example" in page.text, path
-    assert "<title>Main agent now · Graph" in client.get("/graph/now").text
+    assert "<title>Main agent now · Live" in client.get("/graph/now").text
     assert data.actor == "owner"  # TASKDESK_ACTOR unset, no owner: "owner"
     # no upload hosts: every token is refused
     upload = client.post("/api/tasks/1/attachments", headers={"Authorization": "Bearer x"})

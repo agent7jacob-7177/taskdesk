@@ -24,6 +24,9 @@ class CalendarStore:
         """Rows with a planned start or due date in [start, end), plus open rows that are overdue."""
         return self._db._all("SELECT * FROM calendar_dated(%s, %s)", (start, end))
 
+    def lane_copies(self, ids: list[int]) -> dict[int, int]:
+        return self._db.lane_copies(ids)
+
     def jobs(self) -> list[dict]:
         """Enabled jobs that are not removed, with the collector's detail (freq, occurrences, runs_per_day)."""
         return self._db._all(f"SELECT {JOB_COLUMNS} FROM agent_schedules"  # noqa: S608 constants only

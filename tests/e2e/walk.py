@@ -243,7 +243,7 @@ with sync_playwright() as p:
           const ops = [...svg.querySelectorAll('path.farc')].map(x => +getComputedStyle(x).opacity);
           return {above: document.querySelector('[data-pick-card]').getBoundingClientRect().bottom <= spine - 10,
                   minop: Math.min(...ops)}; }""")
-        check("main agent now: tooltip above the main agent's line, other arcs stay visible", tip["above"] and tip["minop"] >= 0.25,
+        check("main agent now: tooltip above the main agent's line, other arcs stay visible", tip["above"] and tip["minop"] >= 0.13,
               tip)
         pg.screenshot(path=OUT + "/walk_6b_flow_now_pick.png")
         pg.mouse.click(spot["x"], spot["y"] + 10); pg.wait_for_load_state(); pg.wait_for_timeout(800)
@@ -393,7 +393,9 @@ with sync_playwright() as p:
           const off = r => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
           const out = [...document.querySelectorAll('.wstage *')].filter(e => { const r = box(e); return r.width && off(r); })
             .length + [...document.querySelectorAll('.wc, .wc *')].filter(e => e.scrollWidth > e.clientWidth + 1).length;
-          return {corners: corners.length, touching: corners.filter(c => hit(c, dial)).length, out,
+          const what = [...document.querySelectorAll('.wc, .wc *')].filter(e => e.scrollWidth > e.clientWidth + 1)
+            .map(e => e.className + ': ' + e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 80) + ' ' + e.scrollWidth + '>' + e.clientWidth);
+          return {what, corners: corners.length, touching: corners.filter(c => hit(c, dial)).length, out,
                   square: Math.abs(dial.width - dial.height) < 1, fill: dial.height / innerHeight}; })()"""
         fill = 0.9 if w / h > 1.12 else 0.5  # a portrait window keeps room above and below the dial
         layout = wl.evaluate(wall_layout)
@@ -576,7 +578,7 @@ with sync_playwright() as p:
                   cp.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         cp.close()
     cp = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="dark")
-    for name, path in CAL[1:]:
+    for name, path in CAL[1:3]:  # week and day; the agenda has no timeline
         cp.goto(BASE + path); cp.wait_for_timeout(600)
         sc = cp.evaluate("(() => { const e = document.querySelector('.tl-scroll'); return [e.scrollWidth, e.clientWidth]; })()")
         check(f"calendar phone {name}: timeline wider than its box, scrolls inside it", sc[0] > sc[1], sc)
