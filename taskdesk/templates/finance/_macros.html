@@ -9,8 +9,8 @@
 {# A dollar figure that links to its rows; a dash when it sums none. c = {usd, href}. #}
 {% macro fig(c) %}{% if c.usd is none %}–{% elif c.href %}<a class="num" href="{{ c.href }}">{{ money(c.usd) }}</a>{% else %}{{ money(c.usd) }}{% endif %}{% endmacro %}
 
-{% macro sec(title, sub="", cls="") %}
-<section class="fsec {{ cls }}"><div class="fh"><h2>{{ title }}</h2>{% if sub %}<p>{{ sub }}</p>{% endif %}</div>{{ caller() }}</section>
+{% macro sec(title, sub="", cls="", phone_sub="") %}
+<section class="fsec {{ cls }}"><div class="fh"><h2>{{ title }}</h2>{% if sub %}<p{% if phone_sub %} class="desk-only"{% endif %}>{{ sub }}</p>{% endif %}{% if phone_sub %}<p class="phone-only">{{ phone_sub }}</p>{% endif %}</div>{{ caller() }}</section>
 {% endmacro %}
 
 {# A secondary block: closed on phones, open on desktop (static/js/finance.js opens it from 720 px). #}
@@ -32,8 +32,8 @@
 {% macro tag(status, text=none) %}<span class="tag {{ status }}">{{ text or status }}</span>{% endmacro %}
 
 {# items: dicts with label and colour; line=true adds the quota line's swatch. #}
-{% macro legend(items, line=none) %}
-<div class="leg">{% for it in items %}<span><i style="--c: {{ it.colour }}"></i>{{ it.label }}</span>{% endfor %}{% if line %}<span><svg class="qsw" width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5"/></svg>{{ line }}</span>{% endif %}</div>
+{% macro legend(items, line=none, cls="") %}
+<div class="leg{{ ' ' ~ cls if cls }}">{% for it in items %}<span><i style="--c: {{ it.colour }}"></i>{{ it.label }}</span>{% endfor %}{% if line %}<span><svg class="qsw" width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5"/></svg>{{ line }}</span>{% endif %}</div>
 {% endmacro %}
 
 {# A thin stacked bar; parts = dicts with usd, colour and lane (the title). #}

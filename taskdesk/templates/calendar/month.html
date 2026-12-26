@@ -1,7 +1,7 @@
 {# Calendar, Month view (task 1564; docs/CALENDAR.md). Context from views/calendar.month_context. Links only, no forms. #}
 {% extends "base.html" %}
 {% block title %}Calendar{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/calendar.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css"><script src="/static/js/calendar.js" defer></script>{% endblock %}
 {% block content %}
 <div class="cal">
 {% include "calendar/_head.html" %}
