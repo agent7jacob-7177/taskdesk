@@ -20,3 +20,5 @@
 050_task_time_predictions.sql
 051_wall_show.sql
 052_task_move.sql
+053_task_indexes.sql
+054_rule_violations_speed.sql

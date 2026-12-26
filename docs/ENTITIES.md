@@ -204,7 +204,7 @@ CREATE TABLE task_pull_requests (
   merged_at  timestamptz,
   checked_at timestamptz NOT NULL DEFAULT now()
 );
--- View rule_violations (migrations 039, 046, 047), one row per violation of a working-model rule: rule, subject_type,
+-- View rule_violations (migrations 039, 046, 047, 054), one row per violation of a working-model rule: rule, subject_type,
 -- subject_id, project, title, detail, since.
 --   R1  a done task by a Claude worker records a lane_reason or escalated_from
 --   R2  a done task has a result_url or a no_url reason
