@@ -14,12 +14,14 @@ from fastapi.responses import JSONResponse
 
 from taskdesk import deps
 from taskdesk.db import Database
+from taskdesk.views.tasks import needs_items
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
 Db = Annotated[Database, Depends(deps.get_db)]
 
 MAX_QUESTIONS = 20
+MAX_WAITING = 20
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -51,11 +53,29 @@ def _url(row: dict) -> str:
 
 @router.get("/api/summary")
 def summary(db: Db) -> JSONResponse:
+    now = datetime.now(UTC)
     newest = list(reversed(db.questions()))[:MAX_QUESTIONS]  # db.questions() is oldest first (board column)
+    waits, later = needs_items(db, now)
+    waiting = [
+        {
+            "id": item["note_id"] if item["item_kind"] == "question" else item["task_id"],
+            "kind": item["item_kind"],
+            "task_id": item["task_id"],
+            "project": item["project"],
+            "project_name": item["project_name"],
+            "title": item["title"],
+            "group": group,
+            "holds_up": item["blocks"][0]["id"] if item["blocks"] else None,
+            "url": item["href"],
+        }
+        for group, items in (("work waits", waits), ("when you have time", later))
+        for item in items
+    ][:MAX_WAITING]
     return JSONResponse({
         "needs_you": db.needs_count(),
         "questions": [{"id": q["id"], "task_id": q["task_id"], "project": q["project"],
                        "first_line": _first_line(q["question"]), "url": _url(q)} for q in newest],
+        "waiting": waiting,
         "build": _build_sha(),
-        "server_time": datetime.now(UTC).isoformat(),
+        "server_time": now.isoformat(),
     })

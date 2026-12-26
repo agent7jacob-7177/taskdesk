@@ -118,7 +118,7 @@ Question: what needs me? One switcher on all four: Needs you (`/tasks`), Board (
 | Open item (right; its own screen on a phone) | number, project, size, waiting time; title; what it unblocks; attachments; the brief; the thread; the note box |
 | Note box | the existing comment form (`/notes/task/{id}`), or the answer form for a question. Below it: who reads the note, and when |
 
-The first item is open when the page loads. `/tasks/{id}` opens the page on that item. With nothing waiting, the page says "Nothing needs you" and shows what is coming up.
+The first item is open when the page loads. `/tasks/{id}` opens the page on that item. With nothing waiting, the page says "Nothing needs you" and shows what is coming up. `GET /api/summary` returns the same items (at most 20) in `waiting`.
 
 **Board:** the six columns stay. Needs you, In progress and On hold are always columns; To do and Problem shrink to a narrow strip with their name when empty; Done is always a strip with its count, opening the list. In progress shows moving tasks as cards with their running time, then the quiet ones as lines. On hold shows three counts instead of cards: held by hand, waiting for another task, waiting for a date; each opens the list (new filter `hold=manual|deps|scheduled`). Filters sit in one line and show only what is set.
 
@@ -448,3 +448,9 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### E1 (task 2787): `/api/summary` `waiting`
+
+- `GET /api/summary` adds `waiting` (at most 20 items) from `tasks.needs_items`, preserving the Tasks page's groups
+  (`"work waits"`, `"when you have time"`) and order, while keeping `needs_you`, `questions`, `build` and `server_time`
+  unchanged.
