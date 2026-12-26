@@ -812,6 +812,40 @@ with sync_playwright() as p:
         check("wiki phone: search, what changed, pinned, folders stacked vertically",
               len(ordered) >= 3 and ordered == sorted(ordered), ys)
         wph.close()
+
+    # 14. Scheduled jobs (D4, task 2799): sentence, failed first, one closed <details> per machine, no Source/Kind
+    sp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    serrs = []
+    watch_errors(sp, serrs)
+    sp.goto(BASE + "/scheduled"); sp.wait_for_timeout(800)
+    n_fail_db = int(sql("select count(*) from agent_schedules where not one_shot and removed_at is null"
+                        " and enabled is not false and coalesce(failure_streak, 0) > 0"))
+    n_mach_db = int(sql("select count(distinct host) from agent_schedules where not one_shot and removed_at is null"))
+    check("scheduled: summary sentence links to Agenda",
+          sp.locator('.ssent a[href="/calendar/agenda"]').count() == 1)
+    check("scheduled: Failed section matches live enabled failure_streak count",
+          sp.locator(".srow-fail").count() == n_fail_db
+          and (sp.locator("#fail-h").count() == 1) == (n_fail_db > 0), (sp.locator(".srow-fail").count(), n_fail_db))
+    check("scheduled: one <details> per machine, closed when more than one",
+          sp.locator("details.smach").count() == n_mach_db
+          and sp.locator("details.smach[open]").count() == (1 if n_mach_db == 1 else 0),
+          (sp.locator("details.smach").count(), n_mach_db))
+    if n_mach_db > 1:
+        sp.locator("details.smach summary").first.click(); sp.wait_for_timeout(200)
+    first_job = sp.locator("details.smach .srow-main a").first
+    check("scheduled: job row opens /scheduled/<id> with Source and Kind", first_job.count() == 1)
+    if first_job.count():
+        first_job.click(); sp.wait_for_load_state(); sp.wait_for_timeout(500)
+        check("scheduled job page shows Source and Kind",
+              "/scheduled/" in sp.url and sp.locator(".fields.sjob").inner_text().find("Source") >= 0
+              and sp.locator(".fields.sjob").inner_text().find("Kind") >= 0, sp.url)
+    check("scheduled: no JS errors", not serrs, serrs[:4])
+    sp.close()
+
+    sph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    sph.goto(BASE + "/scheduled"); sph.wait_for_timeout(800)
+    check("scheduled phone: no horizontal overflow", no_overflow(sph))
+    sph.close()
     b.close()
 
 finish()

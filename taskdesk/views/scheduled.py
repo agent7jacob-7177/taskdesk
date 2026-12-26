@@ -1,14 +1,16 @@
-"""Calendar Agenda and Scheduled jobs (tasks 1517, 2721; docs/SCHEDULED.md, docs/PAGES.md): read only.
+"""Calendar Agenda and Scheduled jobs (tasks 1517, 2721, 2799; docs/SCHEDULED.md, docs/PAGES.md): read only.
 
 GET /calendar/agenda  the next 14 days (planned starts, due dates, overdue first, one-shot and sparse recurring jobs,
                       and quota resets), grouped by day, one entry per task and day, with the Calendar Show menu
                       and lane filter.
-GET /scheduled        recurring jobs per host and a link to Agenda (`?removed=1` shows removed jobs).
-GET /scheduled/{id}   one job: its fields, linked tasks and its full prompt (systemd/launchd: unit or domain and the
-                      command instead of the Hermes-only fields, task 1550).
+GET /scheduled        summary sentence, host warnings, failed recurring jobs first, then one <details> line per machine
+                      without Source/Kind, and a link to removed jobs (`?removed=1`).
+GET /scheduled/{id}   one job: its fields (including Source and Kind), linked tasks and its full prompt
+                      (systemd/launchd: unit or domain and the command instead of the Hermes-only fields, task 1550).
 No forms and no state buttons: changes go through notes and comments. All times in Eastern time.
 """
 import datetime as dt
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -42,6 +44,12 @@ JOB_LABEL = {"hermes": "Hermes job", "systemd": "Timer", "systemd-user": "Timer"
 # Jobs of other hosts and all timers are read every 5 minutes, so a frequent job's next run is often a few minutes
 # in the past when the page renders: that is "now", not "4m ago".
 STALE_NEXT = dt.timedelta(minutes=10)
+
+_MONTHS = ("", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_MONTH_MAP = {name.lower(): i for i, name in enumerate(_MONTHS) if name}
+_DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+_DOW_MAP = {name.lower(): i for i, name in enumerate(_DAYS)}
+_CRON_TOKEN = re.compile(r"^(?:\*|\d+|[a-z]{3})(?:-(?:\d+|[a-z]{3}))?(?:/\d+)?$", re.I)
 
 
 def _now() -> dt.datetime:
@@ -91,6 +99,150 @@ def next_text(t: dt.datetime | None, now: dt.datetime) -> str:
 def when(t: dt.datetime, now: dt.datetime) -> str:
     """'14:05' today, otherwise 'Dec 15, 14:05'."""
     return hm(t) if t.astimezone(local_tz()).date() == now.date() else f"{short_day(t)}, {hm(t)}"
+
+
+def _parse_cron_part(part: str, lo: int, hi: int, names: dict[str, int] | None = None) -> list[int] | None:
+    """Parse one comma-separated cron atom (single int, range, or */step) or return None if invalid."""
+    if not _CRON_TOKEN.match(part):
+        return None
+
+    def atom(tok: str) -> int | None:
+        if tok.isdigit():
+            v = int(tok)
+            return v if lo <= v <= hi else None
+        if names and tok.lower() in names:
+            return names[tok.lower()]
+        return None
+
+    body, _, step_s = part.partition("/")
+    step = int(step_s) if step_s else 1
+    if step <= 0:
+        return None
+    if body == "*":
+        return list(range(lo, hi + 1, step))
+    if "-" in body:
+        a_s, _, b_s = body.partition("-")
+        a, b = atom(a_s), atom(b_s)
+        if a is None or b is None or a > b:
+            return None
+        return list(range(a, b + 1, step))
+    val = atom(body)
+    if val is None or step_s:
+        return None
+    return [val]
+
+
+def _valid_cron_field(field: str, lo: int, hi: int, names: dict[str, int] | None = None) -> bool:
+    return all(_parse_cron_part(p, lo, hi, names) is not None for p in field.split(","))
+
+
+def _expand_cron_field(field: str, lo: int, hi: int, names: dict[str, int] | None = None) -> list[int] | None:
+    out: list[int] = []
+    for p in field.split(","):
+        vals = _parse_cron_part(p, lo, hi, names)
+        if vals is None:
+            return None
+        out.extend(vals)
+    return out
+
+
+def _describe_dow(field: str) -> str:
+    if field == "*":
+        return ""
+    if "," not in field and "/" not in field and "-" in field:
+        vals = _expand_cron_field(field, 0, 7, _DOW_MAP)
+        if vals and len(vals) >= 2:
+            return f"{_DAYS[vals[0] % 7]}–{_DAYS[vals[-1] % 7]}"
+    vals = _expand_cron_field(field, 0, 7, _DOW_MAP)
+    if vals:
+        seen: list[str] = []
+        for v in vals:
+            name = _DAYS[v % 7]
+            if name not in seen:
+                seen.append(name)
+        return ", ".join(seen)
+    return field
+
+
+def _describe_time(min_f: str, hour_f: str) -> str:
+    if min_f == "*" and hour_f == "*":
+        return "every minute"
+    if min_f.startswith("*/") and "/" not in hour_f and min_f[2:].isdigit():
+        step = int(min_f[2:])
+        base = "every minute" if step == 1 else f"every {step} minutes"
+        if hour_f == "*":
+            return base
+        return f"{base}, hours {hour_f}"
+    mins = _expand_cron_field(min_f, 0, 59) or []
+    if len(mins) == 1:
+        m = mins[0]
+        if hour_f == "*":
+            return "hourly" if m == 0 else f"hourly at :{m:02d}"
+        if hour_f.startswith("*/") and hour_f[2:].isdigit():
+            step = int(hour_f[2:])
+            base = "hourly" if step == 1 else f"every {step} hours"
+            return base if m == 0 else f"{base} at :{m:02d}"
+        if "," not in hour_f and "/" in hour_f and "-" in hour_f:
+            rng, _, step_s = hour_f.partition("/")
+            a_s, _, b_s = rng.partition("-")
+            if a_s.isdigit() and b_s.isdigit() and step_s.isdigit():
+                base = f"every {int(step_s)} hours from {int(a_s):02d}:00 to {int(b_s):02d}:00"
+                return base if m == 0 else f"{base} at :{m:02d}"
+        hours = _expand_cron_field(hour_f, 0, 23)
+        if hours and len(hours) <= 6 and "/" not in hour_f:
+            return "at " + ", ".join(f"{h:02d}:{m:02d}" for h in hours)
+        return f"hours {hour_f} at :{m:02d}"
+    if hour_f == "*":
+        return f"minutes {min_f}, every hour"
+    return f"minutes {min_f}, hours {hour_f}"
+
+
+def cron_words(expr: str | None) -> str | None:
+    """Turn a 5-field cron expression into plain English words for its tooltip, or None if not cron."""
+    fields = (expr or "").strip().split()
+    if len(fields) != 5:
+        return None
+    min_f, hour_f, dom_f, mon_f, dow_f = fields
+    if not (
+        _valid_cron_field(min_f, 0, 59)
+        and _valid_cron_field(hour_f, 0, 23)
+        and _valid_cron_field(dom_f, 1, 31)
+        and _valid_cron_field(mon_f, 1, 12, _MONTH_MAP)
+        and _valid_cron_field(dow_f, 0, 7, _DOW_MAP)
+    ):
+        return None
+
+    time_part = _describe_time(min_f, hour_f)
+    if dom_f == "*" and mon_f == "*" and dow_f == "*":
+        return f"every day {time_part}" if time_part.startswith("at ") else time_part
+
+    date_bits: list[str] = []
+    if mon_f != "*":
+        mons = _expand_cron_field(mon_f, 1, 12, _MONTH_MAP)
+        mon_text = ", ".join(_MONTHS[m] for m in mons) if mons else mon_f
+        if dom_f != "*" and dom_f.isdigit():
+            date_bits.append(f"{mon_text} {int(dom_f)}")
+        else:
+            date_bits.append(mon_text)
+            if dom_f != "*":
+                date_bits.append(f"day {dom_f}")
+    elif dom_f != "*":
+        prefix = "day" if dom_f.isdigit() else "days"
+        date_bits.append(f"{prefix} {dom_f} of the month")
+    if dow_f != "*":
+        date_bits.append(_describe_dow(dow_f))
+    where = ", ".join(date_bits)
+    return f"{where} {time_part}" if time_part.startswith("at ") else f"{where}, {time_part}"
+
+
+def is_failed(job: dict) -> bool:
+    """Whether a recurring job's last run failed (uses failure_streak, excluding paused and removed jobs)."""
+    return (
+        not job["one_shot"]
+        and job["removed_at"] is None
+        and job["enabled"] is not False
+        and (job.get("failure_streak") or 0) > 0
+    )
 
 
 def _sparse(last: dt.datetime | None, nxt: dt.datetime, now: dt.datetime) -> bool:
@@ -207,23 +359,36 @@ def host_notes(hosts: list[dict], now: dt.datetime) -> tuple[list[dict], dict]:
     return notes, stale
 
 
-def tables(jobs: list[dict], stale: dict, now: dt.datetime) -> list[dict]:
+def machines(jobs: list[dict], stale: dict, now: dt.datetime) -> list[dict]:
+    """Build per-machine recurring job groups with summary counts and soonest next run."""
     by_host: dict[str, list[dict]] = {}
     for j in jobs:
         if j["one_shot"]:
             continue
         j = dict(j)
-        j["source_label"] = SOURCES.get(j["source"], j["source"])
-        j["kind_label"] = KINDS.get(j["kind"], j["kind"] or "")
         j["last"] = relative(j["last_run_at"], now) if j["last_run_at"] else NO_RUN.get(j["source"], "never")
         j["next"] = next_text(j["next_run_at"], now)
         j["paused"] = j["enabled"] is False
         j["removed"] = f"removed {short_day(j['removed_at'])}" if j["removed_at"] else ""
+        j["failed"] = is_failed(j)
+        j["schedule_title"] = cron_words(j["schedule"])
         by_host.setdefault(j["host"], []).append(j)
     out = []
     for host, rows in by_host.items():
         asof = [stale[(host, s)] for s in {r["source"] for r in rows} if (host, s) in stale and stale[(host, s)]]
-        out.append({"host": host, "jobs": rows, "as_of": hm(min(asof)) if asof else ""})
+        upcoming = [
+            r["next_run_at"] for r in rows
+            if not r["paused"] and not r["removed"] and r["next_run_at"] is not None
+            and r["next_run_at"] >= now - STALE_NEXT
+        ]
+        out.append({
+            "host": host,
+            "jobs": rows,
+            "as_of": hm(min(asof)) if asof else "",
+            "failed_count": sum(1 for r in rows if r["failed"]),
+            "paused_count": sum(1 for r in rows if r["paused"] and not r["removed"]),
+            "soonest": next_text(min(upcoming), now) if upcoming else "",
+        })
     return out
 
 
@@ -255,11 +420,26 @@ def scheduled_page(request: Request, db: Db):
     all_jobs = store.jobs(removed=True)
     live = [j for j in all_jobs if j["removed_at"] is None]
     notes, stale = host_notes(store.hosts(), now)
-    host_tables = tables(all_jobs if show_removed else live, stale, now)
-    removed_count = len(all_jobs) - len(live)
-    ctx = {**page_context(request, "scheduled"), "notes": notes, "host_tables": host_tables,
-           "show_removed": show_removed, "removed_count": removed_count,
-           "empty": not host_tables and not notes, "now_text": f"{hm(now)} Eastern"}
+    host_groups = machines(all_jobs if show_removed else live, stale, now)
+    failed_jobs = sorted(
+        (j for g in host_groups for j in g["jobs"] if j["failed"]),
+        key=lambda j: (-(j.get("failure_streak") or 0), j["host"], j["name"].lower(), j["id"]),
+    )
+    removed_count = sum(1 for j in all_jobs if not j["one_shot"] and j["removed_at"] is not None)
+    total_jobs = sum(len(g["jobs"]) for g in host_groups)
+    ctx = {
+        **page_context(request, "scheduled"),
+        "notes": notes,
+        "machines": host_groups,
+        "failed_jobs": failed_jobs,
+        "total_jobs": total_jobs,
+        "machine_count": len(host_groups),
+        "failed_count": len(failed_jobs),
+        "show_removed": show_removed,
+        "removed_count": removed_count,
+        "empty": not host_groups and not notes,
+        "now_text": f"{hm(now)} Eastern",
+    }
     return templates.TemplateResponse(request, "scheduled/page.html", ctx)
 
 
@@ -272,9 +452,18 @@ def scheduled_job(id: int, request: Request, db: Db):
         ctx = {**page_context(request, "scheduled"), "job": None}
         return templates.TemplateResponse(request, "scheduled/job.html", ctx, status_code=404)
     monitor = (job["detail"] or {}).get("monitor_last_changed_at")
-    ctx = {**page_context(request, "scheduled"), "job": job, "now": now, "tasks": store.tasks(job["task_ids"]),
-           "source_label": SOURCES.get(job["source"], job["source"]),
-           "kind_label": KINDS.get(job["kind"], job["kind"] or ""), "no_run": NO_RUN.get(job["source"], "never"),
-           "next_rel": next_text(job["next_run_at"], now),
-           "stamp": stamp, "relative": lambda t: relative(t, now), "monitor_changed": monitor}
+    ctx = {
+        **page_context(request, "scheduled"),
+        "job": job,
+        "now": now,
+        "tasks": store.tasks(job["task_ids"]),
+        "source_label": SOURCES.get(job["source"], job["source"]),
+        "kind_label": KINDS.get(job["kind"], job["kind"] or ""),
+        "no_run": NO_RUN.get(job["source"], "never"),
+        "next_rel": next_text(job["next_run_at"], now),
+        "schedule_title": cron_words(job["schedule"]),
+        "stamp": stamp,
+        "relative": lambda t: relative(t, now),
+        "monitor_changed": monitor,
+    }
     return templates.TemplateResponse(request, "scheduled/job.html", ctx)

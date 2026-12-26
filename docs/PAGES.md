@@ -448,3 +448,12 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### D4 (task 2799): Scheduled jobs
+
+- `Failed` selects live, non-paused recurring jobs with `failure_streak > 0` (the same field `.sfail` uses); paused and
+  removed jobs are excluded from `Failed` and from each machine's failed count.
+- Schedules keep the data's words as stored; 5-field cron expressions keep their English description in `title` on both
+  `/scheduled` and `/scheduled/<id>`.
+- On a phone (`< 720 px`), an opened machine job row wraps its schedule and last run on a second meta line so all four
+  fields (name, schedule, last run, next run) stay visible without horizontal overflow.

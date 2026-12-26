@@ -163,7 +163,87 @@ def test_agent_gated_label_and_failure_streak(client, db):
     sync(db, [job("g", name="gated", kind="agent-gated", last_status="error", failure_streak=3),
               job("p", name="paused one", enabled=False)])
     html = page(client)
-    assert "agent, wakes on change" in html and "3 failed in a row" in html and "paused</span>" in html
+    assert "3 failed in a row" in html and "paused</span>" in html
+    assert "agent, wakes on change" not in html and "Hermes" not in html
+    jid = db.execute("SELECT id FROM agent_schedules WHERE job_key = 'g'").fetchone()["id"]
+    detail = page(client, f"/scheduled/{jid}")
+    assert "<span>Source</span>" in detail and "Hermes" in detail
+    assert "<span>Kind</span>" in detail and "agent, wakes on change" in detail
+
+
+def test_summary_sentence_and_failed_section(client, db):
+    sync(db, [job("ok1", name="healthy job", next_run_at=at(0, 23, 50))], host="alpha")
+    sync(db, [job("ok2", name="other ok", next_run_at=at(1, 7, 0))], host="beta")
+    all_ok = page(client)
+    assert "<b>2 jobs</b> on 2 machines." in all_ok
+    assert "All of the last runs worked." in all_ok
+    assert 'id="fail-h"' not in all_ok
+
+    sync(db, [job("ok1", name="healthy job", next_run_at=at(0, 23, 50)),
+              job("bad1", name="broken job", schedule="30 */6 * * *", last_run_at=at(0, 6, 30),
+                  last_status="error", failure_streak=2, next_run_at=at(0, 12, 30)),
+              job("paused-bad", name="paused broken", enabled=False, last_status="error", failure_streak=4)],
+         host="alpha")
+    with_fail = page(client)
+    assert "<b>4 jobs</b> on 2 machines." in with_fail
+    assert '<b class="sfail">1 failed</b> in the last run.' in with_fail
+    assert 'id="fail-h"' in with_fail
+    fail_sec = with_fail.split('id="fail-h"')[1].split('id="mach-h"')[0]
+    assert "broken job" in fail_sec and "2 failed in a row" in fail_sec
+    assert "paused broken" not in fail_sec
+    assert "healthy job" not in fail_sec
+
+
+def test_paused_and_removed_jobs_are_never_failed(client, db):
+    sync(db, [job("p", name="paused fail", enabled=False, last_status="error", failure_streak=3),
+              job("r", name="removed fail", last_status="error", failure_streak=5)], host="alpha")
+    sync(db, [job("p", name="paused fail", enabled=False, last_status="error", failure_streak=3)], host="alpha")
+    html = page(client, "/scheduled?removed=1")
+    assert "All of the last runs worked." in html
+    assert 'id="fail-h"' not in html
+    assert "1 paused" in html
+    assert "1 failed" not in html
+
+
+def test_machines_details_open_only_when_single_and_show_counts(client, db):
+    sync(db, [job("a1", name="alpha ok", next_run_at=at(0, 23, 50)),
+              job("a2", name="alpha fail", last_status="error", failure_streak=2),
+              job("a3", name="alpha paused", enabled=False)], host="alpha")
+    one = page(client)
+    assert '<details class="smach" open>' in one
+    assert "3 jobs" in one and "1 failed" in one and "1 paused" in one
+
+    sync(db, [job("b1", name="beta ok", next_run_at=at(1, 7, 0))], host="beta")
+    two = page(client)
+    assert '<details class="smach">' in two
+    assert '<details class="smach" open>' not in two
+
+
+def test_cron_words_and_schedule_titles(client, db):
+    from taskdesk.views.scheduled import cron_words
+
+    assert cron_words("* * * * *") == "every minute"
+    assert cron_words("*/15 * * * *") == "every 15 minutes"
+    assert cron_words("0 * * * *") == "hourly"
+    assert cron_words("15 * * * *") == "hourly at :15"
+    assert cron_words("30 */6 * * *") == "every 6 hours at :30"
+    assert cron_words("40 3 * * *") == "every day at 03:40"
+    assert cron_words("30 9 * * 1") == "Mon at 09:30"
+    assert cron_words("0 9 * * 1-5") == "Mon–Fri at 09:00"
+    assert cron_words("0 9,13,17,21 * * *") == "every day at 09:00, 13:00, 17:00, 21:00"
+    assert cron_words("8 9-21/2 * * *") == "every 2 hours from 09:00 to 21:00 at :08"
+    assert cron_words("50 8-12/2 26 12 *") == "Dec 26, every 2 hours from 08:00 to 12:00 at :50"
+    assert cron_words("every 5 min") is None
+    assert cron_words("daily 02:30") is None
+
+    sync(db, [job("c", name="cron job", schedule="30 */6 * * *"),
+              job("w", name="word job", schedule="every 5 min")])
+    html = page(client)
+    assert 'title="every 6 hours at :30">30 */6 * * *</span>' in html
+    assert '>every 5 min</span>' in html
+    assert 'title="every 5 min"' not in html
+    jid = db.execute("SELECT id FROM agent_schedules WHERE job_key = 'c'").fetchone()["id"]
+    assert 'title="every 6 hours at :30">30 */6 * * *</span>' in page(client, f"/scheduled/{jid}")
 
 
 def test_failed_host_line(client, db):
@@ -280,10 +360,11 @@ def test_next_run_a_few_minutes_old_is_now(client, db):
     long_ago = (now() - timedelta(hours=3)).isoformat()
     sync(db, [job("m.timer", name="minutely timer", next_run_at=just, last_run_at=just),
               job("s.timer", name="stuck timer", next_run_at=long_ago, last_run_at=long_ago)], source="systemd")
-    table = page(client).split('id="rec-h"')[1]
-    minutely = re.search(r"minutely timer.*?</tr>", table, re.S).group(0)
-    stuck = re.search(r"stuck timer.*?</tr>", table, re.S).group(0)
-    assert '<span class="lbl">Next </span>now</td>' in minutely
-    assert re.search(r'<span class="lbl">Next </span>3h \d\dm ago</td>', stuck), "a long-missed run still shows"
+    section = page(client).split('id="mach-h"')[1]
+    minutely = re.search(r"minutely timer.*?<span class=\"srow-next\">[^<]+</span>", section, re.S).group(0)
+    stuck = re.search(r"stuck timer.*?<span class=\"srow-next\">[^<]+</span>", section, re.S).group(0)
+    assert '<span class="srow-next">now</span>' in minutely
+    assert re.search(r'<span class="srow-next">3h \d\dm ago</span>', stuck), "a long-missed run still shows"
+    assert '<span class="smach-next">next now</span>' in section
     jid = db.execute("SELECT id FROM agent_schedules WHERE job_key = 'm.timer'").fetchone()["id"]
     assert "(now)" in page(client, f"/scheduled/{jid}")
