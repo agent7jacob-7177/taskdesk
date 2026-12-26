@@ -207,6 +207,16 @@ def test_no_epic_hides_the_note_box(world, readings, monkeypatch):  # noqa: F811
     assert "/notes/task/" not in html and "apply 1" not in html
 
 
+def test_the_note_box_names_a_number_the_page_shows(world, readings):  # noqa: F811
+    from taskdesk.ui import templates
+    c = {**ctx(world), "reg": world.reg}
+    render = templates.get_template("finance/_planned_suggestions.html").render
+    later = render({**c, "cards": [x for x in c["cards"] if x["number"] >= 3]})
+    assert "<code>apply 3</code>" in later and "<code>apply 1</code>" not in later
+    none = render({**c, "cards": []})
+    assert "To take a suggestion" not in none and "/notes/task/" in none
+
+
 # ---------------------------------------------------------------- missing readings (task 2786)
 @pytest.mark.parametrize("hist", [QuotaHistory(),
                                   QuotaHistory([(NOW - timedelta(hours=1), 99.0)], RESETS, 99.0, True, False)])

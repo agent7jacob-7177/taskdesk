@@ -25,7 +25,7 @@
   {% if not quota_ok %}<p class="foot">Quota: not enough readings to tell whether it lasts until its reset.</p>{% endif %}
   {% if finance_task %}
   <div class="pl-list pl-note">
-    <p>To take a suggestion, write <code>apply 1</code> here, with its number.{% if cards|selectattr("kind", "equalto", "resize")|list %} A new size goes after it: <code>apply {{ (cards|selectattr("kind", "equalto", "resize")|first).number }}: L</code>.{% endif %}</p>
+    {% if cards %}<p>To take a suggestion, write <code>apply {{ cards[0].number }}</code> here, with its number.{% if cards|selectattr("kind", "equalto", "resize")|list %} A new size goes after it: <code>apply {{ (cards|selectattr("kind", "equalto", "resize")|first).number }}: L</code>.{% endif %}</p>{% endif %}
     <div class="comments" hx-get="/notes/task/{{ finance_task }}" hx-trigger="load" hx-swap="innerHTML"><p class="foot">Loading comments… <a href="/task/{{ finance_task }}">Open task {{ finance_task }}</a> if they do not appear.</p></div>
   </div>
   {% endif %}
