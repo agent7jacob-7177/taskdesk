@@ -13,7 +13,7 @@
   {% for l in tl.lanes %}
   <div class="tl-row tl-lane" data-lane="{{ l.key }}">
     <div class="tl-ln">
-      <b><i class="tl-sw" style="background:var(--pcs-{{ l.colour }})"></i>{% if l.href %}<a href="{{ l.href }}" title="List {{ l.label }}'s tasks">{{ l.label }}</a>{% else %}{{ l.label }}{% endif %}</b>
+      <b><i class="tl-sw" style="background:var(--pcs-{{ l.colour }})"></i>{% if l.href %}<a href="{{ l.href }}" title="List {{ l.label }}'s tasks{% if l.title != l.label %} ({{ l.title }}){% endif %}">{{ l.label }}</a>{% else %}<span{% if l.title %} title="{{ l.title }}"{% endif %}>{{ l.label }}</span>{% endif %}</b>
       <small>{{ l.runs }} run{{ '' if l.runs == 1 else 's' }}{% if l.stacked %} · <span class="tl-more">+{{ l.stacked }} stacked</span>{% endif %}</small></div>
     <div class="tl-trk" style="height:{{ l.height }}px;--c:var(--pcs-{{ l.colour }})">
       {% for b in l.bars %}<a class="tl-bar{{ ' run' if b.running }}{{ ' clip' if b.clip }}" href="{{ b.href }}" style="left:{{ b.left }}%;width:{{ b.width }}%;top:{{ b.top }}px;height:{{ b.h }}px" title="{{ b.title }}">{% if b.label %}<span>{{ b.label }}</span>{% endif %}</a>{% endfor %}

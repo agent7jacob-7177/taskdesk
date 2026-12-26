@@ -20,6 +20,7 @@ from taskdesk import deps
 from taskdesk.db import Database
 from taskdesk.flow import (
     CLOCK_WINDOWS,
+    centre_name_px,
     clock,
     duration,
     lane_bars,
@@ -62,7 +63,7 @@ def now_context(db: Database, reg: Registry, animate: bool) -> dict:
     start = now - dt.timedelta(hours=24)  # the last 24 hours, with half an hour of room right of "now"
     end = now + dt.timedelta(minutes=30)
     chart = rail(store.events(start, end), store.items(start, end, open_since=now - dt.timedelta(days=35)), start, now,
-                 end, flow_lanes=reg.flow_lanes)
+                 end, flow_lanes=reg.flow_lanes, name=reg.label)
     collector = store.collector(now)
     counts = store.strip()
     open_cli = sum(1 for a in chart["arcs"] if a["open"] and a["lane"] == "cli")
@@ -121,7 +122,7 @@ def clock_context(db: Database, reg: Registry, window: str = "24h", theme: str =
     start = now - dt.timedelta(days=1)
     end = now + dt.timedelta(minutes=1)
     chart = clock(store.events(start, end), store.overlapping(start, end, now - OPEN_SINCE), now, window,
-                  flow_lanes=reg.flow_lanes)
+                  flow_lanes=reg.flow_lanes, name=reg.label)
     collector = store.collector(now)
     w = None if window == "24h" else window
     t = None if theme == "dark" else theme
@@ -129,6 +130,7 @@ def clock_context(db: Database, reg: Registry, window: str = "24h", theme: str =
                 "page": "/graph/clock" + _query(window=None if k == "24h" else k),
                 "wall": "/graph/clock/wall" + _query(window=None if k == "24h" else k, theme=t)}
                for k, label in CLOCK_WINDOW_LABELS.items()]
+    chart["name_px"] = centre_name_px(reg.main_name, chart["ring_r"])
     return {"chart": chart, "collector": collector, "freshness": freshness(collector, reg.main_name), "reg": reg,
             "refresh_s": REFRESH_S,
             "scripts": store.script_runs(now - dt.timedelta(seconds=CLOCK_WINDOWS[window]), now),

@@ -7,11 +7,11 @@
 <p><a href="/scheduled">Scheduled</a></p>
 {{ empty_state("There is no such job", "It may have been mistyped, or the link is old.", "clock") }}
 {% else %}
-<header class="topbar"><div class="ttl"><h1>{{ job.name }}</h1><small><a href="/scheduled">Scheduled</a> · {{ job.host }}</small></div></header>
+<header class="topbar"><div class="ttl"><h1>{{ job.name }}</h1><small><a href="/scheduled">Scheduled</a> · <span title="{{ job.host }}">{{ job.host|lane_label }}</span></small></div></header>
 {# systemd and launchd jobs have no prompt, skills, delivery, timezone or failure streak: Hermes-only fields stay off their pages #}
 {% set hermes = job.source == "hermes" %}
 <div class="fields sjob">
-  {% call prop("Host") %}{{ job.host }}{% endcall %}
+  {% call prop("Host") %}<span title="{{ job.host }}">{{ job.host|lane_label }}</span>{% endcall %}
   {% call prop("Source") %}{{ source_label }}{% endcall %}
   {% if hermes %}
   {% call prop("Profile") %}{% if job.scope %}{{ job.scope }}{% else %}<em class="none">default</em>{% endif %}{% endcall %}

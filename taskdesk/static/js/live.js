@@ -340,7 +340,9 @@
       }
       for (const lease of leased) {
         const chip = el("span", "lv-chip s-needs", lease.kind);
-        chip.title = `${lease.work}: ${lease.resource} leased by ${lease.agent}`;
+        const holder = doc.agents.find((a) => a.key === lease.agent);
+        chip.title = `${lease.work}: ${lease.resource} leased by `
+          + (holder && holder.label !== holder.key ? `${holder.label} (${holder.key})` : lease.agent);
         chips.push(chip);
       }
       box.chips.replaceChildren(...chips);

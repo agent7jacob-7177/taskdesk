@@ -4,6 +4,7 @@ GET /task/{id} answers the panel partial for htmx (loaded into #panel, or into #
 full page reloads itself) and a full page otherwise. The panel has no write forms: comments (views/notes.py)
 are the only input; status, edits and dependencies are changed by agents, not in Task Desk.
 """
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated
 
@@ -51,7 +52,10 @@ def _dep_detail(detail: str) -> tuple[str, str]:
     return ref.strip(), rest.strip()
 
 
-def _edited(detail: str) -> tuple[list[tuple[str, str, str]], str | None]:
+_NAMED_FIELDS = ("assignee", "worker")  # edited fields whose values are shown by their labels
+
+
+def _edited(detail: str, label: Callable[[str], str]) -> tuple[list[tuple[str, str, str]], str | None]:
     """Lines 'field: old -> new' and the old brief (everything after 'brief: changed')."""
     text = detail or ""
     old_brief = None
@@ -67,21 +71,23 @@ def _edited(detail: str) -> tuple[list[tuple[str, str, str]], str | None]:
         field, sep, rest = line.partition(": ")
         old, arrow, new = rest.partition(" -> ")
         if sep and arrow:
+            if field in _NAMED_FIELDS:
+                old, new = label(old), label(new)
             changes.append((field, old, new))
         else:
             changes.append((line, "", ""))
     return changes, old_brief
 
 
-def describe(event: dict) -> dict:
-    """A readable sentence for one event, plus extra lines for edits."""
+def describe(event: dict, label: Callable[[str], str] = str) -> dict:
+    """A readable sentence for one event, plus extra lines for edits. *label* names an agent, lane or worker."""
     kind = event["kind"]
     detail = event.get("detail") or ""
     out = {"text": "", "note": None, "changes": [], "old_brief": None}
     if kind == "created":
         out["text"] = "created the task"
     elif kind == "started":
-        out["text"] = "started work" + (f" ({detail})" if detail and detail != event["actor"] else "")
+        out["text"] = "started work" + (f" ({label(detail)})" if detail and detail != event["actor"] else "")
     elif kind == "stopped":
         out["text"] = "stopped work"
     elif kind == "held":
@@ -92,7 +98,7 @@ def describe(event: dict) -> dict:
                        "forced": "released the task without waiting for its dependencies"}.get(
             detail, "released the task" + (f" ({detail})" if detail else ""))
     elif kind == "edited":
-        out["changes"], out["old_brief"] = _edited(detail)
+        out["changes"], out["old_brief"] = _edited(detail, label)
         out["text"] = "edited the task"
         if out["old_brief"] is not None and not out["changes"]:
             out["text"] = "edited the brief"
@@ -124,6 +130,10 @@ def describe(event: dict) -> dict:
         out["text"] = _with("reported the task blocked", detail)
     elif kind == "requeued":
         out["text"] = _with("put the task back in the queue", detail)
+    elif kind == "moved":  # task_move: "<from> -> <to>: <reason>"
+        route, colon, reason = detail.partition(": ")
+        old, arrow, new = route.partition(" -> ")
+        out["text"] = _with(kind, f"{label(old)} -> {label(new)}{colon}{reason}" if arrow else detail)
     elif kind == "heartbeat_state":
         out["text"] = _with("reported its state", detail)
     else:
@@ -131,16 +141,18 @@ def describe(event: dict) -> dict:
     return out
 
 
-def history(events: list[dict], actor: str, names: dict[str, str] | None = None) -> list[dict]:
+def history(events: list[dict], actor: str, names: dict[str, str] | None = None,
+            label: Callable[[str], str] = str) -> list[dict]:
     """The timeline rows. *actor* is the UI's own actor: its events are "mine" and show its display name from
-    *names* (the registry's people), else the key capitalised."""
+    *names* (the registry's people), else the key capitalised. Others show *label* of their actor; ``key`` keeps
+    the actor as stored."""
     rows = []
     for event in events:
         mine = event["actor"] == actor
         shown = (names or {}).get(actor) or event["actor"][:1].upper() + event["actor"][1:]
-        name = shown if mine else event["actor"]
-        rows.append({"actor": name, "mine": mine, "at": short_time(event["at"]), "iso": _iso(event["at"]),
-                     "kind": event["kind"], **describe(event)})
+        name = shown if mine else label(event["actor"])
+        rows.append({"actor": name, "key": event["actor"], "mine": mine, "at": short_time(event["at"]),
+                     "iso": _iso(event["at"]), "kind": event["kind"], **describe(event, label)})
     return rows
 
 
@@ -186,7 +198,7 @@ def _panel_context(request: Request, db: Database | None, task: dict | None, in_
     ctx = {"request": request, "in_page": in_page, "host": f"#{PAGE_HOST}" if in_page else "#panel", "task": task}
     if task is not None and db is not None:
         ctx.update(
-            events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}),
+            events=history(task["events"], db.actor, {p.key: p.display for p in db.reg.people}, db.reg.label),
             created=short_time(task.get("created_at")),
             updated=short_time(task["updated_at"]),
             prediction=_prediction_context(db, task),

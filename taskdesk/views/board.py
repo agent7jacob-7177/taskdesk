@@ -88,7 +88,7 @@ def pause_end(until: dt.datetime | None, now: dt.datetime) -> str:
 def _pauses(db: Database) -> list[dict]:
     """The banner lines of the paused lanes (task 1469)."""
     now = dt.datetime.now(dt.UTC)
-    return [{"label": agent.label if (agent := db.reg.agent(p["agent"])) else p["agent"],
+    return [{"key": p["agent"], "label": db.reg.label(p["agent"]),
              "until": pause_end(p["paused_until"], now), "reason": p["reason"]} for p in db.lane_pauses()]
 
 

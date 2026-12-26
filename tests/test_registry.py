@@ -29,7 +29,7 @@ def test_load_reads_the_example_seed_exactly(db):
 def test_example_invariants():
     reg = EXAMPLE
     assert reg.owner.key == "owner" and reg.owner_name == "Alex" and reg.login_user == "owner"
-    assert reg.main.key == "alpha" and reg.main_name == "alpha"
+    assert reg.main.key == "alpha" and reg.main_name == "alpha · main"
     assert reg.upload_hosts == ("alpha", "beta", "gamma", "delta")
     assert reg.dispatchers == ("alpha", "beta", "gamma", "delta")
     assert [a.key for a in reg.calendar_lanes] == ["alpha-main", "beta", "gamma", "delta", "owner"]
@@ -46,7 +46,7 @@ def test_finance_lanes_of_the_example():
     assert FIN.unmeasured == ("alpha main (Opus)", "alpha subagent (Opus)")
     assert FIN.quota == FIN.pool + FIN.unmeasured
     assert FIN.slug == {"Local Qwen": "local", "Claude Code Sonnet": "sonnet", "Claude Code Opus": "opus"}
-    assert (FIN.owner, FIN.main) == ("Alex", "alpha")
+    assert (FIN.owner, FIN.main) == ("Alex", "alpha · main")
 
 
 def test_empty_registry_defaults():
@@ -55,6 +55,26 @@ def test_empty_registry_defaults():
     assert EMPTY.owner_states == (OWNER_STATE,) and EMPTY.upload_hosts == () and EMPTY.login_user is None
     lanes = finance.lanes_of(EMPTY)
     assert lanes.lanes == () and lanes.all == ("Other",) and lanes.ladder == () and lanes.rung(0) == ""
+
+
+def test_main_name_is_the_interactive_lanes_label_else_the_main_agents_key():
+    lane = next(a for a in EXAMPLE.agents if a.kind == "lane")
+    renamed = replace(EXAMPLE, agents=tuple(replace(a, label="Headquarters") if a is lane else a
+                                            for a in EXAMPLE.agents))
+    assert renamed.main_name == "Headquarters"
+    without = replace(EXAMPLE, agents=tuple(replace(a, label="Anvil") for a in EXAMPLE.agents if a is not lane))
+    assert without.main_name == "alpha"
+
+
+def test_label_of_an_assignee_a_lane_or_a_worker():
+    reg = replace(EXAMPLE, agents=tuple(replace(a, label="Birch") if a.key == "beta" else a for a in EXAMPLE.agents),
+                  fin_lanes=tuple(replace(f, label="Home model") if f.key == "Local Qwen" else f
+                                  for f in EXAMPLE.fin_lanes))
+    assert reg.label("beta") == "Birch" and reg.label("owner") == "Alex"
+    assert reg.label("Local Qwen") == "Home model"
+    assert reg.label("local Qwen on beta") == "local Qwen on Birch"  # a worker names its agent
+    assert reg.label("beta-2 on xbeta") == "beta-2 on xbeta"  # only whole keys
+    assert reg.label("somebody") == "somebody" and reg.label(None) == "" and reg.label("") == ""
 
 
 def test_owner_states_cover_both_view_values():
@@ -173,7 +193,7 @@ def test_unset_environment_leaves_the_settings_empty(monkeypatch):
 def test_get_registry_and_page_context(app):
     with TestClient(app) as client:  # the lifespan loads the registry at start-up
         html = client.get("/graph/now").text
-    assert "<title>alpha now · Graph · Task Desk</title>" in html
+    assert "<title>alpha · main now · Graph · Task Desk</title>" in html
     assert 'id="registry-empty"' not in html
 
 

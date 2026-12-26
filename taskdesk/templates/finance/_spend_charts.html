@@ -8,7 +8,8 @@
 {% if charts.clipped %}<p class="foot">The charts show the last four weeks; the totals and tables count every day since {{ charts.since.strftime("%b %-d") }}.</p>{% endif %}
 {% if charts.undated %}<p class="foot">{{ charts.undated }} done row{{ "" if charts.undated == 1 else "s" }} with a cost {{ "has" if charts.undated == 1 else "have" }} no done time and {{ "is" if charts.undated == 1 else "are" }} in the totals but not on the days.</p>{% endif %}
 {% endcall %}
-{% call sec("The same dollars by lane", "Which way of working used the quota. The main-agent lanes (" ~ reg.main_name ~ " main and subagent) record cost on few rows, so their bars are a floor.", phone_sub="Metered dollars by lane. The main-agent lanes (" ~ reg.main_name ~ " main and subagent) record cost on few rows, so their bars are a floor.") %}
+{% set unmeasured = how.unmeasured|map("lane_label")|join(" and ") %}
+{% call sec("The same dollars by lane", "Which way of working used the quota. The main-agent lanes, " ~ unmeasured ~ ", record cost on few rows, so their bars are a floor.", phone_sub="Metered dollars by lane. The main-agent lanes, " ~ unmeasured ~ ", record cost on few rows, so their bars are a floor.") %}
 {{ legend(charts.lane_legend, "quota used, 7-day window (right axis, %)", cls="desk-only") }}
 {{ stacked_svg(charts.lane) }}
 <div class="phone-only">{{ pbars(phone.lanes) }}</div>

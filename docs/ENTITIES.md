@@ -258,9 +258,14 @@ Notes:
 - **The owner** is the `entity_people` row with `role = 'owner'`. That same key is the owner's assignee value and
   their `entity_agents` row (kind `human`, `person_key` = the key). The app's actor default
   (`TASKDESK_ACTOR`) becomes "the owner's key"; the environment can still override it.
-- **The main agent** is the `entity_agents` row with `is_main`. Graph titles ("<main> now", "<main> week", ...),
-  the notes texts ("Answer to <main>") and the flow-collector heartbeat lookup use its key and label.
-- **Avatars** keep the initials computed from the key (`ui.initials`); no column is needed.
+- **The main agent** is the `entity_agents` row with `is_main`. The flow-collector heartbeat lookup uses its key.
+  Graph titles ("<main> now", "<main> clock"), the clock's centre and the notes texts ("Answer to <main>") use
+  `Registry.main_name`: the label of its interactive lane (kind `lane`, `host_key` = the main agent), else its key.
+- **Names.** A lane, agent or worker is shown by `Registry.label(key)` (the template filter `lane_label`): the
+  agent's label, else the Finance lane's, else the person's name; other text, such as a worker's, keeps its wording
+  with the agents named in it labelled. Addresses, filters, forms and `data-*` keep the key; `title` shows it.
+- **Avatars** take their initials from the label (`ui.initials`) and their colour from the key; no column is
+  needed.
 - **Keys = stored values.** Every key equals a value already in `agent_tasks.assignee`, `agent_tasks.worker`,
   `agent_flow_events.lane`, `chat_messages.receiver` or `resources.host`. The live fill only inserts registry rows
   and changes no existing row.

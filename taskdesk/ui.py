@@ -12,6 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 import zlib
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -61,6 +62,16 @@ def project_colour(key: str | None) -> int:
     if key in _project_order:
         return _project_order[key]
     return zlib.crc32((key or "").encode("utf-8")) % PROJECT_COLOURS
+
+
+# The registry of the page being rendered. A filter cannot take it from the template context: macros imported with
+# {% from %} see none.
+_rendering: ContextVar = ContextVar("taskdesk_rendering_registry", default=EMPTY)
+
+
+def lane_label(key: str | None) -> str:
+    """An assignee, lane or worker as it is shown (Registry.label): the label, never the key."""
+    return _rendering.get().label(key)
 
 
 def initials(assignee: str | None) -> str:
@@ -191,11 +202,26 @@ def _make_env() -> Environment:
                        is_scheduled=is_scheduled, safe_url=safe_url, render_markdown=render_markdown,
                        short_name=short_name)
     env.filters.update(short_name=short_name, markdown=render_markdown, safe_url=safe_url, initials=initials,
-                       state_class=state_class, project_colour=project_colour)
+                       state_class=state_class, project_colour=project_colour, lane_label=lane_label)
     return env
 
 
-templates = Jinja2Templates(env=_make_env())
+class _Templates(Jinja2Templates):
+    """Renders with the registry in reach of lane_label: the context's ``reg``, else the app's."""
+
+    def TemplateResponse(self, request: Request, name: str, context: dict | None = None, *args, **kwargs):  # noqa: N802
+        reg = (context or {}).get("reg")
+        if reg is None:
+            with contextlib.suppress(Exception):  # as in page_context: an unreadable registry is the empty one
+                reg = registry_of(request)
+        token = _rendering.set(reg or EMPTY)
+        try:
+            return super().TemplateResponse(request, name, context, *args, **kwargs)
+        finally:
+            _rendering.reset(token)
+
+
+templates = _Templates(env=_make_env())
 
 
 def _user(request: Request) -> str | None:

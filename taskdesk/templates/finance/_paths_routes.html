@@ -8,7 +8,7 @@
 <thead><tr><th>Row</th><th>Title</th><th>Size</th><th>Likely lane</th><th>Route to</th><th class="r">Saving</th><th>Confidence</th></tr></thead><tbody>
 {% for i in g.shown %}
 <tr><td data-th="Row"><a href="{{ i.href }}">#{{ i.id }}</a></td><td class="tt wrap" data-th="Title"><span class="cut" title="{{ i.title }}">{{ i.title }}</span></td><td data-th="Size"><span class="size-tag">{{ i.size }}</span></td>
-<td class="wrap" data-th="Likely lane">{{ i.likely }} <small>{{ i.src }}</small></td>
+<td class="wrap" data-th="Likely lane" title="{{ i.likely }}">{{ i.likely|lane_label }} <small>{{ i.src }}</small></td>
 <td class="wrap" data-th="Route to">{% if i.route %}{{ i.route }}{% if i.then_up %} <small>then up</small>{% endif %}{% else %}{{ none_v("no suggestion") }}{% endif %}</td>
 <td class="r" data-th="Saving">{% if i.route %}<b class="good">+{{ money(i.saving) }}</b>{% else %}{{ none_v("–") }}{% endif %}</td>
 <td data-th="Confidence">{% if i.confidence %}<span class="conf {{ i.confidence }}">{{ i.confidence }}</span>{% endif %}</td></tr>

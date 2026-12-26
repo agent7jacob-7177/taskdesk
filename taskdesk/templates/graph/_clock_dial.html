@@ -40,7 +40,7 @@
   <circle class="fcore" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.disc }}"/>
   <circle class="fsring-bg" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.ring_r }}"><title>Follows the seconds; new data at each full {{ refresh_s }} s (on the minute); stays full while an update is overdue</title></circle>
   <circle class="fsring" data-clock-ring cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.ring_r }}" pathLength="60" transform="rotate(-90 {{ c.cx }} {{ c.cy }})"/>
-  <text class="fcore-l fclock-l" x="{{ c.cx }}" y="{{ c.cy - 14 }}" text-anchor="middle">{{ reg.main_name }}</text>
+  <text class="fcore-l fclock-l" x="{{ c.cx }}" y="{{ c.cy - 14 }}" text-anchor="middle"{% if c.name_px %} style="font-size:{{ c.name_px }}px"{% endif %}>{{ reg.main_name }}</text>
   <text class="fcore-n fclock-n" x="{{ c.cx }}" y="{{ c.cy + 8 }}" text-anchor="middle">{{ c.n_in }} in · {{ c.n_out }} out</text>
   <text class="fsub" x="{{ c.cx }}" y="{{ c.cy + 26 }}" text-anchor="middle">{{ "{:,}".format(c.n_schedule) }} scheduled run{{ "s" if c.n_schedule != 1 }}</text>
 </svg>

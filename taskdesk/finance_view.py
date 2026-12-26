@@ -188,6 +188,7 @@ def how_context(all_done: list[dict], facts: list[dict], n_routable: int, commit
     return {
         "n_done": len(all_done), "by_lane": [(ln, by_lane.get(ln, 0)) for ln in lanes.all],
         "zero": lanes.zero, "unmeasured": lanes.unmeasured,
+        "step": lanes.steps(), "step_short": lanes.steps(short=True),
         "n_timed": sum(1 for r in all_done
                        if r["first_start_at"] and r["done_at"] and r["done_at"] > r["first_start_at"]),
         "n_routable": n_routable, "committed_sum": committed_sum,
