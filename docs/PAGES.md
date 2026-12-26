@@ -231,5 +231,5 @@ Each piece adds what it did differently, and why.
   keep `--pcs-*`, because white text sits on them. `--g-*` fill the bars and rings that the style sheets colour.
 - The fonts hold Latin, digits and punctuation; arrows and ⚑ ◆ ▷ come from the fallback font.
 - Gaps there before and left as they were: at 820px the Recurring table on `/scheduled` squeezes each name to one
-  letter a line; on `/finance` and `/finance/paths` a few chart and column labels are cut (`page_shots.py` reports
-  the same 14 problems before and after).
+  letter a line (B4 owns that sheet and fixes it); on `/finance` and `/finance/paths` a few chart and column labels are
+  cut. On real data the sums on Spend were cut at 820px too, so Finance tables have narrower cell padding there.
