@@ -83,7 +83,7 @@
   color: var(--pc); background: color-mix(in srgb, var(--pc) 13%, var(--surf));
   padding: 1px 8px 1px 6px; border-radius: var(--r-pill);
 }
-.proj i { width: 6px; height: 6px; border-radius: 50%; background: var(--pc); }
+.proj i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--pc); }
 
 /* ---------- size badge, tag, label ---------- */
 .sz {
@@ -121,7 +121,7 @@
 .card:hover { background: color-mix(in srgb, var(--surf2) 55%, var(--surf)); }
 .card:focus-within { border-color: var(--acc); }
 .card .r1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
-.card .r1 .proj { margin-left: auto; }
+.card .r1 .proj { margin-left: auto; max-width: 100%; white-space: normal; border-radius: 10px; }  /* a narrow column wraps a long name */
 .card .r1:has(.rtime) .proj { margin-left: 0; }
 .card .rtime { margin-left: auto; font: 650 var(--fs-xs) var(--font-mono); color: var(--tx); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .id { font-size: var(--fs-xs); color: var(--mut); font-weight: 600; }

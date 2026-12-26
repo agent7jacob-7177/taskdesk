@@ -458,6 +458,8 @@ Each piece adds what it did differently, and why.
   whose label is its key shows the person's name.
 - The task page keeps to its column at 820 px (a long title under "Blocks" widened it).
 - Answers from Prometheus leave the cache after their 60 s. Those of range queries used to stay for good.
+- iPad: the menu is as high as the visible page (`100dvh`), so "More" stays in view under Safari's tab strip; on a
+  narrow Board column a long project name wraps in its chip.
 - The walk's limit for the arcs beside a picked one is the look's own value (0.14 in dark), which L2 set along with
   the thinner arcs.
 - Gaps: the first `/finance/usage` or `/finance` after a quiet minute takes 0.6 s, because the view `fin_task_facts`
