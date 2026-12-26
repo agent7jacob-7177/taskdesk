@@ -6,6 +6,7 @@ GET /board/columns -> the columns partial only (polled every 10 s and swapped by
 
 Needs you also holds the open agent questions (task 975), as question cards above the task cards.
 """
+import datetime as dt
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
@@ -14,6 +15,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from taskdesk import deps, ui
 from taskdesk.db import Database, Filters
+from taskdesk.views.flow import local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
@@ -68,6 +70,24 @@ def _question(row: dict) -> dict:
             "href": href, "task": target}
 
 
+def pause_end(until: dt.datetime | None, now: dt.datetime) -> str:
+    """When a lane pause ends, in local time: "14:30" today, "Sun 14:30" within 6 days, else "3 Jan 14:30"."""
+    if until is None:
+        return "resumed"
+    local = until.astimezone(local_tz())
+    days = (local.date() - now.astimezone(local_tz()).date()).days
+    if days <= 0:
+        return f"{local:%H:%M}"
+    return f"{local:%a %H:%M}" if days <= 6 else f"{local.day} {local:%b %H:%M}"
+
+
+def _pauses(db: Database) -> list[dict]:
+    """The banner lines of the paused lanes (task 1469)."""
+    now = dt.datetime.now(dt.UTC)
+    return [{"label": agent.label if (agent := db.reg.agent(p["agent"])) else p["agent"],
+             "until": pause_end(p["paused_until"], now), "reason": p["reason"]} for p in db.lane_pauses()]
+
+
 def _columns_context(db: Database, filters: Filters) -> dict:
     board = db.board(filters)
     # Open agent questions (task 975) sit at the top of Needs you. They follow the project filter only:
@@ -87,7 +107,8 @@ def _columns_context(db: Database, filters: Filters) -> dict:
         })
     # The phone shows one column at a time: start on Needs you when it has cards, else To do.
     shown = "needs" if board.get("needs") or questions else "todo"
-    return {"columns": columns, "shown": shown, "query": _query(filters), "filters": filters}
+    return {"columns": columns, "shown": shown, "query": _query(filters), "filters": filters,
+            "pauses": _pauses(db)}
 
 
 @router.get("/")

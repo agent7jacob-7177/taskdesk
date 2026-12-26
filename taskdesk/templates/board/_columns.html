@@ -1,9 +1,13 @@
 {# Board columns. Swapped whole (outerHTML) by the poll, the task-changed event and the filter form.
    Context: columns [{key, label, count, questions, cards, more_href}] (questions: open agent questions,
-   Needs you only; count includes them), shown (column the phone starts on), query. #}
+   Needs you only; count includes them), shown (column the phone starts on), query, pauses [{label, until, reason}]
+   (paused lanes, normally none). #}
 {% from "components/macros.html" import task_card, question_card, empty_state %}
 <div id="columns" class="bwrap" data-shown="{{ shown }}"
      hx-get="/board/columns{{ '?' ~ query if query }}" hx-trigger="every 10s, task-changed from:body" hx-swap="outerHTML">
+  {% for p in pauses %}
+  <div class="lane-pause" role="status">Paused: {{ p.label }} until {{ p.until }} ({{ p.reason }})</div>
+  {% endfor %}
   <div class="ptabs" role="tablist" aria-label="Board columns">
     {% for col in columns %}
     <button type="button" role="tab" class="s-{{ col.key }}" data-show="{{ col.key }}" aria-controls="col-{{ col.key }}"

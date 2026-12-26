@@ -124,3 +124,17 @@
   border: 1px solid var(--bd); color: var(--mut);
 }
 .card .due.late { color: var(--prob); border-color: color-mix(in srgb, var(--prob) 45%, var(--bd)); }
+
+/* task 1469: lane pause banner */
+.lane-pause {
+  flex: none;
+  padding: 8px 12px;
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--hold);
+  background: color-mix(in srgb, var(--hold) 14%, var(--surf));
+  border: 1px solid color-mix(in srgb, var(--hold) 30%, var(--bd));
+  border-radius: var(--r-card);
+  overflow-wrap: anywhere;
+}

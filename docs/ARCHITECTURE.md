@@ -31,7 +31,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `taskdesk/auth.py`, `taskdesk/templates/login.html`, `scripts/set_password.py`, `tests/test_auth.py` | 2.5 login | Login, session, CSRF, lockout, `/healthz` |
 | ~~`taskdesk/actions.py`~~ | 2.6 actions | Removed in task 973 (the UI no longer changes tasks); `tests/test_read_only.py` checks the routes are gone |
 | `taskdesk/templates/base.html`, `templates/components/`, `static/css/tokens.css`, `base.css`, `components.css`, `static/js/app.js`, `static/vendor/`, `docs/DESIGN_SYSTEM.md` | 3.1 design system | Shell, tokens, shared pieces |
-| `taskdesk/views/board.py`, `templates/board/`, `static/css/board.css`, `static/js/board.js`, `tests/test_view_board.py` | 3.2 board | |
+| `taskdesk/views/board.py`, `templates/board/`, `static/css/board.css`, `static/js/board.js`, `tests/test_view_board.py` | 3.2 board | Six status columns, filters, search, live refresh; lane pause banners (task 1469) above the phone tabs; read-only since task 973. |
 | `taskdesk/views/list.py`, `templates/list/`, `static/css/list.css`, `tests/test_view_list.py` | 3.3 list | |
 | `taskdesk/views/task.py`, `templates/task/`, `static/css/task.css`, `static/js/task.js`, `tests/test_view_task.py` | 3.4 task panel | |
 | `views/projects.py`, `templates/projects/`, `static/css/projects.css`, `tests/test_view_projects.py` | 3.5 forms | The new-task dialog (`views/new.py`, `templates/new/`, `new.css`, `new.js`) was removed in task 973 |
@@ -213,6 +213,9 @@ class Database:
     def search_tasks(self, text: str, limit: int = 10) -> list[dict]   # no longer used by the UI (task 973)
     def release_preview(self, task_id: int) -> list[dict]
         # rows waiting on task_id: {id, title, assignee, kind, will_release, still_waiting_on[], dispatcher_starts}
+
+    def lane_pauses(self) -> list[dict]
+        # active lane pauses: {agent, paused_until (None = until resumed), reason}
 
     # writes: thin wrappers over the SQL functions, actor = settings.actor
     def create(self, fields: dict) -> int

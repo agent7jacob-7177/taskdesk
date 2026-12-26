@@ -1,4 +1,5 @@
 """Board screen: GET /, /board and /board/columns against the real data layer in the throwaway schema."""
+import datetime as dt
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -10,6 +11,7 @@ from taskdesk import deps
 from taskdesk.app import create_app
 from taskdesk.config import Settings
 from taskdesk.db import Database
+from taskdesk.views.board import pause_end
 
 COLUMNS = ["needs", "todo", "prog", "hold", "prob", "done"]
 LABELS = ["Needs you", "To do", "In progress", "On hold", "Problem", "Done (7 days)"]
@@ -333,3 +335,62 @@ def test_cards_do_not_inherit_the_columns_outer_swap(client, data):
     start = html.index('hx-target="#panel"')
     card = html[html.rindex("<", 0, start):html.index(">", start)]
     assert 'hx-target="#panel"' in card and 'hx-swap="innerHTML"' in card
+
+
+# -- lane pause banner (task 1469) ---------------------------------------------------------------
+
+@pytest.fixture
+def pause(db):
+    """Pause a lane; *ends* is a Postgres interval from now, None = until resumed."""
+    def add(agent, ends, reason="maintenance"):
+        db.execute("INSERT INTO agent_lane_pause (agent, paused_until, reason, actor) "
+                   "VALUES (%s, now() + %s::interval, %s, 'owner')", (agent, ends, reason))
+    db.execute("DELETE FROM agent_lane_pause")
+    yield add
+    db.execute("DELETE FROM agent_lane_pause")
+
+
+def banners(client, path="/board"):
+    html = client.get(path).text
+    assert html.index('id="columns"') < html.index('class="ptabs"')
+    return re.findall(r'<div class="lane-pause" role="status">(.*?)</div>', html, re.S)
+
+
+def test_no_pause_and_expired_pause_show_no_banner(client, pause):
+    assert banners(client) == []
+    pause("alpha", "-1 minute")
+    assert banners(client) == []
+
+
+def test_pause_banner_on_the_page_and_in_the_poll(client, data, pause):
+    pause("alpha", None, "hardware fault")
+    label = data.reg.agent("alpha").label
+    assert banners(client) == [f"Paused: {label} until resumed (hardware fault)"]
+    assert banners(client, "/board/columns") == banners(client)
+
+
+def test_timed_pauses_of_two_lanes(client, pause):
+    pause("beta", "10 days", "second")
+    pause("alpha", "1 minute", "first")
+    first, second = banners(client)
+    assert first.endswith("(first)") and second.endswith("(second)")
+    assert re.search(r" until \d{1,2} [A-Z][a-z]{2} \d\d:\d\d \(", second)
+
+
+def test_pause_reason_is_escaped(client, pause):
+    pause("alpha", None, "<script>x</script>")
+    assert "&lt;script&gt;x&lt;/script&gt;" in banners(client)[0]
+
+
+@pytest.mark.parametrize("until, text", [
+    (None, "resumed"),
+    ((2030, 1, 2, 19, 30), "14:30"),       # the same day in New York
+    ((2030, 1, 3, 4, 59), "23:59"),        # already the next day in UTC
+    ((2030, 1, 3, 19, 30), "Thu 14:30"),
+    ((2030, 1, 8, 19, 30), "Tue 14:30"),   # 6 days
+    ((2030, 1, 9, 19, 30), "9 Jan 14:30"),  # 7 days: the weekday would read as today
+])
+def test_pause_end(monkeypatch, until, text):
+    monkeypatch.setenv("TASKDESK_TZ", "America/New_York")
+    now = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
+    assert pause_end(until and dt.datetime(*until, tzinfo=dt.UTC), now) == text

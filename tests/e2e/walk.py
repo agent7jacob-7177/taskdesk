@@ -163,6 +163,15 @@ with sync_playwright() as p:
     check("question card gone from Needs you", pg.locator(f'.qcard[data-question="{qid}"]').count() == 0)
     check("Board badge back down", badge(pg) == n0, (badge(pg), n0))
 
+    # 5b. lane pause banner: read-only check for .lane-pause lines
+    pause_rows = sql("select e.label, p.reason from agent_lane_pause p join entity_agents e on e.key = p.agent where p.paused_until is null or p.paused_until > now() order by p.agent")
+    expected_pauses = len(pause_rows)
+    actual = pg.locator("#columns .lane-pause").count()
+    check("board: .lane-pause count = active pauses", actual == expected_pauses, (actual, expected_pauses))
+    lines = pg.locator("#columns .lane-pause").all_inner_texts()
+    for row in pause_rows:
+        check(f"pause banner for {row['label']}", any(t.startswith(f"Paused: {row['label']} until ") for t in lines), lines)
+
     # 6. Graph tab: Sankey, outcome numbers = the week_flow query, project filter
     pg.goto(BASE + "/graph"); pg.wait_for_timeout(1500)
     flow = week_flow()

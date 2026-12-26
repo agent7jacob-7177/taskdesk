@@ -322,6 +322,13 @@ class Database:
     def _all(self, query, params=()) -> list[dict]:
         return self._owner_state(self._read(lambda conn: conn.execute(query, params).fetchall()))
 
+    def lane_pauses(self) -> list[dict]:
+        """Active lane pauses: agent, paused_until (None = until resumed) and reason, ordered by agent.
+
+        Active means the same as in task_claim (migration 048)."""
+        return self._all("SELECT agent, paused_until, reason FROM agent_lane_pause "
+                         "WHERE paused_until IS NULL OR paused_until > now() ORDER BY agent")
+
     # -- entity registry -----------------------------------------------------------------------
 
     @property
