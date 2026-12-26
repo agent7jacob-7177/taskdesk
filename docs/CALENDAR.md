@@ -164,11 +164,7 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
 - Screenshots: in the design archive (tasks 1565 and 1566).
 
 ## Built differently / gaps (task 1567)
-- **Phone month (< 720 px):** a list of week groups (`.mweek`, `display: contents` on desktop so the 8-column grid is unchanged). Each
-  group starts with its total ("370 done", "341 done so far + 1 dated ahead", "3 dated + weekly jobs"); a total that is switched off
-  (Done toggle off) is not drawn at all, so there are no orphan lines. Every day of the grid is kept, with its weekday; an empty future day is one
-  muted line; out-of-month days are a fainter tile (`--surf` 45 %, not faded with opacity, which broke contrast). Today is outlined only (a tint under the heat took text below 4.5:1). Chips use the
-  same inner `.ct` 2-line clamp as desktop.
+- **Phone month (< 720 px):** was a list of week groups; replaced by task 2719 (see Views).
 - Month "Jobs: every run" line (`.mc .bg`) is in the flow, pushed to the bottom of the cell (`margin-top: auto`), no longer absolute.
 - **Phone week/day:** the timeline scrolls inside `.tl-scroll` with sticky lane names (`--lw` 104 px); the page itself does not scroll sideways
   (checked at 360 and 390 px by the walk). The Day agenda is below the timeline.

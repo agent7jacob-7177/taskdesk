@@ -642,14 +642,14 @@ Contract, data sources, endpoint shape and file owners: `docs/CALENDAR.md`; mock
 
 ### Phone layout, contrast, walk (task 1567)
 
-- Phone (< 720 px) month: week groups (`.mweek`) headed by the week total, every day kept, empty future days one muted line, chips clamped
-  to 2 lines on the inner `.ct`; the "Jobs: every run" line is in the cell's flow. Week/day: the timeline scrolls in `.tl-scroll` with sticky
+- Phone (< 720 px) month: the Today strip, the next seven days as cards, then the month as a grid of day numbers (task 2719); the
+  "Jobs: every run" line is in the cell's flow. Week/day: the timeline scrolls in `.tl-scroll` with sticky
   lane names, the page never scrolls sideways (360 and 390 px), the agenda sits below the timeline.
 - Contrast: `scripts/calendar_contrast.py` computes every calendar text token on its surface from `tokens.css`, both themes; the test asserts
   >= 4.5:1 and the table is in `docs/CALENDAR.md`. Text uses `--pc-N`, fills use `--pcs-N`.
 - Walk: `tests/e2e/walk.py` step 11 (Calendar): month, week and day at 1440 and 390 px load without JS errors, the switcher's box is identical on
   the three views, no horizontal overflow on phone (360/390, month, week, day, month with every run), timeline scrolls inside its box with sticky
-  lane names, agenda below on phone, week groups/totals/today/clamp on the phone month, the job line in flow on desktop, and a past day's count
+  lane names, agenda below on phone, strip, cards and grid in order and today marked on the phone month, the job line in flow on desktop, and a past day's count
   = the `/list` total it links to. `REVIEW_SCHEMA` / `WALK_SCHEMA` select another scratch schema than `taskdesk_review`.
 
 ## Finance (epic 1584, contract `docs/FINANCE.md`)

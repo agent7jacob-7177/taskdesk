@@ -183,8 +183,6 @@ id = "calendar-phone"
 path = "/calendar"
 viewport = "phone"
 theme = "light"
-# the month list starts with the month's first, mostly empty days: start at this week
-scroll = ".mweek:has(.mc.today)"
 
 [[shot]]
 id = "scheduled"
