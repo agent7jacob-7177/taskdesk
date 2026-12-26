@@ -88,7 +88,10 @@ with sync_playwright() as p:
     for path in ("/board", "/list", "/projects", f"/project/{PROJ}", "/live"):
         if path != "/board":
             pg.goto(BASE + path); pg.wait_for_timeout(1000)
-        n = pg.locator('a:has-text("New task"), button:has-text("New task"), a[href="/new"], [hx-get="/new"]').count()
+        # the whole text, not a part of it: a task's title may hold the words
+        n = (pg.get_by_role("link", name="New task", exact=True).count()
+             + pg.get_by_role("button", name="New task", exact=True).count()
+             + pg.locator('a[href="/new"], [hx-get="/new"]').count())
         check(f"no New task button on {path}", n == 0, n)
 
     # 2. open a task from the board: read-only panel with title, brief, deps, history, comments

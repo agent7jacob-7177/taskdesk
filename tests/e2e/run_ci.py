@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """The work of run_ci.sh: load made-up data into the empty database E2E_DSN, start the app (devapp.py) on a free
-loopback port and run walk.py and walk_notes.py. Usage (through run_ci.sh): run_ci.py SCREENSHOT_DIR
+loopback port and run the walks. Usage (through run_ci.sh): run_ci.py SCREENSHOT_DIR
 
-The data is db/seed/demo/, then seed.sql here; the wiki and Prometheus are preview.py's made-up ones.
-Exit codes: 0 both walks passed, 1 a walk failed or skipped a part or the app logged a Traceback, 2 E2E_DSN refused.
+The data is db/seed/demo/, then seed.sql here; the wiki and Prometheus are preview.py's made-up ones. walk_wiki.py gets
+an app with wiki_fixture/wiki instead, walk_auth.py starts its own.
+Exit codes: 0 every walk passed, 1 a walk failed or skipped a part or the app logged a Traceback, 2 E2E_DSN refused.
 """
 import contextlib
 import importlib.util
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -78,13 +80,13 @@ def walk(script: str, env: dict[str, str], out: Path) -> bool:
     try:
         for line in proc.stdout:
             print(line, end="", flush=True)
-            skipped = skipped or line.startswith("skip")
+            skipped = skipped or line.startswith("SKIP ")  # walklib.skip()
         code = proc.wait()
     finally:
         if proc.poll() is None:
             proc.kill()
     if skipped:
-        print(f"run_ci: {script} skipped a part (the lines starting with 'skip')", flush=True)
+        print(f"run_ci: {script} skipped a part (the lines starting with SKIP)", flush=True)
     if code:
         print(f"run_ci: {script} exited {code}", flush=True)
     return code == 0 and not skipped
@@ -98,21 +100,24 @@ def run(dsn: str, out: Path, work: Path) -> int:
         env=env, check=True)
     shots.fill_attachments(work / "attachments")
     preview.build_wiki(work / "wiki")
-    log = work / "app.log"
+    logs = [work / "app.log", work / "app_wiki.log"]
     ok = False
     try:
         with shots.prometheus_stub(preview.series, preview.series_range) as prometheus:
             env = shots.app_env(dict(os.environ), dsn=dsn, work=work, prometheus=prometheus)
-            with app_server(env, log) as base, psycopg.connect(dsn, autocommit=True) as conn:
+            fixture = {**env, "TASKDESK_WIKI_DIR": str(E2E / "wiki_fixture" / "wiki")}
+            with app_server(env, logs[0]) as base, app_server(fixture, logs[1]) as wiki_base, \
+                    psycopg.connect(dsn, autocommit=True) as conn:
                 walk_env = {**env, "WALK_DSN": dsn, "WALK_SCHEMA": "public", "WALK_BASE": base}
                 passed = []
-                for script in ("walk.py", "walk_notes.py"):
+                for script, more in (("walk.py", {}), ("walk_notes.py", {}), ("walk_wiki.py", {"WALK_BASE": wiki_base}),
+                                     ("walk_auth.py", {"WALK_PASSWORD": secrets.token_hex(12)})):
                     # the Graph views call the flow collector stale after 5 minutes
                     conn.execute("UPDATE public.agent_heartbeats SET at = now()")
-                    passed.append(walk(script, walk_env, out / Path(script).stem))
+                    passed.append(walk(script, {**walk_env, **more}, out / Path(script).stem))
                 ok = all(passed)
     finally:
-        text = log.read_text(errors="replace") if log.exists() else ""
+        text = "\n".join(log.read_text(errors="replace") for log in logs if log.exists())
         traceback = "Traceback" in text
         if not ok or traceback:
             print(f"\n== app log\n{text}", flush=True)

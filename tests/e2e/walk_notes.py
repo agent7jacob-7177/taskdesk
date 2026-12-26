@@ -98,7 +98,10 @@ with sync_playwright() as p:
     first = pg.locator("#pnotes .nlist").first.locator("li.nitem").first
     check("question first in the notes, with the Answer box",
           first.get_attribute("id") == f"note-{qid}" or pg.locator(f"#pnotes li.ask#note-{qid}").count() == 1)
-    check("question shows the asker", f"{MAIN.lower()} asks" in pg.inner_text(f"#note-{qid}").lower())
+    # the page shows the agent's label from the registry; its key is the title
+    asker = pg.locator(f"#note-{qid} .nql[title='{MAIN}']")
+    check("question shows the asker", asker.count() == 1 and asker.inner_text().strip().lower().endswith(" asks"),
+          pg.locator(f"#note-{qid} .nql").all_inner_texts())
     check("question has no Edit or Delete", pg.locator(f"#note-{qid} [data-note-edit], #note-{qid} .ndel").count() == 0)
     check("Board badge counts it", int(pg.locator(".sidebar .nbadge").inner_text()) == badge0 + 1)
     pg.screenshot(path=OUT + "/notes_4_project_question.png", full_page=True)
