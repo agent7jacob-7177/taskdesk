@@ -51,7 +51,8 @@ def cps(response):
 def test_every_page_sends_the_header_exactly_once(app):
     db = app.state.db
     task = db.create({"title": "csp check", "assignee": "owner"})
-    pages = [("/board", {}), ("/board/columns", {}), ("/list", {}), (f"/task/{task}", {}),
+    pages = [("/board", {}), ("/board/columns", {}), ("/tasks", {}), (f"/tasks/{task}", {}),
+             ("/list", {}), (f"/task/{task}", {}),
              (f"/task/{task}", {"HX-Request": "true"}), ("/projects", {}), (f"/notes/task/{task}", {}),
              ("/wiki", {}), ("/graph/now", {}), ("/graph/clock", {}),
              ("/graph/clock/wall", {}), ("/login", {}), ("/_styleguide", {}), ("/healthz", {})]

@@ -1,0 +1,92 @@
+/* Tasks: Needs you (docs/PAGES.md, B5). Uses only custom properties from tokens.css. */
+
+.ny-top .ttl { flex: 1; min-width: 140px; }
+
+.ny-inbox {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding-bottom: 28px;
+}
+.ny-inbox.ny-empty { grid-template-columns: minmax(300px, 520px); }
+
+/* left column: groups, item cards, coming up */
+.ny-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ny-lab {
+  font-size: var(--fs-sm); font-weight: 650; color: var(--mut);
+  text-transform: none; letter-spacing: 0;
+  margin: 10px 0 2px;
+}
+.ny-lab:first-child { margin-top: 2px; }
+
+.ny-li {
+  display: block; width: 100%; text-align: left; text-decoration: none;
+  background: var(--surf); border: 1px solid transparent; border-radius: var(--r-card);
+  padding: 11px 13px; box-shadow: var(--shadow-card); color: var(--tx);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.ny-li:hover { background: var(--surf2); text-decoration: none; }
+.ny-li[aria-current="true"] {
+  border-color: var(--needs);
+  background: color-mix(in srgb, var(--needs) 9%, var(--surf));
+}
+.ny-li-t { display: block; font-weight: 600; font-size: var(--fs-base); line-height: 1.35; overflow-wrap: anywhere; }
+.ny-li-m {
+  display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline;
+  margin-top: 4px; font-size: var(--fs-sm); color: var(--mut);
+}
+.ny-waits, .ny-asks { font-style: normal; color: var(--needs); font-weight: 600; }
+.ny-proj { min-width: 0; overflow-wrap: anywhere; }
+.ny-ago { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.ny-card { background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
+.ny-soon { padding: 4px 13px; }
+.ny-soon-row {
+  display: flex; gap: 10px; align-items: baseline; padding: 8px 0;
+  border-top: 1px solid var(--bd); color: var(--tx); text-decoration: none;
+}
+.ny-soon-row:first-child { border-top: 0; }
+.ny-soon-row:hover { color: var(--acc); text-decoration: none; }
+.ny-soon-row time { width: 52px; flex: none; font-size: var(--fs-sm); color: var(--mut); white-space: nowrap; }
+.ny-soon-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ny-none { color: var(--mut); font-size: var(--fs-base); padding: 4px 0; }
+
+/* right column: open item */
+.ny-det { position: sticky; top: 14px; padding: 16px 18px; min-width: 0; }
+.ny-back { display: none; margin-bottom: 10px; }
+.ny-meta {
+  font-size: var(--fs-sm); color: var(--mut);
+  display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline;
+}
+.ny-meta a { color: var(--mut); }
+.ny-meta a:hover { color: var(--acc); }
+.ny-title { margin: 6px 0 10px; overflow-wrap: anywhere; }
+.ny-unblocks-list { margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+.ny-unblocks { font-size: var(--fs-md); overflow-wrap: anywhere; }
+.ny-unblocks b { color: var(--needs); font-weight: 650; margin-right: 4px; }
+.ny-unblocks a { color: var(--tx); }
+.ny-unblocks a:hover { color: var(--acc); }
+.ny-brief { margin-top: 10px; }
+.ny-brief-empty { margin-top: 10px; }
+.ny-sec { margin-top: 14px; }
+.ny-sec > h4 { margin-bottom: 7px; display: flex; align-items: center; gap: 8px; }
+.ny-thread-sec { border-top: 1px solid var(--bd); padding-top: 14px; }
+.ny-qbox {
+  background: color-mix(in srgb, var(--needs) 12%, var(--surf));
+  border-radius: var(--r-card); padding: 10px 12px; font-size: var(--fs-base);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.nhint.saved { color: var(--done); font-weight: 600; }
+
+@media (max-width: 1099.98px) {
+  .ny-inbox { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+}
+
+@media (max-width: 719.98px) {
+  .ny-inbox, .ny-inbox.ny-empty { grid-template-columns: 1fr; }
+  .ny-det { position: static; }
+  .ny-det:not(.open) { display: none; }
+  .ny-inbox.open .ny-list { display: none; }
+  .ny-back { display: inline-flex; }
+}

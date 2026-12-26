@@ -1,0 +1,51 @@
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state %}
+<section class="ny-card ny-det{{ ' open' if opened }}" id="ny-detail" data-opened="{{ '1' if opened else '0' }}" data-item-key="{{ detail.item_key if detail else '' }}"{% if not detail and not not_found %} hidden{% endif %}>
+  {% if detail or not_found %}
+  <a class="btn sm ny-back" href="/tasks" hx-get="/tasks" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true">{{ icon("back", 14) }}All {{ needs_count }}</a>
+  {% endif %}
+  {% if not_found %}
+    {{ empty_state(not_found, "It may have been mistyped, or the link is old.", "inbox") }}
+  {% elif detail and detail.kind == "task" %}
+    {% set t = detail.task %}
+    <div class="ny-meta">
+      <a class="id" href="/task/{{ t.id }}" title="Open full task">#{{ t.id }}</a>
+      {%- if t.project %} · <a href="/project/{{ t.project|urlencode }}" title="{{ t.project_name or t.project }}">{{ short_name(t.project_name) or t.project }}</a>{% endif -%}
+      {%- if t.size %} · size {{ t.size }}{% endif -%}
+      {%- if detail.waiting %} · waiting {{ detail.waiting }}{% endif -%}
+    </div>
+    <h2 class="ny-title">{{ t.title }}</h2>
+    {% if detail.blocks %}
+    <div class="ny-unblocks-list">
+      {% for b in detail.blocks %}
+      <p class="ny-unblocks"><b>Unblocks</b> <a href="/task/{{ b.id }}"><span class="id">#{{ b.id }}</span> {{ b.title }}</a></p>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if t.attachment_rows %}
+    <section class="ny-sec" id="ny-attachments-{{ t.id }}">
+      <h4>Attachments <span class="count">{{ t.attachment_rows }}</span></h4>
+      <div hx-get="/task/{{ t.id }}/attachments" hx-trigger="load" hx-swap="innerHTML"></div>
+    </section>
+    {% endif %}
+    {% if t.brief %}
+    <div class="md ny-brief" id="ny-brief-{{ t.id }}">{{ t.brief|markdown }}</div>
+    {% else %}
+    <p class="none ny-brief-empty">No brief.</p>
+    {% endif %}
+    <section class="ny-sec ny-thread-sec" id="ny-comments-{{ t.id }}" data-main-name="{{ detail.reg.main_name }}">
+      <div class="ny-thread" hx-get="/notes/task/{{ t.id }}" hx-trigger="load" hx-swap="innerHTML"></div>
+    </section>
+  {% elif detail and detail.kind == "question" %}
+    <div class="ny-meta">
+      <span class="id">N{{ detail.note_id }}</span>
+      {%- if detail.project %} · <a href="{{ detail.project_href }}" title="{{ detail.project_name }}">{{ short_name(detail.project_name) or detail.project }}</a>{% endif -%}
+      {%- if detail.waiting %} · waiting {{ detail.waiting }}{% endif -%}
+    </div>
+    <h2 class="ny-title">{{ detail.asker|host_label }} asks</h2>
+    <p class="ny-qbox">{{ detail.question }}</p>
+    <section class="ny-sec ny-thread-sec" id="ny-comments-q{{ detail.note_id }}" data-main-name="{{ detail.reg.main_name }}">
+      <div class="ny-thread" hx-get="{{ detail.notes_url }}" hx-trigger="load" hx-swap="innerHTML"></div>
+    </section>
+  {% endif %}
+</section>
