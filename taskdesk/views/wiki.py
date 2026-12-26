@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 _MAX_QUERY = 200
 _QMD_TIMEOUT = 5.0
+_QMD_LIMIT = 20
+_SCAN_LIMIT = 50
 _SVG_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
     # shown by <img>, downloaded when opened directly, so its markup never runs as a page of this site
@@ -89,7 +91,7 @@ def wiki_index(request: Request, all: str = "") -> Response:
     return response
 
 
-def _qmd_results(root: Path, hits: list[dict], show_all: bool) -> list[dict]:
+def _qmd_results(root: Path, hits: list[dict], show_all: bool, query: str = "") -> list[dict]:
     """QMD names files '<collection>/<path>' (maybe behind qmd://). Keep those that are visible pages here."""
     results, seen = [], set()
     for hit in hits:
@@ -100,9 +102,11 @@ def _qmd_results(root: Path, hits: list[dict], show_all: bool) -> list[dict]:
                 continue
             if rel not in seen and wiki.visible(rel, show_all):
                 seen.add(rel)
-                text = wiki.read_text(real)
-                results.append({"path": rel, "snippet": wiki.plain(hit["snippet"]), "href": wiki.wiki_url(rel),
-                                "title": wiki.title_of(text or "", posixpath.basename(rel))})
+                text = wiki.read_text(real) or ""
+                # A hit in the metadata block leaves nothing to show: take the snippet from the page itself.
+                shown = wiki.plain(hit["snippet"]) or wiki.plain(text)
+                results.append({"path": rel, "snippet": wiki.snippet_parts(shown, query), "href": wiki.wiki_url(rel),
+                                "title": wiki.title_of(text, posixpath.basename(rel))})
             break
     return results
 
@@ -114,18 +118,20 @@ def wiki_search(request: Request, q: str = "", all: str = "") -> Response:
         return _unconfigured(request)
     show_all = all == "1"
     query = q.replace("\x00", "").strip()[:_MAX_QUERY]
-    results, backend = [], None
+    results, backend, capped = [], None, False
     if query:
         try:
             settings = request.app.state.settings
-            hits = qmd.search(settings.qmd_url, query, limit=20, timeout=_QMD_TIMEOUT,
+            hits = qmd.search(settings.qmd_url, query, limit=_QMD_LIMIT, timeout=_QMD_TIMEOUT,
                               collections=settings.qmd_all_collections if show_all else ())
-            results, backend = _qmd_results(root, hits, show_all), "QMD"
+            results, backend = _qmd_results(root, hits, show_all, query), "QMD"
+            capped = len(hits) >= _QMD_LIMIT  # there may be more; hits on hidden pages are dropped after this
         except qmd.QmdError as exc:
             log.warning("QMD search failed, scanning the files instead: %s", exc)
-            results, backend = wiki.scan(root, query, show_all), "file scan"
+            results, backend = wiki.scan(root, query, show_all, _SCAN_LIMIT), "file scan"
+            capped = len(results) >= _SCAN_LIMIT
     return _render(request, "wiki/search.html", {
-        "q": query, "results": results, "backend": backend, "show_all": show_all,
+        "q": query, "results": results, "backend": backend, "capped": capped, "show_all": show_all,
         "crumbs": [*wiki.crumbs("", show_all)[:1], {"name": "Search", "href": None}],
     })
 
