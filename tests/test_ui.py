@@ -41,7 +41,8 @@ def test_base_renders_the_shell():
     head = html.split("</head>")[0]
     assert '<script src="/static/js/theme.js"></script>' in head  # not deferred: runs before first paint
     assert "Sortable" not in head  # no drag and drop since task 973
-    for src in ("/static/vendor/htmx.min.js", "/static/js/app.js"):
+    assert 'href="/static/css/find.css"' in head and '<script src="/static/js/find.js" defer></script>' in head
+    for src in ("/static/vendor/htmx.min.js", "/static/js/app.js", "/static/js/find.js"):
         assert f'<script src="{src}" defer></script>' in head
     assert re.search(r'<a class="navlink" href="/tasks" aria-current="page">', html)
     assert not re.search(r'href="/live" aria-current', html)
@@ -59,6 +60,11 @@ def test_base_renders_the_shell():
     assert html.count('data-theme-set="auto"') == 2  # sidebar More and phone More
     mbar = re.search(r'<header class="mbar">(.*?)</header>', html, re.S).group(1)
     assert "<h1>" in mbar and "data-theme-set" not in mbar and "/logout" not in mbar
+    assert "data-find" in mbar
+    sidebar = re.search(r'<aside class="sidebar"[^>]*>(.*?)</aside>', html, re.S).group(1)
+    assert "data-find" not in sidebar
+    assert re.search(r'id="find"[^>]*hidden', html)
+    assert re.search(r'role="dialog"[^>]*aria-modal="true"[^>]*aria-label="Search"', html)
 
 
 def test_the_text_face_is_preloaded_and_both_fonts_ship_with_their_licence():
@@ -143,6 +149,15 @@ def test_ext_link_only_links_http_urls():
     ext_link = macro("ext_link")
     assert '<a href="https://example.invalid/x"' in str(ext_link("https://example.invalid/x"))
     assert "<a " not in str(ext_link("javascript:alert(1)"))
+
+
+def test_tasks_views_macro_marks_current_view_and_shows_needs_count():
+    html = str(macro("tasks_views")("tasks", 7))
+    assert '<nav class="tviews" aria-label="Tasks view">' in html
+    assert '<a href="/tasks" aria-current="page">' in html
+    assert '<b class="tv-n">7</b>' in html
+    for href in ("/board", "/list", "/projects"):
+        assert f'<a href="{href}">' in html
 
 
 # ── helpers ──────────────────────────────────────────────────────────
@@ -308,7 +323,7 @@ def token_blocks() -> dict[str, dict[str, str]]:
 
 def used_vars() -> set[str]:
     names = set()
-    for f in ("base.css", "components.css"):
+    for f in ("base.css", "components.css", "find.css", "tasks.css"):
         names |= set(re.findall(r"var\(\s*(--[\w-]+)", _strip_comments((CSS / f).read_text())))
     return names
 
@@ -339,7 +354,7 @@ def test_light_tokens_cover_every_theme_colour_and_auto_matches_light():
 
 
 def test_no_hex_colours_outside_tokens():
-    for f in ("base.css", "components.css"):
+    for f in ("base.css", "components.css", "find.css", "tasks.css"):
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b", _strip_comments((CSS / f).read_text())), f
 
 
@@ -434,6 +449,7 @@ def test_app_js_wires_csrf_toast_and_theme():
     assert re.search(r"409,\s*422,\s*423", text) and ".textContent = text" in text
     assert '"taskdesk-theme"' in text and "aria-pressed" in text
     assert "details.menu[open]" in text and "Escape" in text and "m.contains(ev.target)" in text
+    assert "data-search" not in text
     theme = (JS / "theme.js").read_text()
     assert '"taskdesk-theme"' in theme and 'removeAttribute("data-theme")' in theme
 

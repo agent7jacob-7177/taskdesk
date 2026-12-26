@@ -28,7 +28,9 @@
     </form>
   </details>
   {% endif %}
-  {% if view != "usage" %}
+  {% if view == "usage" %}
+  <a class="btn u-spend" href="/finance">Spend</a>
+  {% else %}
   <nav class="gviews fviews" aria-label="Finance view">
     {% for key, href, label in [("spend", "/finance", "Spend"), ("risk", "/finance/risk", "Risk"), ("paths", "/finance/paths", "Paths"), ("efficiency", "/finance/efficiency", "Efficiency")] %}
     <a href="{{ href }}{{ '?project=' ~ sel|join(',')|urlencode if sel }}" data-label="{{ label }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>

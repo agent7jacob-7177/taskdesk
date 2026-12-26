@@ -2,6 +2,22 @@
 .tbl.ledger td.src { color: var(--mut); }
 /* Ledger sources are audit notes, often a paragraph: two lines here, the whole note on hover (title). */
 .tbl.ledger .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* Subscriptions table (moved from Usage in task 2717) */
+.u-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+.u-tbl th { text-align: left; color: var(--mut); font-weight: 500; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .6px; padding: 8px 10px; border-bottom: 1px solid var(--bd); }
+.u-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--bd); }
+.u-tbl .r { text-align: right; font-family: var(--font-mono); }
+.u-tbl tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--bd); background: var(--surf2); }
+.u-tbl tfoot small { font-weight: 400; color: var(--mut); }
+
 @media (max-width: 719.98px) {
   .tbl.ledger td.src { text-align: right; }
+  .u-tbl, .u-tbl tbody, .u-tbl tfoot, .u-tbl tr { display: block; }
+  .u-tbl thead { display: none; }
+  .u-tbl tbody tr, .u-tbl tfoot tr { padding: 10px 12px; margin-bottom: 8px; background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
+  .u-tbl td { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+  .u-tbl td[data-l]::before { content: attr(data-l); color: var(--mut); font-size: var(--fs-xs); text-align: left; flex: none; }
+  .u-tbl tfoot td { border: 0; background: none; }
+  .u-tbl tfoot td:first-child { text-align: left; }
 }

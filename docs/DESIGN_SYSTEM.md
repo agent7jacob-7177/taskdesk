@@ -281,7 +281,7 @@ A box is a tone and, where it lifts off the page, `--shadow-card`. An outline me
 - Desktop (720px and wider): `.shell` = 76px `.sidebar` (logo, Live, Usage, Calendar, Tasks, Wiki, and the More
   `<details>` menu holding Money, System, and Appearance with the theme switch and Sign out) + `.main` (padding
   18px 20px 0). The current section has `aria-current="page"` via `ui.nav_key(section)`.
-- Phone (below 720px): the sidebar is hidden; `.mbar` (logo, page title from the `title` block) on top and `.bnav`
+- Phone (below 720px): the sidebar is hidden; `.mbar` (logo, page title from the `title` block, and `[data-find]` search button) on top and `.bnav`
   (Live, Usage, Calendar, Tasks, Wiki, and More) fixed at the bottom. `.topbar .ttl` is hidden because `.mbar` shows
   the title.
 - Overlays: `#panel` and `#dialog` (class `overlay`, hidden while empty) sit after the shell; `#toasts`
@@ -313,6 +313,7 @@ Every macro escapes its arguments (Jinja autoescape); `attrs` dicts go through `
 | Form field | `.fld`, `label` + `.hint`, `.in` (`.title`, `.sm`, `.mono`), `.ta` (`.mono`, `.tall`), `.sel`, `.err-msg`, `aria-invalid`; grids `.row2`, `.row4`, `.span2` | `field(label, name, value="", kind="text", hint=None, error=None, options=None, required=False, placeholder=None, mono=False, cls="", attrs={})`; kind `text`/`number`/`url`/`password`/`textarea`/`select` |
 | Segmented control | `.seg` with `label > input[type=radio]` or `button[aria-pressed]` | `segmented(name, options, value=None, label=None)` |
 | Theme switch | `.seg.theme-switch`, `button[data-theme-set]` | `theme_switch(compact=False)` |
+| Tasks view switcher | `.tviews`, `.tv-l`, `.tv-n` | `tasks_views(view, needs_count=0)` |
 | Toggle | `.tog`, `input[type=checkbox]` + `.track` | `toggle(label, name, checked=False, value="1")` |
 | Label | `.lab`, `.lab.add` | (markup) |
 | Tabs | `.tabsbar` > `a` / `button` with `aria-current="page"` or `aria-selected="true"`; count `.n` | (markup) |
@@ -356,7 +357,7 @@ flags `Markup(<non-literal>)`, and this repo does not add `noqa`. The clean fix 
   action buttons, Edit, New task, dependency forms or drag and drop). The only input is the notes thread (project
   page) and the comments thread (task panel). Do not add write controls to a screen; agents change tasks.
 - The board polls every 10 s; `task-changed` on `<body>` forces a refresh (no server route sends it any more).
-- `/` focuses `[data-search]` unless the user is typing in a field or an overlay is open.
+- `Cmd+K`, `Ctrl+K` and `/` (unless the focus is in a field or a dialog is open) open the `#find` search dialog (`static/js/find.js`, `static/css/find.css`); keys `1` to `5` open the five main pages under the same guard.
 - No inline `<script>`, no `eval`, no HTML strings from the server inserted by JS.
 
 ## Vendored libraries

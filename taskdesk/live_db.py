@@ -27,6 +27,7 @@ ENTITY_QUERIES = {
     "hosts": "SELECT key, label, role, power FROM entity_hosts ORDER BY sort, key",
     "people": "SELECT key, display FROM entity_people ORDER BY key",
     "workers": "SELECT label, agent_key FROM entity_workers ORDER BY label",
+    "fin_lanes": "SELECT key, label FROM entity_fin_lanes ORDER BY sort, key",
     "models": "SELECT key, label FROM agent_models ORDER BY sort, key",
 }
 

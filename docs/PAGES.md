@@ -113,7 +113,7 @@ Question: what needs me? One switcher on all four: Needs you (`/tasks`), Board (
 | "Work waits for these" | items that hold up other open tasks, and agent questions; longest waiting first |
 | "When you have time" | the other items, longest waiting first |
 | "Coming up for you" | the next three of the owner's tasks that are not yet due to start, with their date |
-| Row | title; which tasks wait for it, by number; project; how long it has waited |
+| Row | title; which tasks wait for it, by number (and who asks, for a question); project; how long it has waited |
 | Open item (right; its own screen on a phone) | number, project, size, waiting time; title; what it unblocks; attachments; the brief; the thread; the note box |
 | Note box | the existing comment form (`/notes/task/{id}`), or the answer form for a question. Below it: who reads the note, and when |
 
@@ -245,6 +245,18 @@ Each piece adds what it did differently, and why.
 - `tests/e2e/live_motion.py` selects newer visible facts (`#104`, `#102`) for the fact-follow checks because older
   facts fall under `+N more` at `1440x900` after the L2 font-size and board-height changes.
 
+### B7 (task 2727): Wiki
+
+- "About this wiki" opens `/wiki/README.md` and is left out when the wiki folder has no `README.md`. On desktop and
+  tablet it sits at the top right; on a phone it moves below Folders so search, what changed, pinned and folders stack
+  at the top.
+- Each top folder shows the `# ` heading of its `README.md`, falling back to its directory name when none is present.
+  Its summary is cut at a word boundary to at most 90 characters.
+- `Pinned` supports an optional `"path | name"` label per line in `entity_settings` (`wiki_pins`) and drops missing or
+  unsafe paths.
+- `What changed` shows up to 7 commits (or newest files when `git log` is unavailable or times out); commits touching
+  only `README.md`, `index.md`, `log.md` or hidden folders are skipped.
+
 ### A2 (task 2713): navigation
 
 - **More** has a fourth group, Tasks (List, Projects), because nothing else links to those two pages until B6 puts them
@@ -263,3 +275,45 @@ Each piece adds what it did differently, and why.
 - Month lane-split bars and legend swatches use `--g-*` (no text sits on them); Week/Day timeline bars keep `--pcs-*`.
 - `static/js/calendar.js` is removed (`tests/e2e/walk.py` updated for the new phone and month layout, `deploy/smoke.sh`
   adds `/calendar`).
+
+### B5 (task 2723): Tasks: Needs you
+
+- `tasks_views` macro lives in `templates/components/macros.html` with `.tviews` styles in `static/css/components.css`,
+  so B6 can add it to Board, List and Projects without importing `tasks.css`.
+- `GET /tasks/q/{note_id}` opens an open agent question directly (needed for project-level questions without a `task_id`
+  or a task that is also queued on the owner, so the list count always equals `db.needs_count()`).
+- Row shows `<asker> asks` next to the project so an agent question without dependent tasks explains why it is in
+  "Work waits for these".
+- On `/tasks` when nothing needs you (`needs_count == 0`), the empty right column is hidden so "Nothing needs you" and
+  "Coming up for you" stay compact.
+- `tasks.js` keeps unsaved note/answer drafts in memory across item switches and updates `.nhint` to `"Saved. <main>
+  reads it 10 minutes after your last edit."` on `notes-changed`.
+
+### A3 (task 2715): search box
+
+- Touches `taskdesk/app.py` (`ROUTER_MODULES`), `taskdesk/templates/base.html` (`find.css`, `find.js`, `.mbar` search
+  icon, `#find` dialog), `taskdesk/static/css/base.css` (`.mbar-find`), `taskdesk/static/js/app.js` (drops the old `/`
+  shortcut) and `taskdesk/db.py` (`search_tasks` updated for multi-word search, open-first ordering and direct
+  `agent_tasks` lookup under 100 ms on 3,000 tasks).
+- In `GET /find?q=`, each entry uses `{text, sub, href}`; empty `q` returns the five primary navigation pages and the
+  five most recently changed tasks.
+- The last line of `#find` in `find.js` offers `"Search the wiki for ..."` (`/wiki/search` or `/wiki/search?q=...`)
+  whether or not `q` is empty.
+- The "/" hint is gone from the search fields of Board, List, Projects and Wiki: the key opens the search box now, not
+  the field it stood in.
+- Enter pressed before the results of the typed words are there waits for them and opens the first one.
+
+### B2 (task 2717): Usage
+
+- Changed beyond the named files for the contract: `views/finance.py` and `templates/finance/_header.html` drop the
+  non-working projects dropdown on `/finance/usage` and put the **Spend** button in the header; `finance_spend.py`
+  and `static/css/finance_spend.css` load and style Subscriptions on Spend; `db.py` (`Filters.done_since`),
+  `views/list.py` and `templates/list/_table.html` filter finished tasks since the main allowance's last reset;
+  `tests/test_usage.py`, `tests/test_usage_accounts.py`, `tests/test_finance_usage.py` and `tests/fixtures/usage/`
+  cover the new rules.
+- `Just reset` windows have no projection, so ordering sorts them by `used` rather than their unprojected `even` ratio
+  (otherwise a window at 12% just after reset would sort above steady 70% windows).
+- The key adds an "over 90%" red swatch whenever any window is red, so red bars are explained beside where they appear.
+- Contract vs brief: `docs/PAGES.md` names the verdicts (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
+  `Nearly full`, `Fine`), the `"Spend"` button, and `"Where the week went"` (over the design mockup's `"Ahead of pace"`
+  and `"Spend and finance"`), and was followed.

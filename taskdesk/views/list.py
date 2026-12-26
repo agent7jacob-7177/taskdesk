@@ -29,7 +29,7 @@ STATES = ("all", "open", *OPEN_KEYS, "done", "cancelled")
 TABS = (("all", "All"), ("open", "Open"), ("needs", "Needs you"), ("done", "Done"), ("cancelled", "Cancelled"))
 FILTER_NAMES = ("project", "phase", "assignee", "kind", "q", "week", "origin", "handoff", "due", "scheduled",
                 "queued", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost",
-                "done_after", "done_before", "efficiency", "accepted", "predicted", "pred_part")
+                "done_after", "done_before", "done_since", "efficiency", "accepted", "predicted", "pred_part")
 ORIGINS = {"new": "New this week", "carried": "Carried over"}
 
 
@@ -57,6 +57,25 @@ def short_time(value: datetime) -> str:
 def month_label(month: str) -> str:
     """'2026-12' -> 'Dec 2026'; empty stays empty."""
     return datetime.strptime(month, "%Y-%m").strftime("%b %Y") if month else ""
+
+
+def _parse_since(text: str) -> datetime | None:
+    """Parse an ISO datetime for done_since (must include a time), returning an aware Eastern datetime."""
+    if not text or ("T" not in text and " " not in text and ":" not in text):
+        return None
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    from taskdesk.views.flow import local_tz
+    tz = local_tz()
+    return (dt.replace(tzinfo=tz) if dt.tzinfo is None else dt).astimezone(tz)
+
+
+def since_label(text: str) -> str:
+    """'2026-12-22T20:00:00-05:00' -> 'Tue 20:00' (or 'Dec 22, 20:00' when older); empty stays empty."""
+    dt = _parse_since(text)
+    return f"{dt:%b} {dt.day}, {dt:%H:%M}" if dt else ""
 
 
 def _sorted(rows: list[dict], sort: str) -> list[dict]:
@@ -122,6 +141,8 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
             chosen[name] = date.fromisoformat(chosen[name]).isoformat() if chosen[name] else ""
         except ValueError:
             chosen[name] = ""
+    since_dt = _parse_since(chosen["done_since"])
+    chosen["done_since"] = since_dt.isoformat() if since_dt else ""
     # Finance Efficiency (task 2507)
     chosen["efficiency"] = chosen["efficiency"] if EFFICIENCY_GROUP.fullmatch(chosen["efficiency"]) else ""
     chosen["accepted"] = "1" if chosen["accepted"] == "1" and chosen["efficiency"] else ""
@@ -145,12 +166,13 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
 
     filters = Filters(**{name: value or None for name, value in chosen.items()
                          if name not in ("week", "scheduled", "queued", "done_on", "costed", "routable", "timed",
-                                         "has_cost", "done_after", "done_before", "accepted")},
+                                         "has_cost", "done_after", "done_before", "done_since", "accepted")},
                       accepted=bool(chosen["accepted"]),
                       costed=bool(chosen["costed"]), routable=bool(chosen["routable"]),
                       timed=bool(chosen["timed"]), has_cost=bool(chosen["has_cost"]),
                       done_after=date.fromisoformat(chosen["done_after"]) if chosen["done_after"] else None,
                       done_before=date.fromisoformat(chosen["done_before"]) if chosen["done_before"] else None,
+                      done_since=since_dt,
                       scheduled=bool(chosen["scheduled"]), queued=bool(chosen["queued"]),
                       done_on=date.fromisoformat(chosen["done_on"]) if chosen["done_on"] else None,
                       week=int(chosen["week"]) if chosen["week"] else None)
@@ -198,6 +220,7 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
         "date_counts": date_counts, "rows": rows, "columns": columns, "counts": counts, "tabs": TABS,
         "state": state, "sort": sort,
         "done_month_label": month_label(chosen["done_month"]),
+        "done_since_label": since_label(chosen["done_since"]),
         "chosen": chosen, "chosen_projects": chosen_projects, "origins": ORIGINS, "handoffs": lanes_out,
         "selected": selected, "url": url, "self_url": url(page=page),
         "projects": options["projects"], "phases": phases, "assignees": options["assignees"],
