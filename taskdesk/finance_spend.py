@@ -11,7 +11,7 @@ listed in ``figures`` (href, rows, usd) so a test can follow each one.
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from taskdesk import finance, quota
+from taskdesk import finance, finance_usage, quota
 from taskdesk import finance_view as fv
 from taskdesk.views.flow import local_tz
 
@@ -317,6 +317,7 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
         "proj_sim": proj_sim, "lane_rows": lane_rows, "no_lane_cash": no_lane_cash, "lane_total": lane_total,
         "ledger": ledger, "ledger_total": cash_total, "ledger_lines": lines, "hardware_pending": not any(
             c["category"] == "hardware" for c in cash_rows),
+        "subscriptions": finance_usage.subscriptions(store, today),
         "figures": figs.items,
         "how": fv.how_context(all_done, facts, len(routable), commit.total_avg, month, kwh, lanes),
         "subset": sel is not None, "totals": {"month": month_usd, "todate": total_usd, "cash": cash_total,

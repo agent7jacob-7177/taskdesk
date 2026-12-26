@@ -138,6 +138,7 @@ class Filters:
     has_cost: bool = False  # cost_usd recorded (0 counts; unlike costed, which is above $0)
     done_after: date | None = None  # done at or after midnight Eastern of this date
     done_before: date | None = None  # done before midnight Eastern of this date
+    done_since: datetime | None = None  # done at or after this timestamp (Usage "Where the week went", task 2717)
     # Finance Efficiency drill-downs (task 2507).
     efficiency: str | None = None  # "<model>.<size>.<work|review>": the tasks of one worker_efficiency group
     accepted: bool = False  # with efficiency: only those accepted the first time
@@ -253,6 +254,9 @@ def _where(filters: Filters, extra: tuple[sql.Composable, ...] = (),
         if value:
             facts.append(sql.SQL(f"f.done_at {op} %s"))
             params.append(datetime.combine(value, time(), tzinfo=_eastern()))
+    if filters.done_since:
+        facts.append(sql.SQL("f.done_at >= %s"))
+        params.append(filters.done_since)
     if facts:
         clauses.append(sql.SQL("d.id IN (SELECT f.id FROM fin_task_facts f WHERE {})")
                        .format(sql.SQL(" AND ").join(facts)))

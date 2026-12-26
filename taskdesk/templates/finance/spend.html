@@ -1,8 +1,29 @@
 {# Finance, Spend (task 1593; concept Spend A "Statement"). Context: finance_spend.context(). #}
+{% from "finance/_macros.html" import sec %}
 <div class="fin-main">
 {% include "finance/_spend_kpis.html" %}
 {% include "finance/_spend_charts.html" %}
 {% include "finance/_spend_tables.html" %}
 {% include "finance/_spend_ledger.html" %}
+{% call sec("Subscriptions", "From the Finance ledger: accounts and subscriptions that are still running.") %}
+<div class="tablewrap fin"><table class="u-tbl">
+  <thead><tr><th>Vendor</th><th>Item</th><th>Price</th><th>Since</th><th>Next renewal</th><th class="r">Per month</th></tr></thead>
+  <tbody>
+  {% for r in subscriptions.rows %}
+  <tr{% if r.unknown %} class="u-unk"{% endif %}>
+    <td data-l="Vendor"><a href="/finance">{{ r.vendor }}</a></td>
+    <td data-l="Item">{{ r.item }}</td>
+    <td data-l="Price">{% if r.price is none %}<span class="none-v">price unknown</span>{% else %}${{ '%.2f'|format(r.price) }}{% if r.cadence != 'once' %} / {{ r.cadence }}{% elif r.spread %} once, spread over {{ r.spread }} months{% else %} once{% endif %}{% endif %}</td>
+    <td data-l="Since">{{ '%d %s %d'|format(r.since.day, r.since.strftime('%b'), r.since.year) if r.since else '–' }}</td>
+    <td data-l="Next renewal">{{ r.renews or '–' }}</td>
+    <td data-l="Per month" class="r">{% if r.month is none %}–{% else %}${{ '%.2f'|format(r.month) }}{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="none-v">No subscriptions in the ledger.</td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr class="u-total"><td colspan="5">Total per month{% if subscriptions.unknown %} <small>+ {{ subscriptions.unknown }} price unknown</small>{% endif %}</td><td class="r">${{ '%.2f'|format(subscriptions.total) }}</td></tr></tfoot>
+</table></div>
+{% endcall %}
 {% include "finance/_how.html" %}
 </div>

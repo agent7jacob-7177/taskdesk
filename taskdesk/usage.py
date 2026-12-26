@@ -4,6 +4,7 @@ Reads every metric in docs/USAGE.md through quota._get's cached _get
 (60 s cache, settings prometheus_url).  Never raises: Prometheus down
 = ok False.
 """
+import math
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
@@ -283,13 +284,15 @@ HISTORY_SERIES = (  # (series name, PromQL giving % used)
     ("Claude/GPT weekly", '100 - antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"}'),
     ("Actions minutes",
      "100 * github_actions_private_quota_minutes_used / github_actions_private_quota_minutes"),
+    ("Actions storage",
+     "100 * github_actions_private_storage_gb / github_actions_private_storage_quota_gb"),
 )
 
 
 def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[datetime, float]]]:
     """% used over the last 7 days per window, every 15 min (task 1797), in HISTORY_SERIES order.
 
-    One range query per series. Never raises: a failing or empty series is left out; all failing gives {}.
+    One range query per series. Never raises: a failing, malformed, or empty series is left out; all failing gives {}.
     When Prometheus still holds an old label set, the series with the most points wins.
     A series with an owner label (GitHub Actions) gives one line per account.
     """
@@ -299,15 +302,22 @@ def history(now: datetime | None = None, fetch=None) -> dict[str, list[tuple[dat
     for name, query in HISTORY_SERIES:
         try:
             result = quota._get("/api/v1/query_range", {"query": query, **params}, fetch)["data"]["result"]
-        except Exception:  # noqa: BLE001, S112 - one missing series must not hide the others
+            owners = {r.get("metric", {}).get("owner", "") for r in result}
+            if len(owners) > 1:
+                owners.discard("")  # left over from before the exporter named the account
+            for owner in sorted(owners, key=str.casefold):
+                same = [r for r in result if r.get("metric", {}).get("owner", "") == owner]
+                best = max(same, key=lambda r: len(r.get("values", [])))
+                pts = []
+                for ts, v in best.get("values", []):
+                    val = float(v)
+                    if math.isfinite(val):
+                        pts.append((datetime.fromtimestamp(float(ts), UTC), val))
+                if pts:
+                    label = name if not owner else (
+                        f"Actions, {owner}" if name == "Actions minutes" else f"{name}, {owner}"
+                    )
+                    out[label] = pts
+        except Exception:  # noqa: BLE001, S112 - one missing or broken series must not hide the others
             continue
-        owners = {r.get("metric", {}).get("owner", "") for r in result}
-        if len(owners) > 1:
-            owners.discard("")  # left over from before the exporter named the account
-        for owner in sorted(owners, key=str.casefold):
-            same = [r for r in result if r.get("metric", {}).get("owner", "") == owner]
-            best = max(same, key=lambda r: len(r.get("values", [])))
-            pts = [(datetime.fromtimestamp(float(ts), UTC), float(v)) for ts, v in best.get("values", [])]
-            if pts:
-                out[f"Actions, {owner}" if owner else name] = pts
     return out
