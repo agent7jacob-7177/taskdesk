@@ -16,6 +16,7 @@
       {% for cls, label in [("s-hold", "waiting"), ("s-prog", "running"), ("s-todo", "in review"), ("s-prob", "blocked"), ("s-done", "done")] %}
       <span class="{{ cls }}"><i></i>{{ label }}</span>
       {% endfor %}
+      <span title="Running or in review, but no sign of life for {{ quiet_hours }} hours">quiet = silent for {{ quiet_hours }} h</span>
     </span>
     {% include "wall_switch.html" %}
     <a class="lv-wall" href="/live/wall">Wall view</a>

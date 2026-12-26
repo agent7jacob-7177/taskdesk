@@ -1,4 +1,5 @@
 """Live flow page (task 2456): the route, the view switcher and the static files' rules."""
+import datetime as dt
 import re
 from pathlib import Path
 
@@ -39,6 +40,13 @@ def test_page_loads_its_files_and_has_no_inline_script(app):
     assert html.index("live_motion.js") < html.index("/static/js/live.js")  # deferred: it runs first
     assert all("src=" in tag for tag in re.findall(r"<script\b[^>]*>", html))
     assert " style=" not in html
+
+
+def test_the_key_says_when_a_card_is_quiet_with_the_number_of_the_rule(app, monkeypatch):
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    assert "quiet = silent for 3 h" in TestClient(app).get("/live").text
+    monkeypatch.setattr("taskdesk.views.live.QUIET_AFTER", dt.timedelta(hours=5))
+    assert "quiet = silent for 5 h" in TestClient(app).get("/live").text
 
 
 def test_live_flow_is_the_first_view_of_the_graph_switcher(app):
