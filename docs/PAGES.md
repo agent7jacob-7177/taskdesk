@@ -28,11 +28,11 @@ Pages stay read-only except for notes, comments and display settings. There are 
 | Wiki | `/wiki` | Where is it written down? | `wiki` |
 | More | a menu | Everything used rarely | `finance`, `scheduled` |
 
-- **More** holds three groups. Money: Spend, Risk, Paths, Efficiency. System: Scheduled jobs, Grafana (when configured). Appearance: Auto, Dark, Light; Sign out when a login is in use. It is a `<details>` menu: it works without JavaScript, closes on Escape and on a click outside, and `More` is marked current on the pages it holds.
+- **More** holds three groups. Money: Spend, Planned, Efficiency. System: Scheduled jobs, Grafana (when configured). Appearance: Auto, Dark, Light; Sign out when a login is in use. It is a `<details>` menu: it works without JavaScript, closes on Escape and on a click outside, and `More` is marked current on the pages it holds.
 - The phone's bottom bar has the same six items, each at least 60 px wide at 390 px. The phone's top bar has the page name and a search icon.
 - The badge does not touch the icon. Screen readers hear "Tasks, 7 need you".
 - **Search box:** Cmd+K, Ctrl+K or `/` opens it on every page (the wall pages excepted); there is no search entry in the sidebar. Keys 1 to 5 open the five pages, unless the focus is in a field or a modifier is held.
-- Old addresses keep working. `/board`, `/list`, `/projects`, `/scheduled` and `/finance` answer as before.
+- Old addresses keep working. `/board`, `/list`, `/projects`, `/scheduled` and `/finance` answer as before; `/finance/risk` and `/finance/paths` lead to `/finance/planned` and keep the chosen projects.
 
 ## Names
 
@@ -138,6 +138,89 @@ Question: where is it written down?
 
 Changes come from `git log` in the wiki folder (fixed arguments, no shell, 3 s limit, 60 s cache). In a folder that is not a git clone, the part lists the newest files by date. Files named `README.md`, `index.md` and `log.md`, and folders hidden from the listing, are left out.
 
+## Spend (`/finance`)
+
+Question: what did this month cost, and what do I pay for? How full an allowance is stands on Usage only. Definitions: `docs/FINANCE.md`.
+
+| Element | Tells the reader |
+|---|---|
+| Cash out | what was paid this month |
+| Metered | what the quota used this month is worth at API prices, that it is not paid, and how many times the cash it is |
+| Revenue | what came in; the tile is absent while there is none |
+| Where the quota went | dollars a day at API prices for the last four weeks. A switch says "by project" or "by model"; it is an address (`?by=model`), so back, reload and links keep it. A part opens its tasks. No quota line, no second axis, no window bands |
+| Projects | name, bar, amount, cost per task; the first eight, the rest behind one line with its sum |
+| What I pay a month | three lines with their sums: Subscriptions and accounts, Hardware (purchases spread over their months), Power. A line opens its items; the source of a price is on the item. The three sums are the page's cash figure for a month |
+
+Gone: the tile of the 7-day window, the second chart (now the switch), the table of ways of working, the subscriptions table (the same lines as in the ledger).
+
+## Planned (`/finance/planned`)
+
+Question: what will the open work use, and what could be cheaper? One page in place of Risk and Paths.
+
+| Element | Tells the reader |
+|---|---|
+| Sentence | how many open tasks there are, what they will probably use, the amount they will very likely stay under, and how many started tasks take much longer than usual |
+| What the open work will use | per project the expected amount and the most it is likely to be (the pale end of the bar), and its number of tasks. Projects that use nothing share one line |
+| Taking longer than usual | started tasks past the time nine in ten such tasks need: number, title, time so far, usual limit. "Nothing takes longer than usual" when empty |
+| Who gets a task first | the rule by size, one line each: where it goes first, right first time, expected cost, the cost with the next model alone, open tasks now. "few tasks so far" where the numbers are thin |
+| What could be cheaper | only suggestions that change something: number, what to do, the tasks, what it saves. The number is the one `finance_apply` uses, so gaps are right |
+| Note box | how to take a suggestion (`apply 1`), and what was said before |
+| How this is computed | closed; the definitions |
+
+Gone: the rate table, the quota forecast (Usage), time per lane (Efficiency), the sizing check, the practice comparison, the four tiles, the drawn ladders, the scorecard, the plan comparison, the route of every row, the portfolio.
+
+`finance_paths.compute()`, `finance_risk._quota()` and all of `finance.py` stay: `finance_apply` carries out suggestions with them. What goes is what only the two pages drew.
+
+## Efficiency (`/finance/efficiency`)
+
+Question: how long does a result take, and are the predictions right? Its two charts stay as they are.
+
+## Scheduled jobs (`/scheduled`)
+
+Question: does everything that repeats still work?
+
+| Element | Tells the reader |
+|---|---|
+| Sentence | how many jobs on how many machines, how many failed in their last run (or that all worked), and that dated tasks are in the Agenda |
+| A machine that does not report | the lines that are there today, above the lists |
+| Failed | each job whose last run failed: name, machine, schedule, when and how often in a row, next run. Absent when nothing failed |
+| By machine | one line per machine: name, jobs, next run; how many failed or are paused, when there are any. A line opens its jobs: name, schedule, last run, next run. All closed at first, except when there is only one |
+| Removed jobs | the link that is there today |
+
+The source and the kind of a job are on its own page. A paused job is not a failed one.
+
+## Project page (`/project/<key>`)
+
+Question: how far is it, and what is open?
+
+| Element | Tells the reader |
+|---|---|
+| Ring and three numbers | how far it is. "Open" counts the same rows as the list below it |
+| Phases | the unfinished ones with their progress; finished ones are one line ("17 finished phases") that opens them |
+| Open tasks | what is next, in the order of the board; of the tasks on hold the first eight, then "show 12 more" |
+| Notes | what was said, and the box to say something |
+
+The Projects page draws its cards with the same helper (`views/projects._card`) and does not change.
+
+## Task panel and task page (`/task/<id>`)
+
+Question: what is it, how does it stand, and what do I say?
+
+| Element | Tells the reader |
+|---|---|
+| State, project, title | which task this is |
+| Assignee, size, worker, cost; planned start and due when set | who does it, what it cost, which dates matter |
+| "9 more details" | closed: kind, priority, model, thinking, phase, labels, repository, created, updated, folder |
+| Expected time | how long it will take; absent when the task is done |
+| Error or result | what went wrong, or what came out; first below the facts |
+| Attachments | the files, before the comments that speak about them |
+| Brief | what was asked: open while the task is open, closed when it is done or cancelled |
+| Comments | what was said, and the box to say something. A done task has them right after result and attachments, an open one after the brief |
+| Dependencies, parent, children, scheduled jobs | what hangs on it |
+| History | closed, with its number of events |
+
+Folded parts are `<details>`: they work without JavaScript, and a link or a search inside the page (`#brief-12`, `#history-12`) opens the part it points at. The panel's refresh keeps what the reader opened. The item beside the list on Tasks keeps its own short form.
+
 ## The look
 
 | Part | Rule |
@@ -170,6 +253,11 @@ Changes come from `git log` in the wiki folder (fixed arguments, no shell, 3 s l
 | B5 Needs you | `views/tasks.py`, `templates/tasks/`, `static/css/tasks.css`, `static/js/tasks.js` |
 | B6 Board, List, Projects | `views/board.py`, `templates/board/`, `board.css`, `board.js`, the header of `templates/list/` and `templates/projects/`, `db.py` (`Filters.hold`) |
 | B7 Wiki | `views/wiki.py`, `wiki.py`, `templates/wiki/home.html`, `wiki.css` |
+| D2 Spend | `finance_spend.py`, `templates/finance/spend.html`, `templates/finance/_spend_*.html`, `finance_spend.css` |
+| D3 Planned | `finance_planned.py`, `finance_risk.py`, `finance_paths.py`, `templates/finance/planned.html` with its parts, `finance_planned.css`, `views/finance.py` (routes), `templates/finance/_header.html`, `ui.py` (`MORE_GROUPS`); the files only Risk and Paths used go away |
+| D4 Scheduled jobs | `views/scheduled.py`, `templates/scheduled/page.html`, `scheduled.css`, `docs/SCHEDULED.md` |
+| D5 Project page | `views/project.py`, `templates/project/`, `project.css` |
+| D6 Task panel | `views/task.py`, `templates/task/_panel.html`, `task.css`, `task.js` |
 
 Each piece updates the tests, `tests/e2e/walk.py`, `deploy/smoke.sh` (a new page may answer 404 on an older build) and the documents that name what it changed.
 
