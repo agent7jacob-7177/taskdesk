@@ -19,6 +19,7 @@ STRIP_KINDS = ("Person", "Project", "Task", "Lane", "Agent", "Worker", "Model", 
 
 _CLOSED = ("done", "cancelled")
 _PR = re.compile(r"/([^/]+)/pull/(\d+)")
+_SAME_PLURAL = ("chrome",)  # a resource kind that has no plural
 _PLATFORM = re.compile(r"[-_](android|ios|app|site)$")
 # What a machine does while one of its resources is held; the local model is loaded all day and is no work.
 _IN_USE = {"sim": "Simulator in use", "emulator": "Emulator in use", "chrome": "Chrome in use",
@@ -437,28 +438,75 @@ def _hosts(snap: Snapshot, cards: list) -> list[dict]:
     return out
 
 
-def _strip(snap: Snapshot, cards: list, people: list, hosts: list) -> list[dict]:
+def _age(span: dt.timedelta) -> str:
+    """How long, in the largest unit that is not zero: "11 d", "5 h", "20 min"."""
+    minutes = max(int(span.total_seconds() // 60), 1)
+    if minutes >= 24 * 60:
+        return f"{minutes // (24 * 60)} d"
+    return f"{minutes // 60} h" if minutes >= 60 else f"{minutes} min"
+
+
+def _resource_words(leases: list) -> list[str]:
+    """"2 models", "1 sim": one entry per kind of resource held, the most held first."""
+    kinds: dict[str, int] = {}
+    for lease in leases:
+        kinds[lease["kind"]] = kinds.get(lease["kind"], 0) + 1
+    return [f"{n} {kind if n == 1 or kind in _SAME_PLURAL else kind + 's'}"
+            for kind, n in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+def _by_name(texts) -> list[str]:
+    return sorted(set(texts), key=lambda t: (t.casefold(), t))
+
+
+def _agents_at_work(busy: list, names: _Names) -> int:
+    """Registered agents with a busy card on their own lane or on one of their extra lanes."""
+    working = set()
+    for card in busy:
+        lane = names.agents.get(card["lane"])
+        owner = names.agents.get(lane["host_key"]) if lane and lane["kind"] != "agent" else lane
+        if owner and owner["kind"] == "agent":
+            working.add(owner["key"])
+    return len(working)
+
+
+def _oldest(people: list, now: dt.datetime) -> list[str]:
+    """"oldest 11 d": how long the longest-waiting item has waited."""
+    since = [dt.datetime.fromisoformat(p["since"]) for p in people if p["since"]]
+    return [f"oldest {_age(now - min(since))}"] if since else []
+
+
+def _strip(snap: Snapshot, names: _Names, cards: list, people: list, hosts: list) -> list[dict]:
     busy = [c for c in cards if c["state"] == "running" and not c["quiet"]]
     # a loaded local model holds its lease all day, so it does not make a machine busy
     using = ({c["machine"] for c in busy if c["machine"]}
              | {r["host"] for r in snap.leases if r["host"] and r["kind"] != "model"})
-    pulls = {c["url"] for c in cards if c["state"] == "done" and c["url"] and _PR.search(c["url"])}
-    values = {
-        "Person": len(people),
-        "Project": len({c["project"] for c in busy if c["project"]}),
-        "Task": len(busy),
-        "Lane": len({c["lane"] for c in busy}),
-        "Agent": sum(a["kind"] == "agent" for a in snap.entities.agents),
-        "Worker": len({(c["worker"], c["machine"]) for c in busy if c["worker"]}),
-        "Model": len({c["model"] for c in busy if c["model"]}),
-        "Host": len(using),
-        "Resource": len(snap.leases),
-        "Evidence": len(pulls),
-        "Rule": len(snap.rules),
+    pulls: dict[str, str] = {}  # url -> its label; the newest finished card first
+    for c in cards:
+        if c["state"] == "done" and c["url"] and _PR.search(c["url"]):
+            pulls.setdefault(c["url"], c["evidence"])
+    working = _agents_at_work(busy, names)
+    lanes = {c["lane"] for c in busy}
+    workers = {(c["worker"], c["machine"]) for c in busy if c["worker"]}
+    models = {c["model"] for c in busy if c["model"]}
+    broken = sorted({r["rule"] for r in snap.rules}, key=lambda r: (len(r), r))
+    projects = {c["project"] for c in busy if c["project"]}
+    agents = sum(a["kind"] == "agent" for a in snap.entities.agents)
+    entries = {  # kind -> (value, the names of what it counts; ready-made texts where there is no name)
+        "Person": (len(people), _oldest(people, snap.now)),
+        "Project": (len(projects), _by_name(projects)),
+        "Task": (len(busy), [f"#{c['id']}" for c in sorted(busy, key=lambda c: c["id"])]),
+        "Lane": (len(lanes), _by_name(names.label(lane) for lane in lanes)),
+        "Agent": (agents, [f"{working} at work"] if working else []),
+        "Worker": (len(workers), _by_name(names.label(w) for w, _ in workers)),
+        "Model": (len(models), _by_name(names.models.get(m, m) for m in models)),
+        "Host": (len(using), _by_name(names.machine(h) for h in using)),
+        "Resource": (len(snap.leases), _resource_words(snap.leases)),
+        "Evidence": (len(pulls), list(pulls.values())),
+        "Rule": (len(snap.rules), broken),
     }
-    out = [{"kind": kind, "value": values[kind]} for kind in STRIP_KINDS]
+    out = [{"kind": kind, "value": entries[kind][0], "names": entries[kind][1]} for kind in STRIP_KINDS]
     out[STRIP_KINDS.index("Host")]["of"] = max(len(hosts), len(using))
-    out[-1]["broken"] = sorted({r["rule"] for r in snap.rules}, key=lambda r: (len(r), r))
     return out
 
 
@@ -473,7 +521,7 @@ def build(snap: Snapshot) -> dict:
     counts["quiet"] = sum(c["quiet"] for c in cards)
     return {
         "at": iso(snap.now),
-        "strip": _strip(snap, cards, people, hosts),
+        "strip": _strip(snap, names, cards, people, hosts),
         "counts": counts,
         "cards": cards,
         "people": people,

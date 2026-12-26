@@ -233,3 +233,14 @@ Each piece adds what it did differently, and why.
 - Gaps there before and left as they were: at 820px the Recurring table on `/scheduled` squeezes each name to one
   letter a line (B4 owns that sheet and fixes it); on `/finance` and `/finance/paths` a few chart and column labels are
   cut. On real data the sums on Spend were cut at 820px too, so Finance tables have narrower cell padding there.
+
+### B1 (task 2711): Live tiles
+
+- `Rule` moves its broken rule ids into `strip[].names` and drops `strip[].broken`, so all eleven tiles use the same
+  field; `live_wall.js` does not read `strip`.
+- `static/css/graph.css` changes the phone Graph view switcher from 3 columns to a 2 x 2 grid so the fourth label no
+  longer sits alone on a second row.
+- `static/css/live.css` sets `.lv-board` height to `calc(100vh - 248px)` (from `224px`) so the taller strip with two
+  name lines still fits at `1470x923` without scrolling.
+- `tests/e2e/live_motion.py` selects newer visible facts (`#104`, `#102`) for the fact-follow checks because older
+  facts fall under `+N more` at `1440x900` after the L2 font-size and board-height changes.

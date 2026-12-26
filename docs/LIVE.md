@@ -70,17 +70,17 @@ A made-up example (lists shortened):
   "version": "5012.310.877.1893456000.123456",
   "at": "2030-01-10T12:00:00+00:00",
   "strip": [
-    {"kind": "Person", "value": 1},
-    {"kind": "Project", "value": 1},
-    {"kind": "Task", "value": 1},
-    {"kind": "Lane", "value": 1},
-    {"kind": "Agent", "value": 3},
-    {"kind": "Worker", "value": 1},
-    {"kind": "Model", "value": 1},
-    {"kind": "Host", "value": 1, "of": 3},
-    {"kind": "Resource", "value": 1},
-    {"kind": "Evidence", "value": 0},
-    {"kind": "Rule", "value": 1, "broken": ["R8"]}
+    {"kind": "Person", "value": 1, "names": ["oldest 3 h"]},
+    {"kind": "Project", "value": 1, "names": ["demo-app"]},
+    {"kind": "Task", "value": 1, "names": ["#41"]},
+    {"kind": "Lane", "value": 1, "names": ["beta"]},
+    {"kind": "Agent", "value": 3, "names": ["1 at work"]},
+    {"kind": "Worker", "value": 1, "names": ["local Qwen on beta"]},
+    {"kind": "Model", "value": 1, "names": ["Local model"]},
+    {"kind": "Host", "value": 1, "names": ["box-b"], "of": 3},
+    {"kind": "Resource", "value": 1, "names": ["1 gpu"]},
+    {"kind": "Evidence", "value": 0, "names": []},
+    {"kind": "Rule", "value": 1, "names": ["R8"]}
   ],
   "counts": {"waiting": 0, "running": 1, "blocked": 0, "review": 0, "done": 0, "quiet": 0},
   "cards": [
@@ -134,21 +134,21 @@ HTML.
 
 ### `strip[]`
 
-`kind`, `value`, and for two kinds one more field. *Busy* means a `running` card that is not quiet.
+`kind`, `value`, `names` (full list of what the tile counts, or ready-made texts where there is no name), and for `Host` one more field. *Busy* means a `running` card that is not quiet.
 
-| `kind` | `value` | Extra |
-|---|---|---|
-| Person | rows in `people` | |
-| Project | projects with a busy card | |
-| Task | busy cards | |
-| Lane | lanes with a busy card | |
-| Agent | registered agents | |
-| Worker | worker and machine pairs on busy cards | |
-| Model | models on busy cards | |
-| Host | machines with a busy card or a leased resource; a loaded local model alone does not count | `of`: machines |
-| Resource | leased resources | |
-| Evidence | pull requests behind the `done` cards | |
-| Rule | open rule violations | `broken`: rule ids |
+| `kind` | `value` | `names` | Extra |
+|---|---|---|---|
+| Person | rows in `people` | `["oldest <age>"]` when any, else `[]` | |
+| Project | projects with a busy card | project names | |
+| Task | busy cards | `"#<id>"` | |
+| Lane | lanes with a busy card | lane labels | |
+| Agent | registered agents | `["<n> at work"]` when any, else `[]` | |
+| Worker | worker and machine pairs on busy cards | worker labels | |
+| Model | models on busy cards | model labels | |
+| Host | machines with a busy card or a leased resource; a loaded local model alone does not count | machine labels | `of`: machines |
+| Resource | leased resources | `"<n> <kind>"` per held kind, most held first | |
+| Evidence | pull requests behind the `done` cards | pull request labels, newest finished card first | |
+| Rule | open rule violations | broken rule ids | |
 
 ### `cards[]`
 

@@ -8,8 +8,10 @@
   const LIGHT_MS = 5000, HELD_POLLS = 3;
   const CARD = 24, TWO = 37, GAP = 4, MORE = 16, HEADING = 29;  // px, as in live.css
   const COLOUR = {waiting: "s-hold", running: "s-prog", blocked: "s-prob", review: "s-todo", done: "s-done", needs: "s-needs"};
-  const SUB = {Person: "to do", Project: "active", Task: "running", Lane: "busy", Agent: "agents", Worker: "working",
-    Model: "in use", Resource: "leased", Evidence: "pull requests"};
+  // The word after each tile's value; [one, many] where the number changes it. The names under it come from the server.
+  const SUB = {Person: "to do", Project: "active", Task: "running", Lane: "busy", Agent: ["agent", "agents"], Worker: "working",
+    Model: "in use", Resource: "leased", Evidence: ["PR", "PRs"], Rule: "broken"};
+  const SHOWN_NAMES = 2;  // names on a tile; the rest is "+N" and the tooltip has them all
 
   const board = document.getElementById("lv-board");
   const strip = document.getElementById("lv-strip");
@@ -164,6 +166,11 @@
   }
 
   /* ---------- parts of the page ---------- */
+  function word(entry) {
+    if (entry.kind === "Host") return `of ${entry.of} busy`;
+    const sub = SUB[entry.kind] || "";
+    return Array.isArray(sub) ? sub[entry.value === 1 ? 0 : 1] : sub;
+  }
   function drawStrip() {
     const nodes = doc.strip.map((entry, i) => {
       let node = strip.children[i];
@@ -171,14 +178,14 @@
         node = el("li");
         const button = el("button");
         button.type = "button";
-        button.append(el("span"), el("b"), el("small"));
+        const line = el("em");
+        line.append(el("span"), el("span", "lv-plus"));
+        button.append(el("span"), el("b"), el("small"), line);
         node.append(button);
       }
-      let sub = SUB[entry.kind] || "";
-      if (entry.kind === "Host") sub = `of ${entry.of} busy`;
-      if (entry.kind === "Rule") sub = entry.broken.length ? `broken: ${entry.broken.join(", ")}` : "none broken";
+      const names = entry.names || [], sub = word(entry);
       const button = node.firstChild;
-      const [kind, value, small] = button.children;
+      const [kind, value, small, line] = button.children;
       const light = lit.get(entry.kind);
       const on = light && light.until > Date.now();
       const colour = on ? light.colour : entry.kind === "Rule" && entry.value ? "s-prob" : "";
@@ -189,9 +196,12 @@
       set(kind, "textContent", entry.kind);
       set(value, "textContent", String(entry.value));
       set(small, "textContent", sub);
-      set(button, "title", entry.kind === "Rule"
-        ? doc.rules.map((r) => `${r.rule} ${r.title}: ${r.detail}`).join("\n") || sub
-        : `${entry.kind}: ${entry.value} ${sub}`);
+      // the first two names, then "+N" (a part of its own, so that a long name is cut before it, not the "+N")
+      set(line.firstChild, "textContent", names.slice(0, SHOWN_NAMES).join(", "));
+      set(line.lastChild, "textContent", names.length > SHOWN_NAMES ? `+${names.length - SHOWN_NAMES}` : "");
+      line.hidden = !names.length;
+      const rules = entry.kind === "Rule" ? doc.rules.map((r) => `${r.rule} ${r.title}: ${r.detail}`) : names;
+      set(button, "title", [`${entry.kind}: ${entry.value} ${sub}`, ...rules].join("\n"));
       return node;
     });
     place(strip, nodes);
