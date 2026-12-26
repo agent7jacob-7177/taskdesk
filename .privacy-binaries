@@ -2,3 +2,5 @@
 # Add a file here only after checking what it shows.
 taskdesk/static/img/apple-touch-icon.png
 taskdesk/static/img/favicon-32.png
+taskdesk/static/fonts/AtkinsonHyperlegibleMono.woff2
+taskdesk/static/fonts/AtkinsonHyperlegibleNext.woff2

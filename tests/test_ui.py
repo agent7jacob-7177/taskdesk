@@ -52,6 +52,16 @@ def test_base_renders_the_shell():
     assert html.count('data-theme-set="auto"') == 2  # sidebar and phone menu
 
 
+def test_the_text_face_is_preloaded_and_both_fonts_ship_with_their_licence():
+    link = ('<link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext.woff2" '
+            'as="font" type="font/woff2" crossorigin>')
+    assert link in render("base.html", **SHELL) and link in render("login.html", message="x")
+    faces = re.findall(r'url\("?/static/fonts/([\w-]+\.woff2)"?\)', (CSS / "base.css").read_text())
+    assert sorted(faces) == ["AtkinsonHyperlegibleMono.woff2", "AtkinsonHyperlegibleNext.woff2"]
+    for name in faces + ["OFL.txt"]:
+        assert (PKG / "static" / "fonts" / name).is_file(), name
+
+
 def test_base_without_user_or_grafana_has_no_logout_or_link():
     html = render("base.html", section="board", csrf_token="", grafana_url=None, user=None)
     assert 'action="/logout"' not in html
@@ -278,13 +288,15 @@ def test_light_tokens_cover_every_theme_colour_and_auto_matches_light():
     blocks = token_blocks()
     assert blocks["light"] == blocks["light_auto"]
     themed = {k for k, v in blocks["root"].items() if re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", v)
-              and not k.startswith(("--pcs-", "--logo", "--on-acc"))}
+              and not k.startswith(("--pcs-", "--g-", "--logo", "--on-acc"))}  # chart fills are one set
     assert themed == set(blocks["light"]), sorted(themed ^ set(blocks["light"]))
     for state in ("needs", "todo", "prog", "hold", "prob", "done"):
         assert f"--{state}" in blocks["light"]
     for i in range(8):
         assert f"--pc-{i}" in blocks["light"] and f"--pcs-{i}" in blocks["root"]
         assert re.search(rf'\[data-pc="{i}"\]\s*\{{[^}}]*--pc:\s*var\(--pc-{i}\)', (CSS / "tokens.css").read_text())
+        assert f"--g-{i}" in blocks["root"]
+        assert re.search(rf'\[data-pc="{i}"\]\s*\{{[^}}]*--g:\s*var\(--g-{i}\)', (CSS / "tokens.css").read_text())
 
 
 def test_no_hex_colours_outside_tokens():
@@ -325,6 +337,16 @@ CONTRAST_PAIRS = (
        ("--prob", "--surf", None), ("--prob", "--bg", None), ("--needs", "--surf", None), ("--needs", "--surf2", None)]
     + [(f"--pc-{i}", "--surf", (f"--pc-{i}", .13)) for i in range(8)]
     + [("--on-acc", f"--pcs-{i}", None) for i in range(8)]
+    # a state colour as text on a raised chip (confidence, links) and on the hover tint of the good button
+    + [(f"--{s}", "--surf3", None) for s in ("needs", "todo", "prog", "hold", "prob", "done")]
+    + [("--done", "--surf", ("--done", .16))]
+    # the light of work: running task cards and Live boxes, a radial tint under their text
+    + [(fg, "--surf", (f"--{s}", .17)) for s in ("needs", "todo", "prog") for fg in ("--tx", "--mut", f"--{s}")]
+    # a Live card: its id in the state colour on 11 % of that colour
+    + [(fg, "--surf2", (f"--{s}", .11)) for s in ("needs", "todo", "prog", "hold", "prob", "done")
+       for fg in ("--tx", "--mut", f"--{s}")]
+    # a task that waits for an answer, and its hover
+    + [(fg, "--surf", ("--needs", p)) for p in (.09, .12) for fg in ("--tx", "--mut", "--needs")]
 )
 
 

@@ -214,3 +214,22 @@ Each piece adds what it did differently, and why.
 - Gap, there before and left as it was (the wall must not change): at 1470x923 the 1-hour clock wall cuts its bottom
   right corner when "last from you" names a day ("Fri 21:53"): the line is wider than the corner. `page_shots.py` does
   not report it.
+
+### L2 (task 2709): the new look
+
+- One line outside its files in `base.html` (A2's) and in `login.html`: the preload of the text face.
+- Box outlines in the page sheets of other pieces are taken off by one block at the end of `components.css`. Their
+  sheets are unchanged and still declare the old borders, so each piece deletes them when it rewrites its sheet. A
+  class a piece adds for a new box needs no outline of its own.
+- `--fs-3xl` (login title) is not in `look.css`; it is one step larger, 27px.
+- Where the larger text wrapped or cut: the first and last rows of a task card may wrap; the Live board is 19px
+  shorter than the window allowed before and its boxes and tiles have a little less padding; a job's facts are wider;
+  stamps in field grids, the handed-out list under the Graph, job schedules and a few small labels are set one step
+  smaller. Sentences, agenda titles and small notes run one line longer in places and are left so.
+- The calendar's month grid has no box around it: the days are the tiles.
+- Unchanged colours: the charts on Spend take their colours from Python and keep the project text hues; calendar bars
+  keep `--pcs-*`, because white text sits on them. `--g-*` fill the bars and rings that the style sheets colour.
+- The fonts hold Latin, digits and punctuation; arrows and ⚑ ◆ ▷ come from the fallback font.
+- Gaps there before and left as they were: at 820px the Recurring table on `/scheduled` squeezes each name to one
+  letter a line; on `/finance` and `/finance/paths` a few chart and column labels are cut (`page_shots.py` reports
+  the same 14 problems before and after).

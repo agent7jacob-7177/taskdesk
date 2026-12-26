@@ -207,3 +207,6 @@ a bare `pg_restore --data-only` on the whole dump produces (reported on #1660).
 ## Licence
 
 MIT, copyright The Task Desk authors (the `LICENSE` file arrives with task 1659).
+
+The fonts in `taskdesk/static/fonts/`, Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, are under the SIL Open
+Font License 1.1 (`taskdesk/static/fonts/OFL.txt`).
