@@ -26,6 +26,35 @@ jobs:
         if: always()
         run: ${PG_STOP:-true}
 
+  # Task 888: the browser walks (tests/e2e/README.md) on made-up data only: db/seed/demo/ and tests/e2e/seed.sql.
+  # The repository is public, so its logs and artifacts are too: never point this job at other data.
+  e2e:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: throwaway PostgreSQL 18
+        run: .github/pg-start.sh 18 && echo "E2E_DSN=$(grep '^PG_BASE=' "$GITHUB_ENV" | tail -1 | cut -d= -f2-)/postgres" >> "$GITHUB_ENV"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      # --with-deps needs sudo, which the self-hosted runner does not have; its system packages are installed
+      - name: Chromium
+        run: uv run --with playwright python -m playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      - name: browser walks, desktop and phone
+        run: tests/e2e/run_ci.sh "$RUNNER_TEMP/e2e-shots"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-shots
+          retention-days: 1
+          if-no-files-found: ignore
+      - name: stop PostgreSQL
+        if: always()
+        run: ${PG_STOP:-true}
+
   # Tasks 1656, 1682: a new install from the public db/ alone, on PostgreSQL 16, 17 and 18. An empty database gets the
   # roles (taskdesk_owner and the group roles), the extensions, 000_baseline.sql and the example seed through
   # deploy/setup.sh (apply.py --fresh). The administrator is a role with CREATEROLE and no SUPERUSER, so the

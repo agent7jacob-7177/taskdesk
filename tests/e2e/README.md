@@ -55,11 +55,36 @@ one of them, which reads as "only in new". A build from before `preview.py` has 
 
 # Browser walk
 
-`walk.py`, `walk_notes.py` and `walk_wiki.py` (below) drive the real app in Chromium; the first two check each step
-against the database. They are not part of the gate or CI (they need a browser and a scratch copy of the task tables);
-run them before a release and after changes to a screen.
+`walk.py`, `walk_notes.py`, `walk_wiki.py` and `walk_auth.py` (the last two have their own sections below) drive the
+real app in Chromium and check what it shows against the database. CI runs all four on made-up data for every pull
+request and push to main (job `e2e` in `ci.yml`). They are not part of the local gate.
 
-`walk.py` and `walk_notes.py` only ever use the schema `taskdesk_review`, a scratch copy. Never point them at `public`.
+## On made-up data (CI)
+
+`run_ci.sh` takes `E2E_DSN`, an empty database of a throwaway PostgreSQL on a loopback port, and has no default. It
+loads `db/seed/demo/` and `seed.sql`, makes `preview.py`'s wiki and Prometheus, starts `devapp.py` on a free port and
+runs the walks on the schema `public` of that database: `walk_wiki.py` on an app of its own with `wiki_fixture/wiki`,
+`walk_auth.py` with a password made for the run. It exits 1 when a check fails, when a walk skips a part or when an app
+logs a Traceback, and then prints the app log. CI uploads the screenshots only when the job fails.
+
+To run it here the way CI does (PostgreSQL 18 binaries, or Docker):
+
+```sh
+uv run --with playwright python -m playwright install chromium   # once
+export RUNNER_TEMP=$(mktemp -d) GITHUB_ENV=$(mktemp)
+.github/pg-start.sh 18
+. <(grep -E '^PG_(BASE|PORT)=' "$GITHUB_ENV")
+E2E_DSN="$PG_BASE/postgres" tests/e2e/run_ci.sh /tmp/taskdesk-e2e
+eval "$(sed -n 's/^PG_STOP=//p' "$GITHUB_ENV")"
+```
+
+A second run needs a new PostgreSQL: the database is no longer empty.
+
+## On a copy of live data
+
+Run this before a release and after changes to a screen: live data has shapes the made-up data lacks. Keep its
+screenshots and logs private. Here the walks use the schema `taskdesk_review`, a scratch copy. Never point them at the
+live `public`.
 `make_review_schema.sh` loads the same SQL files as `tests/conftest.py`: both read `db/ORDER`, in one transaction.
 
 ```sh
