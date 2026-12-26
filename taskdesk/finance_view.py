@@ -73,31 +73,33 @@ def eastern_month(now: datetime) -> Month:
 
 # ------------------------------------------------------------------ project series for the charts
 def project_series(spend: dict[str | None, float], names: dict[str, str], top_n: int = 5,
-                   colour_of=None) -> list[dict]:
+                   colour_of=None, *, fill: bool = False) -> list[dict]:
     """Chart series: the *top_n* projects by spend (zero spend left out), then "Other projects (N)" where N counts only
     projects with spend in *spend* (pass the window's spend). A null project has spend but no key: it is its own series
     "No project". Each dict: key, label, colour, members (project keys), n (members, Other only).
 
     Colours follow the app's project colour (``colour_of(key)`` -> 0..7) unless two series would share one, or the
     slot is cash green or the Other grey: the later series then takes the first free slot (within one chart no two
-    series share a colour)."""
+    series share a colour). When *fill* is true, returns chart-fill tokens (``var(--g-N)``)."""
     ranked = sorted(((k, v) for k, v in spend.items() if k is not None and v > 0), key=lambda kv: (-kv[1], kv[0]))
     top, rest = ranked[:top_n], ranked[top_n:]
     taken: set[int] = set()
+    prefix = "g" if fill else "pc"
 
     def pick(key):
         want = colour_of(key) if colour_of else None
         if want in taken or want not in _PROJECT_SLOTS:
             want = next(s for s in _PROJECT_SLOTS if s not in taken)
         taken.add(want)
-        return f"var(--pc-{want})"
+        return f"var(--{prefix}-{want})"
 
     out = [{"key": k, "label": names.get(k) or k, "colour": pick(k), "members": [k], "n": 1} for k, _ in top]
+    other_colour = f"var(--{prefix}-7)"
     if rest:
-        out.append({"key": "other", "label": f"Other projects ({len(rest)})", "colour": OTHER_COLOUR,
+        out.append({"key": "other", "label": f"Other projects ({len(rest)})", "colour": other_colour,
                     "members": [k for k, _ in rest], "n": len(rest)})
     if spend.get(None, 0) > 0:
-        out.append({"key": "none", "label": "No project", "colour": OTHER_COLOUR if not rest else pick(None),
+        out.append({"key": "none", "label": "No project", "colour": other_colour if not rest else pick(None),
                     "members": [], "n": 0})
     return out
 
@@ -132,14 +134,20 @@ def svg_path(points: list[tuple[float, float]]) -> str:
 
 def stacked_chart(days: list[date], series: list[dict], values: dict, hrefs: dict, titles: dict, *,
                   line: list[tuple[float, float]] = (), bands: list[dict] = (), label: str = "",
-                  width: int = 1200, height: int = 300) -> dict:
-    """Geometry of a stacked daily bar chart with a 0-100% line on a right axis and window bands.
+                  width: int = 1200, height: int = 300, compact: bool = False) -> dict:
+    """Geometry of a stacked daily bar chart (optionally with a 0-100% line on a right axis and window bands).
 
     days: consecutive Eastern days. series: dicts with ``key``, ``label``, ``colour``. values / hrefs / titles:
     keyed ``(day, series key)``; a segment with no value is not drawn. line: (fractional day, percent) points.
     bands: dicts ``start``, ``end`` (fractional days from days[0]), ``label``, ``cur``. Returns what the
     ``stacked_svg`` macro draws."""
-    ml, mr, mt, mb = 52, 64, 52, 46
+    has_quota = bool(line or bands)
+    if compact:
+        ml, mr, mt, mb = 44, 8, 12, 32
+    elif has_quota:
+        ml, mr, mt, mb = 52, 64, 52, 46
+    else:
+        ml, mr, mt, mb = 52, 16, 14, 38
     iw, ih = width - ml - mr, height - mt - mb
     n = max(len(days), 1)
     bw = iw / n
@@ -149,17 +157,19 @@ def stacked_chart(days: list[date], series: list[dict], values: dict, hrefs: dic
     bottom = mt + ih
     grid = [{"y": mt + ih * (1 - i / 4), "usd": t, "pct": i * 25} for i, t in enumerate(ticks)]
     bars, xlabels = [], []
+    pad = 1.5 if compact else 3
     for i, d in enumerate(days):
         x, y = ml + i * bw, bottom
-        for s in series:
-            v = values.get((d, s["key"]), 0)
-            if v <= 0:
-                continue
+        segs = [(s, values.get((d, s["key"]), 0)) for s in series if values.get((d, s["key"]), 0) > 0]
+        for j, (s, v) in enumerate(segs):
             h = ih * v / ymax
             y -= h
-            bars.append({"x": x + 3, "y": y, "w": max(bw - 6, 1), "h": max(h, 0.8), "colour": s["colour"],
+            draw_h = max(h - (1.0 if j < len(segs) - 1 and h > 2.5 else 0.0), 1.0)
+            bars.append({"x": x + pad, "y": y, "w": max(bw - pad * 2, 1), "h": draw_h, "colour": s["colour"],
                          "href": hrefs.get((d, s["key"])), "title": titles.get((d, s["key"]), "")})
-        xlabels.append({"x": x + bw / 2, "day": d.day, "month": f"{d:%b}" if i == 0 or d.day == 1 else ""})
+        if not compact or i == 0 or i == n - 1 or (i % 7 == 0 and n - 1 - i >= 4):
+            xlabels.append({"x": x + bw / 2, "day": f"{d:%b} {d.day}" if compact and (i == 0 or d.day == 1) else d.day,
+                            "month": "" if compact else (f"{d:%b}" if i == 0 or d.day == 1 else "")})
 
     def px(frac: float) -> float:
         return ml + min(max(frac, 0), n) * bw
@@ -174,7 +184,7 @@ def stacked_chart(days: list[date], series: list[dict], values: dict, hrefs: dic
     pts = [(px(f), mt + ih * (1 - min(max(v, 0), 100) / 100)) for f, v in line if 0 <= f <= n]
     return {"width": width, "height": height, "ml": ml, "mt": mt, "mb": mb, "ih": ih, "right": width - mr,
             "bottom": bottom, "grid": grid, "bars": bars, "xlabels": xlabels, "bands": rects,
-            "line": svg_path(pts), "label": label, "ymax": ymax, "n_days": len(days)}
+            "line": svg_path(pts), "label": label, "ymax": ymax, "n_days": len(days), "has_quota": has_quota}
 
 
 def how_context(all_done: list[dict], facts: list[dict], n_routable: int, committed_sum: float, month: Month,

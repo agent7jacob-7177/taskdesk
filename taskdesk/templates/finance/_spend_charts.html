@@ -1,19 +1,39 @@
-{% from "finance/_macros.html" import sec, legend, stacked_svg, pbars %}
-{% if charts %}
-{% set first = charts.first.strftime("%b %-d") %}{% set last = charts.last.strftime("%b %-d") %}
-{% call sec("Metered dollars by day and project", "Bars: metered dollars a day (left axis), " ~ first ~ " to " ~ last ~ ". Line: Claude Max 7-day quota, own right axis. Bands: quota windows, reset to reset.", phone_sub="Metered dollars by project since " ~ charts.since.strftime("%b %-d") ~ ", then per quota window.") %}
-{{ legend(charts.project_legend, "quota used, 7-day window (right axis, %)", cls="desk-only") }}
-{{ stacked_svg(charts.project) }}
-<div class="phone-only"><h3 class="mini">To date, by project</h3>{{ pbars(phone.projects) }}<h3 class="mini">Per quota window</h3>{{ pbars(phone.windows) }}</div>
-{% if charts.clipped %}<p class="foot">The charts show the last four weeks; the totals and tables count every day since {{ charts.since.strftime("%b %-d") }}.</p>{% endif %}
-{% if charts.undated %}<p class="foot">{{ charts.undated }} done row{{ "" if charts.undated == 1 else "s" }} with a cost {{ "has" if charts.undated == 1 else "have" }} no done time and {{ "is" if charts.undated == 1 else "are" }} in the totals but not on the days.</p>{% endif %}
-{% endcall %}
-{% set unmeasured = how.unmeasured|map("lane_label")|join(" and ") %}
-{% call sec("The same dollars by lane", "Which way of working used the quota. The main-agent lanes, " ~ unmeasured ~ ", record cost on few rows, so their bars are a floor.", phone_sub="Metered dollars by lane. The main-agent lanes, " ~ unmeasured ~ ", record cost on few rows, so their bars are a floor.") %}
-{{ legend(charts.lane_legend, "quota used, 7-day window (right axis, %)", cls="desk-only") }}
-{{ stacked_svg(charts.lane) }}
-<div class="phone-only">{{ pbars(phone.lanes) }}</div>
-{% endcall %}
-{% else %}
-{% call sec("Metered dollars by day and project", "") %}<div class="empty-st"><b>No metered rows yet</b><span>No done row with a cost{{ " in the selected projects" if subset }}.</span></div>{% endcall %}
-{% endif %}
+{% from "finance/_macros.html" import legend %}
+
+{% macro spend_svg(c, cls) %}
+<svg class="chart sp-chart {{ cls }}" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ c.label }}">
+{% for g in c.grid %}
+<line class="gl" x1="{{ c.ml }}" x2="{{ c.right }}" y1="{{ '%.1f'|format(g.y) }}" y2="{{ '%.1f'|format(g.y) }}"/>
+<text class="ax" x="{{ c.ml - 8 }}" y="{{ '%.1f'|format(g.y + 4) }}" text-anchor="end">{% if g.usd == g.usd|int %}${{ '{:,.0f}'.format(g.usd) }}{% else %}${{ '{:,.2f}'.format(g.usd) }}{% endif %}</text>
+{% endfor %}
+{% for b in c.bars %}
+{% if b.href %}<a href="{{ b.href }}"><rect class="bar" rx="2" x="{{ '%.1f'|format(b.x) }}" y="{{ '%.1f'|format(b.y) }}" width="{{ '%.1f'|format(b.w) }}" height="{{ '%.1f'|format(b.h) }}" style="fill: {{ b.colour }}"><title>{{ b.title }}</title></rect></a>
+{% else %}<rect class="bar" rx="2" x="{{ '%.1f'|format(b.x) }}" y="{{ '%.1f'|format(b.y) }}" width="{{ '%.1f'|format(b.w) }}" height="{{ '%.1f'|format(b.h) }}" style="fill: {{ b.colour }}"><title>{{ b.title }}</title></rect>{% endif %}
+{% endfor %}
+{% for x in c.xlabels %}
+<text class="ax" x="{{ '%.1f'|format(x.x) }}" y="{{ c.height - (10 if not x.month else 22) }}" text-anchor="middle">{{ x.day }}</text>
+{% if x.month %}<text class="ax mo" x="{{ '%.1f'|format(x.x - 8) }}" y="{{ c.height - 6 }}">{{ x.month }}</text>{% endif %}
+{% endfor %}
+</svg>
+{% endmacro %}
+
+<section class="fsec sp-ch-sec">
+  <div class="sp-ch-head">
+    <div class="fh">
+      <h2>Where the quota went</h2>
+      <p>Dollars a day at API prices for the last four weeks. Each part opens its tasks.</p>
+    </div>
+    <nav class="sp-seg" aria-label="Quota chart breakdown">
+      <a href="{{ switch.project_href }}" data-text="by project"{% if switch.by != "model" %} aria-current="page"{% endif %}>by project</a>
+      <a href="{{ switch.model_href }}" data-text="by model"{% if switch.by == "model" %} aria-current="page"{% endif %}>by model</a>
+    </nav>
+  </div>
+  {% if chart %}
+  {{ legend(chart.legend) }}
+  {{ spend_svg(chart.desktop, "desk-only") }}
+  {{ spend_svg(chart.phone, "phone-only") }}
+  {% if chart.undated %}<p class="foot">{{ chart.undated }} done row{{ "" if chart.undated == 1 else "s" }} with a cost {{ "has" if chart.undated == 1 else "have" }} no done time and {{ "is" if chart.undated == 1 else "are" }} in the totals but not on the days.</p>{% endif %}
+  {% else %}
+  <div class="sp-list"><div class="sp-r"><span class="none-v">No metered rows yet{{ " in the selected projects" if subset }}.</span></div></div>
+  {% endif %}
+</section>

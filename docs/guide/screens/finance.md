@@ -12,64 +12,56 @@ The figures are computed when the page loads; no model calls are made.
 
 ## Spend
 
-The Spend view is the default page at route `/finance`. It presents a financial
-statement: cash out, metered quota use, per-project and per-lane breakdowns, and the
-ledger.
+The Spend view is the default page at route `/finance`. It answers what this month cost
+and what is paid for: cash out, metered quota use, a single daily chart by project or by
+model, the top eight projects, and monthly cash grouped into three kinds.
 
-![Spend view showing KPIs, daily charts, project and lane tables, and the cash ledger](../shots/finance-spend.png)
+![Spend view: Cash out and Metered tiles, daily quota chart with by project / by model switch, top eight projects, and monthly cash in three groups](../shots/finance-spend.png)
 
 Route `/finance` · template `taskdesk/templates/finance/spend.html` · view
-`taskdesk/views/finance.py`
+`taskdesk/views/finance.py` · data `taskdesk/finance_spend.py`
 
-**Purpose.** Show what is paid (cash) and what is used (metered) each month, broken
-down by project and by lane, with the committed cost of open work and the full cash
-ledger.
+**Purpose.** Show what is paid (cash) and what is used (metered) this month, where the
+quota went day by day over the last four weeks, which projects used it, and what is paid
+each month across subscriptions, hardware, and power.
 
 **What you see.**
 
 - **KPI strip** across the top:
   - Cash out: the monthly total from the ledger, with the number of ledger lines and
     whether electricity is an estimate.
-  - Metered: the API-equivalent dollars for the current Eastern calendar month, plus
-    the to-date total since the first costed row. A small bar chart shows the split by
-    lane.
-  - Metered divided by cash: how many times the monthly cash is spent on quota.
-  - Claude Max 7-day window: the current usage percentage, the window start, and the
-    reset time. A warning tone appears when usage exceeds 80%.
-  - Revenue: the monthly total from revenue ledger rows, or "None" if no revenue is
-    recorded.
+  - Metered: the API-equivalent dollars for the current Eastern calendar month with a
+    thin lane-mix bar, stating that it is not paid and how many times the monthly cash
+    it represents.
+  - Revenue: the monthly total from revenue ledger rows and its source; absent while no
+    revenue is recorded.
 
-- **Daily metered chart** (stacked SVG): metered dollars per day, broken down by
-  project. A line shows the 7-day quota usage (right axis). Coloured bands mark quota
-  windows. The chart shows at most four weeks; a note says when the range is clipped.
-  A second stacked chart shows the same dollars by lane.
+- **Where the quota went** (stacked daily SVG): metered dollars per day over the last
+  four weeks. A segmented switch toggles between **by project** and **by model**
+  (`?by=model`), preserving selected projects in both directions. Each bar segment opens
+  `/list` with the matching tasks.
 
-- **Projects table**: for each project, the month total, the to-date total, the per-row
-  cost, the share of the to-date total, the committed expected cost (average and P90
-  from 1,000 simulations), and the cash charged to it. A "No project" row appears when
-  some rows have no project, and a "Shared" row carries the cash not charged to one
-  project (subscription, power). The totals row sums the averages; the simulated-together row
-  gives P50 and P90 for the whole portfolio.
+- **Projects**: the first eight projects by this month's metered spend, each showing its
+  name, bar, monthly amount (linking to `/list`), and same-month cost per task. Any
+  remaining projects sit behind one closed line showing their count and combined sum.
 
-- **Lanes table**: the same columns as the projects table, but grouped by lane (way of
-  working). Cash is the subscription split by metered share on the Claude lanes, plus
-  power on Local Qwen. A "No lane" row shows domains and developer accounts.
+- **What I pay a month**: three closed groups from the ledger — **Subscriptions and
+  accounts**, **Hardware** (purchases spread over their months), and **Power** — whose
+  sums add up to the Cash out tile. Opening a group lists its items with their basis and
+  source.
 
-- **Cash ledger**: every cost and revenue item in the ledger, with its basis (how the
-  monthly amount is calculated), the monthly figure, the confidence tag, and the source
-  note. The hardware line shows no amount and says the
-  home-lab purchases are not imported yet, until the owner confirms them.
+**What you can do.** Switch between `by project` and `by model` on the daily chart, click
+any bar segment or project amount to open `/list` with matching filters, expand the
+remaining projects or any of the three cash groups, and filter by projects from the
+header dropdown. The UI is read-only: no button changes a task.
 
-**What you can do.** Every dollar figure and count is a link to `/list` with filters
-that reproduce exactly that number. The project dropdown filters all three views. The
-UI is read-only: no button changes a task. The owner writes notes and comments, and the
-agents make the changes.
+**Data.** Reads `fin_task_facts` (the SQL view) and `fin_ledger` through `FinanceStore`,
+plus UPS power readings through `taskdesk.quota`. The ledger is whole and not split by
+the project selection. Metered figures sum `cost_usd` on done rows dated by `done_at` in
+Eastern time.
 
-**Data.** Reads `fin_task_facts` (the SQL view) and `fin_ledger` through `FinanceStore`.
-The ledger is whole and not split by the project selection. The
-metered period is `cost_usd` on done rows dated by `done_at` in Eastern time.
-
-**On a phone.** The daily charts are replaced by simple percentage bars.
+**On a phone.** The tiles stack vertically and the daily chart uses a compact 4-week SVG
+with the same `by project` / `by model` switch and clickable bars.
 
 ## Risk
 
@@ -219,8 +211,9 @@ Route `/finance/usage` · template `taskdesk/templates/finance/usage.html` · vi
   six largest projects and "others"; each part links to `/list` with the matching count and sum.
 
 **Data.** Prometheus instant and range queries through the cached reader in `taskdesk/quota.py` (60 s cache, 2 s
-timeout), and `fin_task_facts` for "Where the week went". Subscriptions moved to Spend (`/finance`), below the cash
-ledger. `GET /api/usage` returns the same quota and subscription figures as JSON for desktop clients.
+timeout), and `fin_task_facts` for "Where the week went". `GET /api/usage` returns the same quota and subscription
+figures as JSON for desktop clients via `finance_usage.subscriptions()`; Spend displays active subscriptions under
+Subscriptions and accounts in What I pay a month.
 
 ## Efficiency
 
