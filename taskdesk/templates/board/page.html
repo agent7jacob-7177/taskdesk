@@ -2,8 +2,9 @@
 {% from "components/icons.html" import icon %}
 {% block title %}Board{% endblock %}
 {% block head %}
-  <link rel="stylesheet" href="/static/css/board.css">
-  <script src="/static/js/board.js" defer></script>
+  {# ?v=2 drops copies cached before /static asked browsers to revalidate; no need to raise it again #}
+  <link rel="stylesheet" href="/static/css/board.css?v=2">
+  <script src="/static/js/board.js?v=2" defer></script>
 {% endblock %}
 {% block content %}
 <header class="topbar">

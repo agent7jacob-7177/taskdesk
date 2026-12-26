@@ -17,6 +17,15 @@ def test_static_files_are_served():
         assert client.get("/static/css/placeholder.css").status_code == 200
 
 
+def test_static_files_are_revalidated():
+    client = TestClient(create_app())
+    first = client.get("/static/css/board.css")
+    assert first.headers["cache-control"] == "no-cache"
+    again = client.get("/static/css/board.css", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == "no-cache"
+
+
 def test_no_api_docs_exposed():
     with TestClient(create_app()) as client:
         assert client.get("/docs").status_code == 404
