@@ -89,7 +89,7 @@ def wiki_index(request: Request, all: str = "") -> Response:
     return response
 
 
-def _qmd_results(root: Path, hits: list[dict], show_all: bool) -> list[dict]:
+def _qmd_results(root: Path, hits: list[dict], show_all: bool, query: str = "") -> list[dict]:
     """QMD names files '<collection>/<path>' (maybe behind qmd://). Keep those that are visible pages here."""
     results, seen = [], set()
     for hit in hits:
@@ -101,7 +101,8 @@ def _qmd_results(root: Path, hits: list[dict], show_all: bool) -> list[dict]:
             if rel not in seen and wiki.visible(rel, show_all):
                 seen.add(rel)
                 text = wiki.read_text(real)
-                results.append({"path": rel, "snippet": wiki.plain(hit["snippet"]), "href": wiki.wiki_url(rel),
+                results.append({"path": rel, "snippet": wiki.snippet_parts(wiki.plain(hit["snippet"]), query),
+                                "href": wiki.wiki_url(rel),
                                 "title": wiki.title_of(text or "", posixpath.basename(rel))})
             break
     return results
@@ -120,7 +121,7 @@ def wiki_search(request: Request, q: str = "", all: str = "") -> Response:
             settings = request.app.state.settings
             hits = qmd.search(settings.qmd_url, query, limit=20, timeout=_QMD_TIMEOUT,
                               collections=settings.qmd_all_collections if show_all else ())
-            results, backend = _qmd_results(root, hits, show_all), "QMD"
+            results, backend = _qmd_results(root, hits, show_all, query), "QMD"
         except qmd.QmdError as exc:
             log.warning("QMD search failed, scanning the files instead: %s", exc)
             results, backend = wiki.scan(root, query, show_all), "file scan"

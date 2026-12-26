@@ -64,14 +64,29 @@ def _post(url: str, message: dict, session: str | None, deadline: float) -> tupl
         conn.close()
 
 
+_META_RE = re.compile(
+    r"^(?:Goal|Status|Priority|Associated Skill/Workflow|Keywords|Created|Updated):",
+    re.IGNORECASE,
+)
+_TABLE_SEP_RE = re.compile(r"^\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$")
+
+
 def _clean(snippet: str) -> str:
     """QMD numbers the snippet's lines and starts with a diff-style '@@' line; show only the text."""
     lines = []
     for line in snippet.splitlines():
         line = re.sub(r"^\d+: ?", "", line).strip()
-        if line and not line.startswith(("@@ ", "# 📊")) and line != "---":
+        if not line or line.startswith(("@@ ", "# 📊")) or line == "---":
+            continue
+        if _META_RE.match(line) or _TABLE_SEP_RE.match(line):
+            continue
+        line = re.sub(r"^#{1,6}\s+", "", line)
+        line = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", line)
+        if "|" in line:
+            line = " ".join(line.replace("|", " ").split())
+        if line:
             lines.append(line)
-    return " ".join(lines)[:240]
+    return " ".join(lines)
 
 
 def search(url: str, text: str, limit: int = 20, timeout: float = 5.0,

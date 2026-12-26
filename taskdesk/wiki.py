@@ -100,10 +100,85 @@ def title_of(text: str, fallback: str) -> str:
     return fallback
 
 
-def plain(line: str) -> str:
-    """A search snippet without link, code and bold marks."""
-    line = re.sub(r"!?\[([^\]]*)\]\([^)]*\)?", r"\1", line)
-    return line.replace("`", "").replace("**", "")
+_META_RE = re.compile(
+    r"^(?:Goal|Status|Priority|Associated Skill/Workflow|Keywords|Created|Updated):",
+    re.IGNORECASE,
+)
+_TABLE_SEP_RE = re.compile(r"^\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$")
+
+
+def plain(text: str) -> str:
+    """A search snippet without metadata lines, table separators, heading/list/table/link/code/bold marks."""
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line == "---" or _META_RE.match(line) or _TABLE_SEP_RE.match(line):
+            continue
+        line = re.sub(r"^#{1,6}\s+", "", line)
+        line = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", line)
+        if "|" in line:
+            line = " ".join(line.replace("|", " ").split())
+        line = re.sub(r"!?\[([^\]]*)\]\([^)]*\)?", r"\1", line)
+        line = line.replace("`", "").replace("**", "")
+        if line:
+            lines.append(line)
+    return " ".join(lines)
+
+
+def _match_pattern(query: str) -> re.Pattern[str] | None:
+    words = sorted({w for w in query.split() if w}, key=len, reverse=True)
+    if not words:
+        return None
+    return re.compile("|".join(r"(?<!\w)" + re.escape(w) for w in words), re.IGNORECASE)
+
+
+def snippet_parts(text: str, query: str, max_len: int = 240) -> list[tuple[str, bool]]:
+    """Build a snippet of at most max_len chars around the first match, cut at word ends, as (text, is_match) parts."""
+    text = " ".join(text.split())
+    if not text:
+        return []
+    pattern = _match_pattern(query)
+    match = pattern.search(text) if pattern else None
+    if match:
+        budget = max_len - 2  # reserve space for leading/trailing "…"
+        start = max(0, match.start() - 80)
+        end = min(len(text), start + budget)
+        if end == len(text) and end - start < budget:
+            start = max(0, end - budget)
+        if start > 0 and not text[start].isspace() and not text[start - 1].isspace():
+            ws = text.find(" ", start, match.start())
+            if ws != -1:
+                start = ws + 1
+        if end < len(text) and not text[end - 1].isspace() and not text[end].isspace():
+            ws = text.rfind(" ", match.end(), end)
+            if ws != -1:
+                end = ws
+        window = text[start:end].strip()
+        if start > 0:
+            window = "…" + window
+        if end < len(text):
+            window = window + "…"
+    else:
+        budget = max_len - 1
+        end = min(len(text), budget)
+        if end < len(text) and not text[end - 1].isspace() and not text[end].isspace():
+            ws = text.rfind(" ", 0, end)
+            if ws != -1:
+                end = ws
+        window = text[:end].strip() + ("…" if end < len(text) else "")
+
+    if not pattern:
+        return [(window, False)]
+    parts: list[tuple[str, bool]] = []
+    pos = 0
+    for m in pattern.finditer(window):
+        if m.start() > pos:
+            parts.append((window[pos:m.start()], False))
+        parts.append((m.group(0), True))
+        pos = m.end()
+    if pos < len(window):
+        parts.append((window[pos:], False))
+    return parts
 
 
 # -- URLs --------------------------------------------------------------------------------------
@@ -394,10 +469,8 @@ def scan(root: Path, query: str, show_all: bool = False, limit: int = 50) -> lis
             continue
         shown = plain(line)
         line = shown if needle in shown.casefold() else line  # the match may sit in a link target
-        start = max(line.casefold().find(needle) - 80, 0)
-        snippet = ("…" if start else "") + line[start:start + 240]
-        found.append({"path": rel, "title": title_of(text, posixpath.basename(rel)), "snippet": snippet,
-                      "href": wiki_url(rel)})
+        found.append({"path": rel, "title": title_of(text, posixpath.basename(rel)),
+                      "snippet": snippet_parts(line, query), "href": wiki_url(rel)})
         if len(found) >= limit:
             break
     return found

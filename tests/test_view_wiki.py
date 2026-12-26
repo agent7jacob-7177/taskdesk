@@ -312,7 +312,7 @@ def test_search_through_qmd(client, fake_qmd):
     page = get(client, "/wiki/search?q=needle")
     assert "answered by QMD" in page
     assert results(page) == [("/wiki/guides/guide.md", "The Guide"), ("/wiki/guides/other.md", "Other page")]
-    assert "<p>Goal: &lt;i&gt;x&lt;/i&gt;</p>" in page and "@@" not in page
+    assert "<p>Goal: &lt;i&gt;x&lt;/i&gt;</p>" not in page and "@@" not in page
     assert [m["method"] for m, _ in fake_qmd.seen] == ["initialize", "notifications/initialized", "tools/call"]
     assert [s for _, s in fake_qmd.seen] == [None, "s-1", "s-1"]
     arguments = fake_qmd.seen[-1][0]["params"]["arguments"]
@@ -345,7 +345,7 @@ def test_a_slow_qmd_falls_back_to_the_scan(client, fake_qmd, monkeypatch):
 def test_scan_when_qmd_is_down(client):
     page = get(client, "/wiki/search?q=needle")
     assert "answered by file scan" in page and OUTSIDE not in page
-    assert "Needle in the haystack. &lt;script&gt;" in page
+    assert "<mark>Needle</mark> in the haystack. &lt;script&gt;" in page
     everything = [href for href, _ in results(get(client, "/wiki/search?q=needle&all=1"))]
     assert everything == ["/wiki/00_Raw_Sources/raw.md", "/wiki/_Archive/old.md", "/wiki/guides/guide.md",
                           "/wiki/guides/other.md"]
@@ -353,8 +353,8 @@ def test_scan_when_qmd_is_down(client):
 
 def test_snippets_are_plain_text(client, root):
     (root / "notes/links.md").write_text("# L\n\n- [Quokka **guide**](./a.md) on `quokka`\n- [x](./wombat.md)\n")
-    assert "<p>- Quokka guide on quokka</p>" in get(client, "/wiki/search?q=quokka")
-    assert "<p>- [x](./wombat.md)</p>" in get(client, "/wiki/search?q=wombat")  # only the target matches
+    assert "<p><mark>Quokka</mark> guide on <mark>quokka</mark></p>" in get(client, "/wiki/search?q=quokka")
+    assert "<p>- [x](./<mark>wombat</mark>.md)</p>" in get(client, "/wiki/search?q=wombat")  # only the target matches
 
 
 def test_scan_stops_at_50(client, root):
@@ -474,3 +474,64 @@ def test_mermaid_scripts_loaded_only_when_needed_and_csp_unchanged(client, root)
     assert '<script src="/static/vendor/mermaid.min.js" defer></script>' in html
     assert '<script src="/static/js/wiki.js" defer></script>' in html
     assert '<pre class="mermaid">graph LR\n  A --&gt; B\n</pre>' in html
+
+
+def test_clean_and_plain_strip_markdown_and_metadata():
+    from taskdesk import wiki
+    raw = (
+        "1: @@ -1,5 +1,5 @@\n"
+        "2: Goal: ship it\n"
+        "3: Status: Done\n"
+        "4: Priority: High\n"
+        "5: Associated Skill/Workflow: deploy\n"
+        "6: Keywords: alpha, beta\n"
+        "7: Created: 2026-01-01\n"
+        "8: Updated: 2026-01-02\n"
+        "9: ### Heading text\n"
+        "10: - bullet item\n"
+        "11: | col1 | col2 |\n"
+        "12: |---|---|\n"
+        "13: | val1 | val2 |\n"
+    )
+    cleaned = qmd._clean(raw)
+    assert cleaned == "Heading text bullet item col1 col2 val1 val2"
+    assert wiki.plain(cleaned) == "Heading text bullet item col1 col2 val1 val2"
+
+
+def test_snippet_parts_word_bounds_middle_and_no_match():
+    from taskdesk import wiki
+    prefix = " ".join(f"word{i:02d}" for i in range(40))
+    suffix = " ".join(f"tail{i:02d}" for i in range(40))
+    text = f"{prefix} needle {suffix}"
+
+    parts = wiki.snippet_parts(text, "needle")
+    joined = "".join(t for t, _ in parts)
+    assert len(joined) <= 240
+    assert joined.startswith("…") and joined.endswith("…")
+    assert not joined[1].isspace() and not joined[-2].isspace()
+    assert ("needle", True) in parts
+
+    no_match = wiki.snippet_parts(text, "missing")
+    joined_no = "".join(t for t, _ in no_match)
+    assert len(joined_no) <= 240
+    assert joined_no.startswith("word00 ") and joined_no.endswith("…")
+    assert all(not is_m for _, is_m in no_match)
+
+
+def test_search_hostile_text_and_regex_query_escaped(client, root):
+    (root / "notes" / "hostile.md").write_text(
+        "# H\n\nPrefix <script>alert(1)</script> <img onerror=alert(2)> a(b[ match\n"
+    )
+    page = get(client, "/wiki/search?q=a(b[")
+    assert "<script>" not in page
+    assert "<img onerror" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "&lt;img onerror=alert(2)&gt;" in page
+    assert "<mark>a(b[</mark>" in page
+
+
+def test_search_first_20_results_label(client, root):
+    for i in range(20):
+        (root / "notes" / f"twenty_{i:02}.md").write_text("# T\n\nquorum\n")
+    page = get(client, "/wiki/search?q=quorum")
+    assert "first 20 results" in page
