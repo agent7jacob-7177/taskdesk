@@ -125,7 +125,7 @@ def predicted(results: list[dict], review: bool) -> dict:
     return out
 
 
-def context(store: FinanceStore, sel: list[str] | None, *, lanes: Lanes, kind: str | None = None) -> dict:
+def context(store: FinanceStore, sel: list[str] | None, now=None, *, lanes: Lanes, kind: str | None = None) -> dict:
     review = kind == "reviews"
     return {
         "ready": True, "subtitle": "Efficiency: success and time together, per model and size.",

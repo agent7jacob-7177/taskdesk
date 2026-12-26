@@ -1,0 +1,22 @@
+{% from "finance/_macros.html" import sec, none_v %}
+{% call sec("Taking longer than usual", "Started tasks past the time nine in ten such tasks need: number, title, time so far, usual limit. \"Nothing takes longer than usual\" when empty.") %}
+{% if started %}
+<div class="tbl fx fin-started">
+<table class="tbl fx">
+<thead><tr><th>Task</th><th>Worker</th><th>Time so far</th><th>Usual limit</th></tr></thead>
+<tbody>
+{% for s in started %}
+<tr>
+<td><a href="/task/{{ s.id }}">{{ s.title }}</a></td>
+<td>{{ s.worker }}</td>
+<td>{{ "%.1f"|format(s.hours) }} h</td>
+<td>{{ "%.1f"|format(s.p90) }} h</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-st"><b>Nothing takes longer than usual</b><span>All started tasks are within their usual limit.</span></div>
+{% endif %}
+{% endcall %}

@@ -47,9 +47,9 @@ def test_base_renders_the_shell():
     assert re.search(r'<a class="navlink" href="/tasks" aria-current="page">', html)
     assert not re.search(r'href="/live" aria-current', html)
     assert re.findall(r'<a class="navlink" href="([^"]+)"', html) == [
-        "/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
+        "/live", "/finance/planned", "/calendar", "/tasks", "/wiki"] * 2
     assert html.count('<details class="menu navmore">') == 2
-    for label in ("Money", "Spend", "Risk", "Paths", "Efficiency", "System", "Scheduled jobs", "Grafana", "Appearance"):
+    for label in ("Money", "Spend", "Planned", "Efficiency", "System", "Scheduled jobs", "Grafana", "Appearance"):
         assert label in html
     for href in ("/list", "/projects"):  # moved into Tasks switcher in B6
         assert f'<a href="{href}">' not in html
@@ -86,10 +86,10 @@ def test_base_without_user_or_grafana_has_no_logout_or_link():
 
 
 def test_nav_items_and_section_mapping():
-    assert [i["label"] for i in ui.NAV_ITEMS] == ["Live", "Usage", "Calendar", "Tasks", "Wiki", "More"]
-    assert [i["href"] for i in ui.NAV_ITEMS] == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki", None]
+    assert [i["label"] for i in ui.NAV_ITEMS] == ["Live", "Planned", "Calendar", "Tasks", "Wiki", "More"]
+    assert [i["href"] for i in ui.NAV_ITEMS] == ["/live", "/finance/planned", "/calendar", "/tasks", "/wiki", None]
     expected = {
-        "graph": "live", "usage": "usage", "calendar": "calendar",
+        "graph": "live", "planned": "planned", "calendar": "calendar",
         "tasks": "tasks", "board": "tasks", "list": "tasks", "projects": "tasks",
         "wiki": "wiki", "finance": "more", "scheduled": "more", None: None, "other": None,
     }
@@ -98,9 +98,9 @@ def test_nav_items_and_section_mapping():
     for sec in ("finance", "scheduled"):
         html = render("base.html", **{**SHELL, "section": sec})
         assert re.search(r'<summary class="navlink" aria-current="page">.*?<span>More</span>', html, re.S)
-    usage_html = render("base.html", **{**SHELL, "section": "usage"})
-    assert re.search(r'<a class="navlink" href="/finance/usage" aria-current="page">', usage_html)
-    assert not re.search(r'<summary class="navlink" aria-current="page">', usage_html)
+    planned_html = render("base.html", **{**SHELL, "section": "planned"})
+    assert re.search(r'<a class="navlink" href="/finance/planned" aria-current="page">', planned_html)
+    assert not re.search(r'<summary class="navlink" aria-current="page">', planned_html)
 
 
 def test_base_tasks_badge_and_screen_reader_text():

@@ -1,0 +1,118 @@
+/* Finance, Planned (task 2797) */
+
+/* Summary line */
+.fin-planned .fin-sub { font-size: 1.1rem; margin-bottom: 1rem; }
+
+/* Committed cost table */
+.fin-comm .tbl { margin-bottom: 1rem; }
+.fin-comm .tbl th, .fin-comm .tbl td { padding: 0.5rem 0.75rem; }
+.fin-comm .tbl td:first-child { font-weight: 600; }
+.fin-comm .tbl .foot { font-weight: 700; }
+
+/* Started tasks table */
+.fin-started .tbl { margin-bottom: 1rem; }
+.fin-started .tbl th, .fin-started .tbl td { padding: 0.5rem 0.75rem; }
+.fin-started .tbl td:first-child { font-weight: 500; }
+
+/* Ladder table */
+.fin-ladder .tbl { margin-bottom: 1rem; }
+.fin-ladder .tbl th, .fin-ladder .tbl td { padding: 0.5rem 0.75rem; }
+.fin-ladder .size-tag {
+    display: inline-block;
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--bg-3);
+    color: var(--fg-2);
+}
+.fin-ladder .thin { color: var(--fg-3); font-style: italic; }
+
+/* Suggestions */
+.sugs { margin-bottom: 1rem; }
+.sug {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+}
+.sug .sn {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--fg-3);
+    min-width: 2rem;
+}
+.sug .sb { flex: 1; }
+.sug .skey {
+    font-size: 0.85rem;
+    color: var(--fg-3);
+    font-weight: 400;
+}
+.sug h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.sug p { margin: 0 0 0.5rem; }
+.sug .sm {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    color: var(--fg-2);
+    margin-bottom: 0.5rem;
+}
+.sug .sm .num {
+    font-weight: 600;
+    color: var(--fg-1);
+}
+.sug .sm .conf { font-weight: 600; }
+.sug .sm .conf.high { color: var(--green); }
+.sug .sm .conf.med { color: var(--amber); }
+.sug .sm .conf.low { color: var(--red); }
+.sug .apply {
+    font-size: 0.85rem;
+    color: var(--fg-2);
+    padding: 0.5rem;
+    background: var(--bg-3);
+    border-radius: 0.25rem;
+}
+.sug .apply code {
+    font-family: var(--mono);
+    font-weight: 600;
+}
+
+/* Comment box */
+.comment-box {
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+.comment-box h3.mini { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.comment-box p.foot { margin: 0; font-size: 0.85rem; color: var(--fg-2); }
+.comment-box .comments { margin-top: 0.5rem; }
+
+/* None value */
+.none-v { color: var(--fg-3); font-style: italic; }
+
+/* Empty state */
+.empty-st {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    color: var(--fg-2);
+}
+.empty-st b { white-space: nowrap; }
+
+/* Responsive */
+@media (max-width: 768px) {
+    .fin-comm .tbl,
+    .fin-started .tbl,
+    .fin-ladder .tbl {
+        font-size: 0.85rem;
+    }
+    .sug .sm { flex-direction: column; gap: 0.25rem; }
+}

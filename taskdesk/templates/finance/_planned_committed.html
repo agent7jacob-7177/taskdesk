@@ -1,0 +1,29 @@
+{% from "finance/_macros.html" import sec, money %}
+{% set cm = committed %}
+{% call sec("What the open work will use", "Per project the expected amount and the most it is likely to be, and its number of tasks. Projects that use nothing share one line.") %}
+{% if cm.bars %}
+<div class="tbl fx fin-comm">
+<table class="tbl fx">
+<thead><tr><th>Project</th><th>Expected</th><th>Most likely</th><th>Tasks</th></tr></thead>
+<tbody>
+{% for b in cm.bars %}
+<tr>
+<td>{{ b.key or "No project" }}</td>
+<td>{{ money(b.expected) }}</td>
+<td>{{ money(b.likely) }}</td>
+<td>{{ b.rows }}</td>
+</tr>
+{% endfor %}
+<tr class="foot">
+<td><b>All projects</b></td>
+<td><b>{{ money(cm.total.expected) }}</b></td>
+<td><b>{{ money(cm.total.likely) }}</b></td>
+<td><b>{{ cm.total.rows }}</b></td>
+</tr>
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-st"><b>Nothing committed</b><span>No open routable tasks.</span></div>
+{% endif %}
+{% endcall %}

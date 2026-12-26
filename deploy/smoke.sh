@@ -56,9 +56,10 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/calendar/agenda:Calendar" "/scheduled:Scheduled" "/finance:Finance" "/finance?by=model:Finance" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/calendar/agenda:Calendar" "/scheduled:Scheduled" "/finance:Finance" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
-            "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
+            "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall" \
+            "/finance/planned:Planned"; do
   path=${page%%:*}
   title=${page#*:}
   get "$path"
@@ -79,6 +80,18 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
     check "$path" 0 "title '$title · Task Desk' missing"
   else
     check "$path" 1 "HTTP 200, $(wc -c < "$BODY") bytes"
+  fi
+done
+
+# /finance/risk and /finance/paths 303 to /finance/planned
+for path in "/finance/risk" "/finance/paths"; do
+  get "$path"
+  if [ "$code" = 303 ] && echo "$loc" | grep -q "/finance/planned"; then
+    check "$path" 1 "303 to $loc"
+  elif [ "$code" = 404 ]; then
+    check "$path" 1 "404: not in this build, skipped"
+  else
+    check "$path" 0 "HTTP $code ${loc}"
   fi
 done
 

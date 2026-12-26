@@ -29,14 +29,20 @@ ROWS = {"agent_tasks": 161, "agent_task_events": 462, "agent_task_deps": 7, "age
         "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1, "resources": 5}
 
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
-SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
-           "/graph/now", "/graph/clock", "/graph/clock/wall", "/calendar",
-           f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/calendar/agenda", "/scheduled", "/scheduled/{job}",
-           "/finance",
-           "/finance/risk", "/finance/paths", "/task/{task}/attachments", "/notes/task/{task}",
-           "/notes/project/{project}"]
+SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects",
+           "/project/{project}", "/graph/now", "/graph/clock", "/graph/clock/wall", "/calendar",
+           f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/calendar/agenda", "/scheduled",
+           "/scheduled/{job}", "/finance", "/finance/planned",
+           "/task/{task}/attachments", "/notes/task/{task}", "/notes/project/{project}"]
 # What only Prometheus can give (README.md "What SQL cannot give").
-NEEDS_PROMETHEUS = {"/finance/risk": ["No quota reading"], "/finance/paths": ["No quota reading"]}
+NEEDS_PROMETHEUS = {
+    "/finance/planned": [
+        "Nothing committed",
+        "No sizes with data",
+        "Nothing takes longer than usual",
+        "No suggestions",
+    ],
+}
 
 
 @pytest.fixture(scope="module")
@@ -224,8 +230,7 @@ def test_screen_has_no_empty_state(client, template):
     ("/notes/project/{project}", ["Testers asked for a way to print"]),
     ("/calendar/agenda", ["Overdue", "Release status report"]),
     ("/scheduled", ["the host is asleep", "2 failed in a row", "Calendar · Agenda"]),
-    ("/finance/risk", ["Before Dec 14", "After Dec 14"]),
-    ("/finance/paths", ["route-S-local", "apply sets label"]),
+    ("/finance/planned", ["route-S-local"]),
 ])
 def test_screen_shows(client, template, texts):
     shown = plain(page(client, template))

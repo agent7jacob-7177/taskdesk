@@ -172,12 +172,6 @@ def test_thin_is_the_same_in_the_grid_and_the_table(world, readings):
     assert any(table.values()) and not all(table.values())
 
 
-def test_thin_cells_are_italic_in_both_places(client_html):
-    html = client_html("/finance/risk")
-    assert html.count("thin data") >= 2 * 2  # a chip in the grid and one in the table for each thin cell
-    assert '<em class="bl"' in html
-
-
 # ---------------------------------------------------------------- P90 ticks
 def curve(lane, p90, n=10):
     return finance.Curve(lane, ((0.0, 1.0),), p90 / 2, p90, n, 0)
@@ -357,28 +351,6 @@ def client_html(client):
         assert r.status_code == 200, r.text
         return r.text
     return get
-
-
-def test_page_renders(client):
-    html = client.get("/finance/risk").text
-    for title in ("Rate manual", "Committed cost", "Quota risk", "Time to done", "Sizing check", "Practice change",
-                  "Full rate table", "Lane table", "Started rows past their lane’s P90", "How this is computed",
-                  "All projects, simulated together"):
-        assert title in html, title
-    assert "being built" not in html
-    assert "/static/css/finance_risk.css" in html
-    assert 'class="gauge"' in html and "fan" in html
-    # the fan chart has tooltips, not links: nothing inside it points anywhere
-    fan = html[html.index('class="chart desk-only fan"'):]
-    fan = fan[:fan.index("</svg>")]
-    assert "<a " not in fan and "<title>" in fan
-
-
-def test_page_subset(client):
-    html = client.get("/finance/risk?project=alpha&project=beta").text
-    assert "Books is not in the selected projects" in html
-    assert "Fleet-wide" in html
-    assert client.get("/finance/risk?project=books&project=beta").status_code == 200
 
 
 def test_css_has_no_hex_colours_and_no_literals():

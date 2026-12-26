@@ -1,0 +1,23 @@
+{% from "finance/_macros.html" import sec, money, none_v %}
+{% call sec("Who gets a task first", "The rule by size, one line each: where it goes first, right first time, expected cost, the cost with the next model alone, open tasks now. \"few tasks so far\" where the numbers are thin.") %}
+{% if ladder %}
+<div class="tbl fx fin-ladder">
+<table class="tbl fx">
+<thead><tr><th>Size</th><th>First</th><th>Expected cost</th><th>Next model</th><th>Open tasks</th></tr></thead>
+<tbody>
+{% for l in ladder %}
+<tr>
+<td><span class="size-tag">{{ l.size }}</span></td>
+<td>{{ l.target_name }}{% if l.thin %} <small class="thin">few tasks so far</small>{% endif %}</td>
+<td>{{ money(l.expected_cost) }}</td>
+<td>{{ money(l.next_model_cost) }}</td>
+<td>{{ l.open_tasks }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-st"><b>No sizes with data</b><span>Not enough done rows to show the ladder.</span></div>
+{% endif %}
+{% endcall %}

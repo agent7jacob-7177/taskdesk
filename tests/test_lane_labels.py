@@ -41,8 +41,7 @@ PAGES = ["/board", "/board/columns", "/board?assignee=beta", "/list", "/list?ass
          "/graph/clock?window=1h", "/graph/clock/wall", "/graph/clock/wall/live", "/calendar", "/calendar?lane=beta",
          "/calendar?lane=alpha", f"/calendar/week/{TODAY}", f"/calendar/week/{TODAY}?lane=alpha",
          f"/calendar/day/{TODAY}", "/calendar/agenda", "/calendar/agenda?lane=beta", "/scheduled", "/finance",
-         "/finance/risk", "/finance/paths", "/finance/usage",
-         "/finance/efficiency"]
+         "/finance/planned", "/finance/efficiency"]
 
 
 @pytest.fixture(scope="module")
@@ -169,7 +168,7 @@ def test_the_live_data_names_lanes_by_label(client, renamed):
 
 
 @pytest.mark.parametrize("url", ["/board", "/list", "/calendar", "/graph/clock", "/graph/clock/wall",
-                                 "/finance/paths"])
+                                 "/finance/planned"])
 def test_the_pages_do_show_the_new_labels(client, url):
     """The check above means nothing on a page that shows no lane at all."""
     text = " ".join(Shown(client.get(url).text).texts)

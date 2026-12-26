@@ -51,7 +51,7 @@ _md = MarkdownIt("commonmark", {"html": False, "linkify": False, "typographer": 
 # its own, it is the menu.
 NAV_ITEMS = (
     {"key": "live", "href": "/live", "label": "Live", "icon": "live", "sections": ("graph",)},
-    {"key": "usage", "href": "/finance/usage", "label": "Usage", "icon": "usage", "sections": ("usage",)},
+    {"key": "planned", "href": "/finance/planned", "label": "Planned", "icon": "planned", "sections": ("planned",)},
     {"key": "calendar", "href": "/calendar", "label": "Calendar", "icon": "calendar", "sections": ("calendar",)},
     {"key": "tasks", "href": "/tasks", "label": "Tasks", "icon": "tasks",
      "sections": ("tasks", "board", "list", "projects")},
@@ -62,7 +62,7 @@ NAV_ITEMS = (
 # What the More menu holds: (group, ((label, address), ...)). Grafana (when configured) joins System, and the
 # theme switch and Sign out make up Appearance, in base.html.
 MORE_GROUPS = (
-    ("Money", (("Spend", "/finance"), ("Risk", "/finance/risk"), ("Paths", "/finance/paths"),
+    ("Money", (("Spend", "/finance"), ("Planned", "/finance/planned"),
                ("Efficiency", "/finance/efficiency"))),
     ("System", (("Scheduled jobs", "/scheduled"),)),
 )

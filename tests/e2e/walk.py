@@ -198,7 +198,7 @@ with sync_playwright() as p:
           hrefs == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki", None], hrefs)
     # task 1592: the Finance switcher keeps its box on its views (task 2713: Usage is not one of them)
     boxes = {}
-    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths"),
+    for path, name in (("/finance", "Spend"), ("/finance/planned", "Planned"),
                        ("/finance/efficiency", "Efficiency")):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".fviews").bounding_box()
@@ -207,7 +207,7 @@ with sync_playwright() as p:
         check(f"finance {path}: projects menu is left of the switcher",
               pg.locator("#finance-projects").count() == 0 or
               pg.locator("#finance-projects").bounding_box()["x"] < bb["x"])
-    check("finance switcher keeps its box across Spend, Risk and Paths", len(set(boxes.values())) == 1, boxes)
+    check("finance switcher keeps its box across Spend, Planned and Efficiency", len(set(boxes.values())) == 1, boxes)
     pg.goto(BASE + "/graph/now"); pg.wait_for_timeout(1800)
     check("main agent now: switcher marks the view", pg.locator('.gviews a[aria-current="page"]').inner_text() == f"{MAIN_NAME} now")
     check("main agent now: rail renders", pg.locator("svg.frail").count() == 1 and pg.locator("svg.frail .fecg").count() == 2)
@@ -643,9 +643,9 @@ with sync_playwright() as p:
     check("calendar past day: count = /list total it links to", list_total(cp) == n_cal, (n_cal, list_total(cp), href))
     cp.close()
 
-    # 12. Finance (tasks 1592-1595, 2507): Spend, Risk, Paths, Usage, Efficiency — dark desktop & phone, light desktop, switcher position,
+    # 12. Finance (tasks 1592-1595, 2507, 2797): Spend, Planned, Usage, Efficiency — dark desktop & phone, light desktop, switcher position,
     #     phone overflow, drill-down /list counts, comments panel
-    VIEWS = (("spend", "/finance"), ("risk", "/finance/risk"), ("paths", "/finance/paths"), ("usage", "/finance/usage"),
+    VIEWS = (("spend", "/finance"), ("planned", "/finance/planned"), ("usage", "/finance/usage"),
              ("efficiency", "/finance/efficiency"))
     for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
         fp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
@@ -726,9 +726,9 @@ with sync_playwright() as p:
         check("finance spend: choosing projects keeps ?by=model",
               "by=model" in dp.url and "project=" in dp.url, dp.url)
 
-    # comments panel on Paths: a textarea inside /notes/task/1584 is visible
-    dp.goto(BASE + "/finance/paths"); dp.wait_for_timeout(2000)
-    check("finance paths: comments panel loads (#1584's thread; the walk never types in it)",
+    # comments panel on Planned: a textarea inside /notes/task/1584 is visible
+    dp.goto(BASE + "/finance/planned"); dp.wait_for_timeout(2000)
+    check("finance planned: comments panel loads (#1584's thread; the walk never types in it)",
           dp.locator(".comments textarea[name=body]").count() >= 1 and
           dp.locator(".comments textarea[name=body]").first.is_visible())
 

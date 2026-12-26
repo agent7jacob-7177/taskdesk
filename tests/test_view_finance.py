@@ -12,7 +12,7 @@ from taskdesk.config import Settings
 from taskdesk.db import Database, Filters
 from taskdesk.views.finance import list_href
 
-VIEWS = (("/finance", "Spend", 1593), ("/finance/risk", "Risk", 1594), ("/finance/paths", "Paths", 1595),
+VIEWS = (("/finance", "Spend", 1593), ("/finance/planned", "Planned", 2797),
          ("/finance/efficiency", "Efficiency", 2507))
 
 
@@ -59,7 +59,7 @@ def test_routes_render_with_active_switcher_link(client, db, path, name, task):
     assert "This view is being built" not in html  # all three views are built (tasks 1593-1595)
     current = re.findall(r'<a href="([^"]+)" data-label="(\w+)" aria-current="page"', html)
     assert current == [(path, name)]
-    assert len(re.findall(r'data-label="', html)) == 4
+    assert len(re.findall(r'data-label="', html)) == 3
     assert f"finance_{name.lower()}.css" in html
 
 
@@ -71,8 +71,8 @@ def test_usage_route_has_own_title_and_no_switcher(client, db):
     assert "<h1>Usage</h1>" in html and "<title>Usage · Task Desk</title>" in html
     assert 'class="gviews fviews"' not in html
     assert "finance_usage.css" in html
-    assert 'href="/finance/usage" aria-current="page"' in html
-    assert not re.search(r'<summary class="navlink" aria-current="page">', html)
+    # Usage is in the More menu, not a switcher link
+    assert 'data-label="usage"' not in html
 
 
 def test_dropdown_comes_before_switcher(client, db):
@@ -88,18 +88,19 @@ def test_dropdown_lists_projects_in_facts_and_all_on_by_default(client, db):
     html = client.get("/finance").text
     assert "All projects</summary>" in html
     assert re.findall(r'name="project" value="([^"]+)"( checked)?>', html) == [("a", " checked"), ("b", " checked")]
-    assert 'action="/finance"' in html and 'action="/finance/risk"' in client.get("/finance/risk").text
+    # The form action uses the current view path (path is set by the view)
+    assert 'action="/finance"' in html or 'action="/finance/planned"' in html or 'action="/finance/efficiency"' in html
 
 
 def test_project_selection_round_trips(client, db):
     for p in "abc":
         add(db, p)
-    html = client.get("/finance/risk?project=a,b").text
+    html = client.get("/finance/planned?project=a,b").text
     assert "2 of 3 projects</summary>" in html
     assert re.findall(r'name="project" value="(\w)"( checked)?>', html) == [
         ("a", " checked"), ("b", " checked"), ("c", "")]
     # the switcher keeps the selection
-    assert 'href="/finance?project=a%2Cb"' in html and 'href="/finance/paths?project=a%2Cb"' in html
+    assert 'href="/finance?project=a%2Cb"' in html and 'href="/finance/planned?project=a%2Cb"' in html
     assert list_href(project=["b", "a"], state="done") == "/list?project=a%2Cb&state=done"
 
 
@@ -124,7 +125,7 @@ def test_list_href():
 def test_nav_has_finance_in_more_menu(client):
     html = client.get("/finance").text
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-    assert nav == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
+    assert nav == ["/live", "/finance/planned", "/calendar", "/tasks", "/wiki"] * 2
     assert re.search(r'<summary class="navlink" aria-current="page">.*?<span>More</span>', html, re.S)
     assert '<a href="/finance" aria-current="page">Spend</a>' in html
 

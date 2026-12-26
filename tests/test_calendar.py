@@ -342,10 +342,10 @@ def test_page_has_no_forms_or_write_links(client, db):
     assert client.post("/api/calendar").status_code == 405
 
 
-def test_nav_has_calendar_between_usage_and_tasks(client):
+def test_nav_has_calendar_between_planned_and_tasks(client):
     html = page(client, "/calendar")
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-    assert nav == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
+    assert nav == ["/live", "/finance/planned", "/calendar", "/tasks", "/wiki"] * 2
     assert 'href="/calendar" aria-current="page"' in html
     assert nav.count("/calendar") == 2  # sidebar and phone nav
 

@@ -83,8 +83,8 @@ def test_empty_query_returns_pages_and_five_most_recent_tasks(env):
     with _login_client(app) as client:
         data = client.get("/find?q=").json()
 
-    assert [p["text"] for p in data["pages"]] == ["Live", "Usage", "Calendar", "Tasks", "Wiki"]
-    assert [p["href"] for p in data["pages"]] == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"]
+    assert [p["text"] for p in data["pages"]] == ["Live", "Planned", "Calendar", "Tasks", "Wiki"]
+    assert [p["href"] for p in data["pages"]] == ["/live", "/finance/planned", "/calendar", "/tasks", "/wiki"]
     assert len(data["tasks"]) == 5
     assert [t["href"] for t in data["tasks"]] == [f"/task/{i}" for i in reversed(ids[2:])]
     assert data["tasks"][0]["sub"] == "Done · Alpha"
@@ -307,7 +307,7 @@ const textField = makeEl("input", { type: "text" });
 body.appendChild(textField);
 const textArea = makeEl("textarea");
 body.appendChild(textArea);
-const navHrefs = ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"];
+const navHrefs = ["/live", "/finance/planned", "/calendar", "/tasks", "/wiki"];
 
 let navigated = [];
 let timers = [];
@@ -367,7 +367,7 @@ async function flush() { await new Promise(r => setImmediate(r)); }
   assert.strictEqual(navigated.length, 0);
 
   e = document.dispatchKey({ key: "2", target: triggerBtn });
-  assert.deepStrictEqual(navigated, ["/finance/usage"]);
+  assert.deepStrictEqual(navigated, ["/finance/planned"]);
   navigated = [];
 
   // 2. Cmd+K opens dialog, focuses input, saves return focus.
