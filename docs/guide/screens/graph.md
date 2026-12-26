@@ -1,9 +1,9 @@
 # Graph
 
-The Graph tab shows three things. "Live flow" shows what every machine is doing now. "Tasks this week" is a Sankey
+The Live section (formerly Graph) shows four views. "Live flow" shows what every machine is doing now. "Tasks this week" is a Sankey
 chart of every task worked on in the last 7 days, showing where they came from and where they ended up. The other views
 track the main agent's work: the Heartbeat rail ("now") and a 24-hour dial ("clock") with its wall view. The app's
-root page `/`, the logo and the Graph tab open "Live flow". On "Tasks
+root page `/`, the logo and the Live nav item open "Live flow". On "Tasks
 this week" every count and every chart part links to `/list` with the same filters, so the list shows exactly those
 tasks; on the main agent's views a task's mark opens the task itself. The live parts of the main agent's views refresh
 on the minute; "Live flow" follows changes within seconds.

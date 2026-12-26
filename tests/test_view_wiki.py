@@ -135,7 +135,7 @@ def test_index_and_nav(client):
     page = get(client, "/wiki")
     assert 'href="/wiki/guides/guide.md"' in article(page)
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', page)
-    assert nav[:8] == ["/board", "/list", "/projects", "/live", "/calendar", "/scheduled", "/finance", "/wiki"]
+    assert nav == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
     assert 'href="/wiki" aria-current="page"' in page
 
 

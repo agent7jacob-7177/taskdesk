@@ -46,6 +46,37 @@ _md = MarkdownIt("commonmark", {"html": False, "linkify": False, "typographer": 
     ["table", "strikethrough"])
 
 
+# The six items of the sidebar and the phone's bottom bar (docs/PAGES.md, "Navigation"): key, address, label, icon,
+# and the ``section`` values that light the item up. The one table both bars are drawn from; More has no address of
+# its own, it is the menu.
+NAV_ITEMS = (
+    {"key": "live", "href": "/live", "label": "Live", "icon": "live", "sections": ("graph",)},
+    {"key": "usage", "href": "/finance/usage", "label": "Usage", "icon": "usage", "sections": ("usage",)},
+    {"key": "calendar", "href": "/calendar", "label": "Calendar", "icon": "calendar", "sections": ("calendar",)},
+    {"key": "tasks", "href": "/tasks", "label": "Tasks", "icon": "tasks",
+     "sections": ("tasks", "board", "list", "projects")},
+    {"key": "wiki", "href": "/wiki", "label": "Wiki", "icon": "wiki", "sections": ("wiki",)},
+    {"key": "more", "href": None, "label": "More", "icon": "more", "sections": ("finance", "scheduled")},
+)
+
+# What the More menu holds: (group, ((label, address), ...)). Grafana (when configured) joins System, and the
+# theme switch and Sign out make up Appearance, in base.html.
+MORE_GROUPS = (
+    ("Money", (("Spend", "/finance"), ("Risk", "/finance/risk"), ("Paths", "/finance/paths"),
+               ("Efficiency", "/finance/efficiency"))),
+    ("System", (("Scheduled jobs", "/scheduled"),)),
+    ("Tasks", (("List", "/list"), ("Projects", "/projects"))),  # until task B6 puts them in the Tasks switcher
+)
+
+
+def nav_key(section: str | None) -> str | None:
+    """The key of the navigation item a ``section`` lights up, None for a page no item stands for."""
+    for item in NAV_ITEMS:
+        if section in item["sections"]:
+            return item["key"]
+    return None
+
+
 _project_order: dict[str, int] = {}
 
 
@@ -205,7 +236,7 @@ def _make_env() -> Environment:
     env.globals.update(project_colour=project_colour, initials=initials, state_class=state_class,
                        state_label=state_label, starts_text=starts_text, due_info=due_info,
                        is_scheduled=is_scheduled, safe_url=safe_url, render_markdown=render_markdown,
-                       short_name=short_name)
+                       short_name=short_name, NAV_ITEMS=NAV_ITEMS, MORE_GROUPS=MORE_GROUPS, nav_key=nav_key)
     env.filters.update(short_name=short_name, markdown=render_markdown, safe_url=safe_url, initials=initials,
                        state_class=state_class, project_colour=project_colour, lane_label=lane_label,
                        host_label=host_label)
@@ -245,9 +276,9 @@ def registry_of(request: Request):
 
 
 def page_context(request: Request, section: str | None) -> dict:
-    """Context every page needs for base.html: request, section (board|list|projects), csrf_token,
-    grafana_url, user, open_lan (no Sign out when the home network needs no password, task 947),
-    needs_count (the Board nav badge: tasks waiting on the owner plus open agent questions, task 975) and reg
+    """Context every page needs for base.html: request, section (a value of NAV_ITEMS: the item
+    the page lights up), csrf_token, grafana_url, user, open_lan (no Sign out when the home network needs no password,
+    task 947), needs_count (the Tasks nav badge: tasks waiting on the owner plus open agent questions, task 975) and reg
     (the entity registry: ``{{ reg.main_name }} now``, ``{{ reg.owner_name }}``; empty shows a banner)."""
     db = getattr(request.app.state, "db", None)
     reg = EMPTY

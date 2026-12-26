@@ -84,7 +84,7 @@ def test_header(client, db):
     assert "/edit" not in text and "<form" not in head  # read-only since task 973
     assert "<title>Demo · Task Desk</title>" in text
     assert '<link rel="stylesheet" href="/static/css/project.css">' in text
-    assert re.search(r'aria-current="page"[^>]*>.*?<span>Projects</span>', text, re.S)
+    assert re.search(r'aria-current="page"[^>]*>.*?<span>Tasks</span>', text, re.S)
 
 
 def test_repo_that_is_not_a_url_is_text_only(client):

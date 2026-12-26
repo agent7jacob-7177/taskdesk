@@ -252,10 +252,10 @@ with sync_playwright() as p:
 
     # 6b. the main agent's flow views (tasks 1030-1032): switcher, live block, strip = DB, task lanes click through to
     # exactly the number shown (the list's handoff filter = the chart's SQL)
-    # task 2474: the Graph nav item lands on Live flow, and the switcher sits in the same place on every view
+    # task 2474: the Live nav item (the Graph's landing page) lands on Live flow, and the switcher sits in the same place on every view
     pg.goto(BASE + "/board"); pg.wait_for_timeout(800)
     pg.locator('.navlink[href="/live"]').first.click(); pg.wait_for_load_state()
-    check("nav Graph lands on Live flow", pg.url.endswith("/live")
+    check("nav Live lands on Live flow", pg.url.endswith("/live")
           and pg.locator('.gviews a[aria-current="page"]').inner_text() == "Live flow", pg.url)
     # task 2497: the wall view of Live flow, there and back (errs above covers its console)
     pg.locator('a.lv-wall[href="/live/wall"]').click(); pg.wait_for_selector(".lw-box")
@@ -272,12 +272,13 @@ with sync_playwright() as p:
         bb = pg.locator(".gviews").bounding_box()
         spots.add((round(bb["x"]), round(bb["y"]), round(bb["width"])))
     check("view switcher keeps its place across the Graph views", len(spots) == 1, spots)
-    # task 1592: Finance is in the nav between Scheduled and Wiki, and its switcher keeps its box on all three views
+    # task 2713: the nav is Live, Usage, Calendar, Tasks, Wiki and More (the menu holds Finance and Scheduled)
     hrefs = pg.eval_on_selector_all(".nav .navlink", "els => els.map(e => e.getAttribute('href'))")
-    check("nav: Finance sits between Scheduled and Wiki",
-          "/finance" in hrefs and hrefs.index("/scheduled") + 1 == hrefs.index("/finance") == hrefs.index("/wiki") - 1, hrefs)
+    check("nav: Live, Usage, Calendar, Tasks, Wiki, then More (no address)",
+          hrefs == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki", None], hrefs)
+    # task 1592: the Finance switcher keeps its box on its views (task 2713: Usage is not one of them)
     boxes = {}
-    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths"), ("/finance/usage", "Usage"),
+    for path, name in (("/finance", "Spend"), ("/finance/risk", "Risk"), ("/finance/paths", "Paths"),
                        ("/finance/efficiency", "Efficiency")):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".fviews").bounding_box()
@@ -546,12 +547,21 @@ with sync_playwright() as p:
             wl.screenshot(path=OUT + "/walk_6f_flow_wall_1h.png")
         wl.close()
 
-    # 7. theme switch: Auto by default, Light sticks across a reload, Auto can be chosen again
+    # 7. theme switch (inside More) and More menu behaviour: Auto by default, Light sticks across a reload, Auto can be chosen again
     pg.goto(BASE + "/list"); pg.wait_for_timeout(1000)
     check("theme defaults to auto", pg.evaluate("document.documentElement.getAttribute('data-theme')") is None)
+    pg.locator(".sidebar .navmore summary").click(); pg.wait_for_timeout(200)
+    check("More opens on click and closes on Escape", pg.locator(".sidebar .navmore").get_attribute("open") is not None)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    check("More closes on Escape", pg.locator(".sidebar .navmore").get_attribute("open") is None)
+    pg.locator(".sidebar .navmore summary").click(); pg.wait_for_timeout(200)
+    pg.locator("main").click(position={"x": 10, "y": 10}); pg.wait_for_timeout(200)
+    check("More closes on click outside", pg.locator(".sidebar .navmore").get_attribute("open") is None)
+    pg.locator(".sidebar .navmore summary").click(); pg.wait_for_timeout(200)
     pg.locator('[data-theme-set="light"]:visible').first.click(); pg.wait_for_timeout(300)
     pg.reload(); pg.wait_for_timeout(1000)
     check("light theme kept after reload", pg.evaluate("document.documentElement.getAttribute('data-theme')") == "light")
+    pg.locator(".sidebar .navmore summary").click(); pg.wait_for_timeout(200)
     pg.locator('[data-theme-set="auto"]:visible').first.click(); pg.wait_for_timeout(300)
     check("back to auto", pg.evaluate("document.documentElement.getAttribute('data-theme')") is None)
 
@@ -584,8 +594,10 @@ with sync_playwright() as p:
     perrs = []
     watch_errors(ph, perrs)
     ph.goto(BASE + f"/board?project={PROJ}"); ph.wait_for_timeout(1500)
-    check("phone: bottom nav shows Board, List, Projects, Graph",
-          all(ph.locator(f'.bnav a[href="{h}"]').is_visible() for h in ("/board", "/list", "/projects", "/live")))
+    check("phone: bottom nav shows Live, Usage, Calendar, Tasks, Wiki and More, each at least 60 px wide",
+          all(ph.locator(f'.bnav a[href="{h}"]').is_visible() for h in ("/live", "/finance/usage", "/calendar", "/tasks", "/wiki"))
+          and ph.locator(".bnav summary").is_visible()
+          and all(w >= 60 for w in ph.eval_on_selector_all(".bnav .navlink", "els => els.map(e => e.getBoundingClientRect().width)")))
     check("phone: bottom nav badge = needs count", ph.locator(".bnav .nbadge").is_visible() and badge(ph, ".bnav") == n0,
           (badge(ph, ".bnav"), n0))
     check("phone: sidebar hidden", not ph.locator(".sidebar").is_visible())
@@ -714,15 +726,19 @@ with sync_playwright() as p:
         for name, path in VIEWS:
             resp = fp.goto(BASE + path); fp.wait_for_timeout(800)
             check(f"finance {dev} {name}: loads", resp is not None and resp.status == 200, resp.status if resp else None)
-            bb = fp.locator(".fviews").bounding_box()  # None when the switcher is not shown
+            bb = fp.locator(".fviews").bounding_box() if fp.locator(".fviews").count() else None  # Usage has none
             boxes[name] = {k: round(bb[k]) for k in ("x", "y", "width")} if bb else None
             if dev == "phone":
                 check(f"finance phone {name}: no horizontal overflow", no_overflow(fp))
             # A fixed bottom nav is frozen mid-page in a full-page shot: draw it after the content for the image only.
             fp.screenshot(path=OUT + f"/walk_finance_{dev}_{name}.png", full_page=True,
                           style=".bnav { position: static !important; }")
-        same = all(boxes.values()) and all(box == boxes["spend"] for box in boxes.values())
-        check(f"finance {dev}: switcher x/y/width identical on Spend, Risk, Paths", same, boxes)
+        shown = {k: v for k, v in boxes.items() if k != "usage"}
+        same = all(shown.values()) and all(box == shown["spend"] for box in shown.values())
+        check(f"finance {dev}: switcher x/y/width identical on Spend, Risk, Paths, Efficiency", same, boxes)
+        check(f"finance {dev}: Usage is titled Usage and has no switcher",
+              boxes["usage"] is None and fp.goto(BASE + "/finance/usage") is not None
+              and fp.locator("main h1").first.inner_text() == "Usage", boxes["usage"])
         check(f"finance {dev}: no JS errors", not ferrs, ferrs[:4])
         fp.close()
 

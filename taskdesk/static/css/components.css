@@ -217,8 +217,6 @@
 
 /* theme switch: a segmented control with icons */
 .theme-switch { height: auto; }
-.sidebar .theme-switch { flex-direction: column; width: 44px; gap: 2px; padding: 3px; }
-.sidebar .theme-switch > button { height: 26px; padding: 0; }
 
 /* ---------- toggle ---------- */
 .tog { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: var(--fs-md); }

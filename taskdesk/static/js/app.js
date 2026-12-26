@@ -3,7 +3,8 @@
    - CSRF: X-CSRF-Token header on every htmx request, from <meta name="csrf-token">
    - toast for htmx responses 409 / 422 / 423 (text from the response body)
    - overlays: #dialog and #panel (class "overlay"); Escape, [data-close] or the scrim closes; focus returns
-   - "/" focuses the search field ([data-search]) */
+   - "/" focuses the search field ([data-search])
+   - menus (details.menu: More, the filter menus): Escape and a click outside close them */
 (function () {
   "use strict";
 
@@ -164,6 +165,12 @@
     }
   });
 
+  document.addEventListener("click", function (ev) {
+    document.querySelectorAll("details.menu[open]").forEach(function (m) {
+      if (!m.contains(ev.target)) { m.removeAttribute("open"); }
+    });
+  });
+
   function trapTab(ev, el) {
     var items = Array.prototype.slice.call(el.querySelectorAll(FOCUSABLE)).filter(function (n) {
       return n.offsetParent !== null || n === document.activeElement;
@@ -185,7 +192,12 @@
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape") {
       var menu = document.querySelector("details.menu[open]");
-      if (menu) { menu.removeAttribute("open"); menu.querySelector("summary").focus(); return; }
+      if (menu) {
+        menu.removeAttribute("open");
+        var summary = menu.querySelector("summary");
+        if (summary) { summary.focus(); }
+        return;
+      }
       var top = topOverlay();
       if (top) { ev.preventDefault(); closeOverlay(top); }
       return;

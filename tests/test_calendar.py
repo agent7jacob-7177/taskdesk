@@ -260,15 +260,15 @@ def test_page_has_no_forms_or_write_links(client, db):
     for url in ("/calendar", f"/calendar/month/{ym(future_day())}?show=every"):
         html = page(client, url)
         assert [f for f in re.findall(r"<form\b[^>]*>", html) if 'action="/logout"' not in f] == []
-        assert "<button" not in html.split('class="cal"')[1]
+        assert "<button" not in html.split('class="cal"')[1].split("</main>")[0]
     assert client.post("/calendar").status_code == 405
     assert client.post("/api/calendar").status_code == 405
 
 
-def test_nav_has_calendar_between_graph_and_scheduled(client):
+def test_nav_has_calendar_between_usage_and_tasks(client):
     html = page(client, "/calendar")
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-    assert nav[:8] == ["/board", "/list", "/projects", "/live", "/calendar", "/scheduled", "/finance", "/wiki"]
+    assert nav == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
     assert 'href="/calendar" aria-current="page"' in html
     assert nav.count("/calendar") == 2  # sidebar and phone nav
 
@@ -503,7 +503,7 @@ def test_week_and_day_have_no_forms_or_posts(client, db):
     for url in (f"/calendar/week/{t}", f"/calendar/day/{t}", f"/calendar/week/{t}?lane=beta&show=none"):
         html = page(client, url)
         assert [f for f in re.findall(r"<form\b[^>]*>", html) if 'action="/logout"' not in f] == []
-        assert "<button" not in html.split('class="cal ')[1]
+        assert "<button" not in html.split('class="cal ')[1].split("</main>")[0]
     assert client.post(f"/calendar/week/{t}").status_code == 405
     assert client.post(f"/calendar/day/{t}").status_code == 405
 

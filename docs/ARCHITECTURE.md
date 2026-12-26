@@ -253,6 +253,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | Method and path | Module | Returns |
 |---|---|---|
 | `GET /` | board | redirect to `/live`, the default page (task 2474); login and the logo land here |
+| `GET /tasks` | tasks | 303 redirect to `/board` until the Needs you page is built (task 2713) |
 | `GET /board` | board | page; query: `project, phase, assignee, kind, q` |
 | `GET /board/columns` | board | partial with all columns (polled every 10 s) |
 | `GET /list` | list | page; query: filters plus `state, sort, page` |
@@ -297,7 +298,7 @@ These paths now answer `404` or `405` (`tests/test_read_only.py`). The SQL funct
 - htmx conventions: forms post with `hx-post`; the CSRF token is sent by `app.js` as the `X-CSRF-Token` header on every htmx request (read from `<meta name="csrf-token">` in `base.html`). The board refreshes itself every 10 s (it fires `task-changed` on `<body>` to catch up after a skipped poll); the list and project page still listen for `task-changed`, which no server route sends since task 973.
 - User text (titles, briefs, results, event details) is always escaped by Jinja autoescape. The brief is rendered with `markdown-it-py` in its default safe mode (`html=False`); never mark user text `|safe`.
 - No inline `<script>` blocks with task data. No `eval`, no `innerHTML` with task text.
-- Theme (the owner's decision at design approval): three settings, **Auto, Dark, Light**, and Auto is the default. Auto follows the system setting through `prefers-color-scheme` and changes live when the system changes. Tokens are defined for dark and light; `<html>` carries `data-theme="dark"` or `data-theme="light"` only when the user picked one, and no attribute means Auto (the light tokens then apply inside `@media (prefers-color-scheme: light)`). The choice is stored in `localStorage` key `taskdesk-theme` (`auto`, `dark`, `light`) and applied by a small script file loaded in `<head>` before first paint, so the page never flashes the wrong theme. The control is a three-way switch (Auto / Dark / Light) in the sidebar on desktop and in the menu on a phone; it replaces the single "Theme" button drawn in the mockups. The login page follows the same setting.
+- Theme (the owner's decision at design approval): three settings, **Auto, Dark, Light**, and Auto is the default. Auto follows the system setting through `prefers-color-scheme` and changes live when the system changes. Tokens are defined for dark and light; `<html>` carries `data-theme="dark"` or `data-theme="light"` only when the user picked one, and no attribute means Auto (the light tokens then apply inside `@media (prefers-color-scheme: light)`). The choice is stored in `localStorage` key `taskdesk-theme` (`auto`, `dark`, `light`) and applied by a small script file loaded in `<head>` before first paint, so the page never flashes the wrong theme. The control is a three-way switch (Auto / Dark / Light) inside the More menu in both the sidebar and the phone bottom bar; it replaces the single "Theme" button drawn in the mockups. The login page follows the same setting.
 - The visual spec is the design archive (kept privately, not in this repository): `main.html` and the mockups. Sizes, spacing, colours and timings come from there.
 
 ## Phase 6: project page, notes and comments
@@ -435,7 +436,7 @@ The owner (2026-12-12): "If there are questions back to me, it should be a quest
 
 - **Thread**: an open agent question is shown at the top as an amber "<agent> asks" block with an answer box (`POST /note/{id}/answer`, swaps the thread like the other note forms; refusals are toasts, a `409` reloads the thread). It has no Edit or Delete. The owner's answer then shows as his own open note headed "Answer to <agent>" with the question; it can be edited but not deleted (deleting would leave the closed question without its answer). In the Ingested tray the question shows "<agent> asked", the question, and "Your answer" with the answer text; it has no "Read again" (restoring would turn the question into an open note). The answer note reaches the tray through normal ingest, still headed "Answer to <agent>".
 - **Needs you rule**: the column holds the tasks in state `needs owner` **plus** every open agent question, and its count is the sum. Question cards come first (oldest first), then the task cards (still capped at 50). Question cards follow the board's **project** filter only (phase, assignee, kind and search describe tasks). A task question card opens that task's panel like a task card; a project question card links to `/project/{key}#notes`. The phone opens on Needs you when it has a task or a question.
-- **Nav badge**: the Board item in the sidebar and in the phone bottom nav shows `needs_count` (from `ui.page_context`, one query per page), hidden at 0, with the accessible name "Board, N need you". It is computed on page load; htmx swaps do not update it.
+- **Nav badge**: the Tasks item in the sidebar and in the phone bottom nav shows `needs_count` (from `ui.page_context`, one query per page), hidden at 0, with the accessible name "Tasks, N need you" (or "1 need you"). It is computed on page load; htmx swaps do not update it.
 - **Project page**: the notes section has `id="notes"`; the Notes heading shows "N questions for you" (open questions on the project itself, not its tasks). Each project thread render sends the count again out of band (`#pnotes-qn`), so answering updates it.
 
 ## Attachments API (task 991, `docs/ATTACHMENTS_PLAN.md`)
@@ -621,7 +622,7 @@ Contract, data sources, endpoint shape and file owners: `docs/CALENDAR.md`; mock
 
 - Files: `taskdesk/calendar_db.py` (`CalendarStore`: the three SQL 026 functions, enabled jobs from `agent_schedules`, running/queued counts),
   `taskdesk/views/calendar.py`, `templates/calendar/month.html`, `static/css/calendar.css`, `tests/test_calendar.py`; the one line in
-  `ROUTER_MODULES`, the "Calendar" nav item (between Graph and Scheduled, sidebar and phone nav) and the `calendar` icon.
+  `ROUTER_MODULES`, the "Calendar" nav item (between Usage and Tasks, sidebar and phone nav) and the `calendar` icon.
 - Routes (GET only): `/calendar` (current month), `/calendar/month/{YYYY-MM}`, `/api/calendar?from=&to=&granularity=day|hour&lane=`.
   `views/calendar.build()` is the one code path: the page and the API both call it. The API rejects ranges over 100 days (8 for `hour`).
 - Filters are query parameters on plain links: `show=` (comma list of `done,running,plan,due,notable,every,quota`; absent = all but `every`,
@@ -653,8 +654,8 @@ Contract, data sources, endpoint shape and file owners: `docs/CALENDAR.md`; mock
 
 ## Finance (epic 1584, contract `docs/FINANCE.md`)
 
-- **What it is:** a Finance tab with five views — Spend, Risk, Paths, Usage and Efficiency — over the projects and the
-  ways of working.
+- **What it is:** a Finance section (in the More menu) with four views — Spend, Risk, Paths and Efficiency — over the
+  projects and the ways of working. Usage (`/finance/usage`) has its own item in the navigation and no switcher.
   It is read-only, except for the comments on task #1584, which the Paths page embeds.
 - **Routes:** `GET /finance` (Spend), `GET /finance/risk`, `GET /finance/paths`, `GET /finance/usage` and
   `GET /finance/efficiency` (`?kind=reviews` for review tasks). The projects dropdown sends

@@ -96,11 +96,13 @@ def test_prometheus_down_shows_empty_state_and_subscriptions(client, db, monkeyp
     assert '<article class="u-card' not in html
 
 
-def test_switcher_marks_usage(client, monkeypatch):
+def test_usage_title_and_nav_without_switcher(client, monkeypatch):
     use(monkeypatch, Fetch())
     html = client.get("/finance/usage").text
-    current = re.findall(r'<a href="([^"]+)" data-label="(\w+)" aria-current="page"', html)
-    assert current == [("/finance/usage", "Usage")]
+    assert "<h1>Usage</h1>" in html and "<title>Usage · Task Desk</title>" in html
+    assert 'class="gviews fviews"' not in html
+    assert html.count('href="/finance/usage" aria-current="page"') == 2
+    assert not re.search(r'<summary class="navlink" aria-current="page">', html)
 
 
 def test_subscriptions_total_and_unknown_row(client, db, monkeypatch):

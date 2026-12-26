@@ -13,7 +13,7 @@ from taskdesk.db import Database, Filters
 from taskdesk.views.finance import list_href
 
 VIEWS = (("/finance", "Spend", 1593), ("/finance/risk", "Risk", 1594), ("/finance/paths", "Paths", 1595),
-         ("/finance/usage", "Usage", 1796), ("/finance/efficiency", "Efficiency", 2507))
+         ("/finance/efficiency", "Efficiency", 2507))
 
 
 @pytest.fixture
@@ -59,8 +59,20 @@ def test_routes_render_with_active_switcher_link(client, db, path, name, task):
     assert "This view is being built" not in html  # all three views are built (tasks 1593-1595)
     current = re.findall(r'<a href="([^"]+)" data-label="(\w+)" aria-current="page"', html)
     assert current == [(path, name)]
-    assert len(re.findall(r'data-label="', html)) == 5
+    assert len(re.findall(r'data-label="', html)) == 4
     assert f"finance_{name.lower()}.css" in html
+
+
+def test_usage_route_has_own_title_and_no_switcher(client, db):
+    add(db, "a")
+    page = client.get("/finance/usage")
+    assert page.status_code == 200, page.text
+    html = page.text
+    assert "<h1>Usage</h1>" in html and "<title>Usage · Task Desk</title>" in html
+    assert 'class="gviews fviews"' not in html
+    assert "finance_usage.css" in html
+    assert 'href="/finance/usage" aria-current="page"' in html
+    assert not re.search(r'<summary class="navlink" aria-current="page">', html)
 
 
 def test_dropdown_comes_before_switcher(client, db):
@@ -109,11 +121,12 @@ def test_list_href():
         list_href(bogus="x")
 
 
-def test_nav_has_finance_between_scheduled_and_wiki(client):
+def test_nav_has_finance_in_more_menu(client):
     html = client.get("/finance").text
     nav = re.findall(r'class="navlink" href="(/[\w/]+)"', html)
-    assert nav[:8] == ["/board", "/list", "/projects", "/live", "/calendar", "/scheduled", "/finance", "/wiki"]
-    assert 'href="/finance" aria-current="page"' in html
+    assert nav == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
+    assert re.search(r'<summary class="navlink" aria-current="page">.*?<span>More</span>', html, re.S)
+    assert '<a href="/finance" aria-current="page">Spend</a>' in html
 
 
 # ── Filters against fin_task_facts ────────────────────────────────────

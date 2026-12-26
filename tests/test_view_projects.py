@@ -165,7 +165,7 @@ def test_page_has_the_phone_layout(client, db):
     assert 'class="pgrid"' in page and 'class="ptiles"' in page
     phone = CSS.read_text().split("@media (max-width: 719.98px)")[1]
     assert ".pgrid { grid-template-columns: minmax(0, 1fr)" in phone and ".ptiles" in phone
-    assert re.search(r'aria-current="page"[^>]*>.*?<span>Projects</span>', page, re.S)
+    assert re.search(r'aria-current="page"[^>]*>.*?<span>Tasks</span>', page, re.S)
 
 
 def test_no_external_urls(client, data, db):
