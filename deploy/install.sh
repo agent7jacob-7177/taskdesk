@@ -46,9 +46,10 @@ fi
 cd "$APP"
 before=$(git rev-parse HEAD)
 git fetch -q origin
-# One copy of the smoke script judges both the new build and the rollback (the commit rolled back to may
-# not have deploy/smoke.sh): the one next to this script, else the target ref's.
-if [ -f "$HERE/smoke.sh" ]; then cp "$HERE/smoke.sh" "$SMOKE"; else git show "$REF:deploy/smoke.sh" > "$SMOKE"; fi
+# One copy of the smoke script judges both the new build and the rollback: the target ref's, because it knows what
+# the new build changed (a page that redirects now) and has to accept the build before it. The script next to this
+# one belongs to the running build when this is run from $APP; it is used only when the target has none.
+git show "$REF:deploy/smoke.sh" > "$SMOKE" 2>/dev/null || cp "$HERE/smoke.sh" "$SMOKE"
 
 deploy() {  # check out $1, install, restart, wait for /healthz; returns 1 on any failed step
   git checkout -q --detach "$1" || return 1
