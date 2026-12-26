@@ -145,6 +145,15 @@ def test_ext_link_only_links_http_urls():
     assert "<a " not in str(ext_link("javascript:alert(1)"))
 
 
+def test_tasks_views_macro_marks_current_view_and_shows_needs_count():
+    html = str(macro("tasks_views")("tasks", 7))
+    assert '<nav class="tviews" aria-label="Tasks view">' in html
+    assert '<a href="/tasks" aria-current="page">' in html
+    assert '<b class="tv-n">7</b>' in html
+    for href in ("/board", "/list", "/projects"):
+        assert f'<a href="{href}">' in html
+
+
 # ── helpers ──────────────────────────────────────────────────────────
 
 def test_render_markdown_drops_raw_html_and_keeps_lists_and_code():
@@ -308,7 +317,7 @@ def token_blocks() -> dict[str, dict[str, str]]:
 
 def used_vars() -> set[str]:
     names = set()
-    for f in ("base.css", "components.css"):
+    for f in ("base.css", "components.css", "tasks.css"):
         names |= set(re.findall(r"var\(\s*(--[\w-]+)", _strip_comments((CSS / f).read_text())))
     return names
 
@@ -339,7 +348,7 @@ def test_light_tokens_cover_every_theme_colour_and_auto_matches_light():
 
 
 def test_no_hex_colours_outside_tokens():
-    for f in ("base.css", "components.css"):
+    for f in ("base.css", "components.css", "tasks.css"):
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b", _strip_comments((CSS / f).read_text())), f
 
 

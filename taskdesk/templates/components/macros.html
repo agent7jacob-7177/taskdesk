@@ -177,3 +177,17 @@
   <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{{ icon("sun", 15) }}<span>Light</span></button>
 </div>
 {%- endmacro %}
+
+{# Tasks section view switcher (docs/PAGES.md, "Tasks"): Needs you, Board, List, Projects.
+   view: "tasks" | "board" | "list" | "projects"; needs_count: integer from page_context. #}
+{% macro tasks_views(view, needs_count=0) -%}
+<nav class="tviews" aria-label="Tasks view">
+  {% for key, href, label in [("tasks", "/tasks", "Needs you"), ("board", "/board", "Board"),
+                              ("list", "/list", "List"), ("projects", "/projects", "Projects")] %}
+  <a href="{{ href }}"{% if view == key %} aria-current="page"{% endif %}>
+    <span class="tv-l" data-label="{{ label }}">{{ label }}</span>
+    {%- if key == "tasks" %}<b class="tv-n">{{ needs_count }}</b>{% endif -%}
+  </a>
+  {% endfor %}
+</nav>
+{%- endmacro %}

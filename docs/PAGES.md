@@ -113,7 +113,7 @@ Question: what needs me? One switcher on all four: Needs you (`/tasks`), Board (
 | "Work waits for these" | items that hold up other open tasks, and agent questions; longest waiting first |
 | "When you have time" | the other items, longest waiting first |
 | "Coming up for you" | the next three of the owner's tasks that are not yet due to start, with their date |
-| Row | title; which tasks wait for it, by number; project; how long it has waited |
+| Row | title; which tasks wait for it, by number (and who asks, for a question); project; how long it has waited |
 | Open item (right; its own screen on a phone) | number, project, size, waiting time; title; what it unblocks; attachments; the brief; the thread; the note box |
 | Note box | the existing comment form (`/notes/task/{id}`), or the answer form for a question. Below it: who reads the note, and when |
 
@@ -251,3 +251,16 @@ Each piece adds what it did differently, and why.
   in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
 - Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
 - `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.
+
+### B5 (task 2723): Tasks: Needs you
+
+- `tasks_views` macro lives in `templates/components/macros.html` with `.tviews` styles in `static/css/components.css`,
+  so B6 can add it to Board, List and Projects without importing `tasks.css`.
+- `GET /tasks/q/{note_id}` opens an open agent question directly (needed for project-level questions without a `task_id`
+  or a task that is also queued on the owner, so the list count always equals `db.needs_count()`).
+- Row shows `<asker> asks` next to the project so an agent question without dependent tasks explains why it is in
+  "Work waits for these".
+- On `/tasks` when nothing needs you (`needs_count == 0`), the empty right column is hidden so "Nothing needs you" and
+  "Coming up for you" stay compact.
+- `tasks.js` keeps unsaved note/answer drafts in memory across item switches and updates `.nhint` to `"Saved. <main>
+  reads it 10 minutes after your last edit."` on `notes-changed`.
