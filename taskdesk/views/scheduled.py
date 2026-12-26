@@ -435,14 +435,15 @@ def scheduled_page(request: Request, db: Db):
         key=lambda j: (-(j.get("failure_streak") or 0), j["host"], j["name"].lower(), j["id"]),
     )
     removed_count = sum(1 for j in all_jobs if not j["one_shot"] and j["removed_at"] is not None)
-    total_jobs = sum(len(g["jobs"]) for g in host_groups)
+    # The sentence counts what runs, also while the removed jobs are listed below it.
+    running = [j for j in live if not j["one_shot"]]
     ctx = {
         **page_context(request, "scheduled"),
         "notes": notes,
         "machines": host_groups,
         "failed_jobs": failed_jobs,
-        "total_jobs": total_jobs,
-        "machine_count": len(host_groups),
+        "total_jobs": len(running),
+        "machine_count": len({j["host"] for j in running}),
         "failed_count": len(failed_jobs),
         "show_removed": show_removed,
         "removed_count": removed_count,

@@ -13,6 +13,7 @@
   var folds = {};    // "<taskId>:<foldKey>" -> boolean
   var drafts = {};   // "<taskId>:<formKey>" -> unsaved text
   var pending = null;
+  var followed = "";  // the part of the address (#brief-12) that was opened already
 
   function panelOf(el) {
     return el && el.closest ? el.closest(".tpanel[data-task-id]") : null;
@@ -65,12 +66,19 @@
     try { return decodeURIComponent(h.slice(1)); } catch (e) { return h.slice(1); }
   }
 
+  // The address is followed once. Every swap on the page runs through here (the badge, the comments, a refresh of the
+  // panel), and following it again would undo what the reader closed and pull the page back.
+  function openFromAddress() {
+    var id = hashId();
+    if (id !== followed && openTarget(id)) { followed = id; }
+  }
+
   function openTarget(id) {
-    if (!id) { return; }
+    if (!id) { return false; }
     var target = document.getElementById(id);
-    if (!target) { return; }
+    if (!target) { return false; }
     var panel = panelOf(target);
-    if (!panel) { return; }
+    if (!panel) { return false; }
     var tid = panel.getAttribute("data-task-id");
     var el = target;
     while (el && el !== panel) {
@@ -85,6 +93,7 @@
     if (target.scrollIntoView) {
       target.scrollIntoView({ block: "nearest" });
     }
+    return true;
   }
 
   document.addEventListener("toggle", function (ev) {
@@ -116,7 +125,8 @@
   });
 
   window.addEventListener("hashchange", function () {
-    openTarget(hashId());
+    followed = "";
+    openFromAddress();
   });
 
   // The not-found panel answers 404 with content worth showing.
@@ -160,7 +170,7 @@
     }
     restoreFolds(t || document);
     restoreDrafts(t || document);
-    openTarget(hashId());
+    openFromAddress();
   });
 
   document.addEventListener("htmx:load", function (ev) {
@@ -173,13 +183,13 @@
   document.addEventListener("htmx:historyRestore", function () {
     restoreFolds(document);
     restoreDrafts(document);
-    openTarget(hashId());
+    openFromAddress();
   });
 
   function start() {
     restoreFolds(document);
     restoreDrafts(document);
-    openTarget(hashId());
+    openFromAddress();
   }
 
   if (document.readyState === "loading") {

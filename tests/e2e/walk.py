@@ -108,6 +108,17 @@ with sync_playwright() as p:
           and panel.locator(f"#comments-{T} .nwrite textarea[name=body]").input_value() == "walk draft")
     pg.screenshot(path=OUT + "/walk_2_panel.png")
 
+    # a link to a folded part opens it once; the reader may close it again, also when the page refreshes itself
+    pt = pg.context.new_page()
+    pt.goto(f"{BASE}/task/{T}#history-{T}", wait_until="networkidle")
+    is_open = f"document.getElementById('thistory-{T}').open"
+    check("task page: #history-N opens the history", pt.evaluate(is_open))
+    pt.locator(f"#thistory-{T} > summary").click()
+    pt.evaluate(f"htmx.ajax('GET', '/task/{T}', {{target: '#task-page', swap: 'innerHTML'}})")
+    pt.wait_for_timeout(1200)
+    check("task page: a part the reader closed stays closed after a refresh", not pt.evaluate(is_open))
+    pt.close()
+
     # 3. comment in the task panel (Ctrl+Enter)
     box = panel.locator(f"#comments-{T} .nwrite textarea[name=body]")
     box.fill("walk comment: read-only panel check"); box.press("Control+Enter"); pg.wait_for_timeout(1500)
