@@ -10,6 +10,7 @@ schema and writes only notes, comments and answers, also through SQL functions.
 | --- | --- | --- |
 | Tasks | `agent_tasks`, `agent_task_deps` | The task table and its dependency edges |
 | Task events | `agent_task_events` | Every state change and schedule update |
+| Task moves | `task_moves` | Waiting tasks moved between lanes, or proposed moves; written by `task_move`, never changed. `task_overdue()` lists running tasks past their predicted limit |
 | Board view | `agent_task_board`, `agent_task_dash` | The board columns and display state |
 | Task activity | `agent_task_activity` | Recent events for the task panel |
 | Projects | `agent_projects`, `agent_project_progress` | The project list and phase progress |

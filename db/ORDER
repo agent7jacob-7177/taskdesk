@@ -19,3 +19,4 @@
 049_ontology_comments.sql
 050_task_time_predictions.sql
 051_wall_show.sql
+052_task_move.sql
