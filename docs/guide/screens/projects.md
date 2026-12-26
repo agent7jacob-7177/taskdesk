@@ -57,12 +57,15 @@ notes thread where the owner communicates with the agents.
   a link to the project's repository (when set). The breadcrumb links back to
   `/projects`.
 - A description rendered as markdown (or "No description" when empty).
-- A Progress section with a percentage ring, done/in-progress/open counts, and
-  a phase breakdown with bars and done/total fractions. Each phase links to the
-  board filtered by that project and phase.
+- A Progress section with a percentage ring, done/in-progress/open counts (where
+  "open" matches the Open tasks count below it), and a phase breakdown with
+  bars and done/total fractions. Each phase links to the board filtered by that
+  project and phase. When two or more phases are finished, they fold into a
+  closed `"N finished phases"` line that opens them.
 - An Open tasks section with tasks grouped by board column (Needs you, To do,
   In progress, On hold, Problem). Each group shows a count and a list of task
-  rows with the task number, title, phase, size badge, and assignee avatar.
+  rows with the task number, title, phase, size badge, and assignee avatar. On
+  hold shows the first eight rows and folds the rest behind `"show N more"`.
   Clicking a task opens its panel. A "Done tasks" link goes to the list
   filtered to the project with `state=done`.
 - A Notes section with the open question count (when there are agent questions

@@ -63,6 +63,22 @@ def _phases(db: Database, key: str) -> dict | None:
     return None
 
 
+def _split_phases(card: dict | None) -> tuple[list[dict], list[dict]]:
+    """Return (visible_phases, folded_finished_phases).
+
+    Finished phases (all tasks done) fold into one closed line only when two or more are finished;
+    with zero or one finished, every phase stays visible in order.
+    """
+    if not card or not card["phases"]:
+        return [], []
+    phases = card["phases"]
+    finished = [p for p in phases if p["total"] > 0 and p["done"] >= p["total"]]
+    if len(finished) <= 1:
+        return phases, []
+    unfinished = [p for p in phases if not (p["total"] > 0 and p["done"] >= p["total"])]
+    return unfinished, finished
+
+
 # -- page --------------------------------------------------------------------------------------
 
 @router.get("/project/{key}", response_class=HTMLResponse)
@@ -72,10 +88,14 @@ def project_page(key: str, request: Request, db: Db) -> Response:
         ctx = {**page_context(request, "projects"), "project": None, "key": key}
         return templates.TemplateResponse(request, "project/page.html", ctx, status_code=404)
     groups = _groups(db, key)
+    card = _phases(db, key)
+    open_phases, finished_phases = _split_phases(card)
     ctx = {
         **page_context(request, "projects"),
         **_header_context(project),
-        "card": _phases(db, key),
+        "card": card,
+        "open_phases": open_phases,
+        "finished_phases": finished_phases,
         "groups": groups,
         "open_count": sum(len(g["rows"]) for g in groups),
         "questions": _store(db).open_questions(key),
