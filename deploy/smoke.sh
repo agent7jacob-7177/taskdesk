@@ -82,7 +82,12 @@ done
 get /tasks
 case "$code:$loc" in
   303:*/board) check /tasks 1 "303 to /board" ;;
-  200:*) check /tasks 1 "HTTP 200, $(wc -c < "$BODY") bytes" ;;
+  200:*)
+    if grep -qE "<title>Tasks[^<]*Task Desk</title>" "$BODY"; then
+      check /tasks 1 "HTTP 200, $(wc -c < "$BODY") bytes"
+    else
+      check /tasks 0 "title 'Tasks · Task Desk' missing"
+    fi ;;
   404:*) check /tasks 1 "404: not in this build, skipped" ;;
   *) check /tasks 0 "HTTP $code ${loc}" ;;
 esac

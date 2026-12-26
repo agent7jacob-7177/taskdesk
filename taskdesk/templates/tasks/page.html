@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import tasks_views %}
+{% block title %}Tasks{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/tasks.css"><script src="/static/js/tasks.js" defer></script>{% endblock %}
+{% block content %}
+<header class="topbar ny-top">
+  <div class="ttl"><h1>Tasks</h1></div>
+  {{ tasks_views("tasks", needs_count) }}
+</header>
+
+{% set has_items = waits or later %}
+<div class="ny-inbox{{ ' open' if opened }}{{ ' ny-empty' if not has_items and not detail and not not_found }}">
+  <div class="ny-list" aria-label="Needs you">
+    {% if not has_items %}
+      <p class="ny-none" role="status">Nothing needs you</p>
+    {% else %}
+      {% if waits %}
+      <h2 class="ny-lab">Work waits for these</h2>
+      {% for item in waits %}
+      <a class="ny-li" href="{{ item.href }}" hx-get="{{ item.href }}" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true" data-item-key="{{ item.key }}"{% if item.key == selected_key %} aria-selected="true"{% endif %}>
+        <span class="ny-li-t">{{ item.title }}</span>
+        <span class="ny-li-m">
+          {% if item.blocks %}<em class="ny-waits">{{ item.waits_text }}</em>{% endif %}
+          {% if item.item_kind == "question" %}<em class="ny-asks" title="{{ item.asker }}">{{ item.asker|host_label }} asks</em>{% endif %}
+          <span class="ny-proj" title="{{ item.project_name }}">{{ short_name(item.project_name) or item.project }}</span>
+          <span class="ny-ago">{{ item.waiting }}</span>
+        </span>
+      </a>
+      {% endfor %}
+      {% endif %}
+
+      {% if later %}
+      <h2 class="ny-lab">When you have time</h2>
+      {% for item in later %}
+      <a class="ny-li" href="{{ item.href }}" hx-get="{{ item.href }}" hx-target="#ny-detail" hx-swap="outerHTML" hx-push-url="true" data-item-key="{{ item.key }}"{% if item.key == selected_key %} aria-selected="true"{% endif %}>
+        <span class="ny-li-t">{{ item.title }}</span>
+        <span class="ny-li-m">
+          <span class="ny-proj" title="{{ item.project_name }}">{{ short_name(item.project_name) or item.project }}</span>
+          <span class="ny-ago">{{ item.waiting }}</span>
+        </span>
+      </a>
+      {% endfor %}
+      {% endif %}
+    {% endif %}
+
+    <h2 class="ny-lab">Coming up for you</h2>
+    {% if coming_up %}
+    <div class="ny-card ny-soon">
+      {% for t in coming_up %}
+      <a class="ny-soon-row" href="/task/{{ t.id }}" hx-get="/task/{{ t.id }}" hx-target="#panel" hx-swap="innerHTML" hx-push-url="true" title="{{ t.title_tip }}">
+        <time datetime="{{ t.iso }}">{{ t.date }}</time>
+        <span class="ny-soon-t">{{ t.title }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="ny-none">Nothing coming up.</p>
+    {% endif %}
+  </div>
+
+  {% include "tasks/_detail.html" %}
+</div>
+{% endblock %}

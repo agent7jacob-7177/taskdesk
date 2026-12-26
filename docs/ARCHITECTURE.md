@@ -253,7 +253,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | Method and path | Module | Returns |
 |---|---|---|
 | `GET /` | board | redirect to `/live`, the default page (task 2474); login and the logo land here |
-| `GET /tasks` | tasks | 303 redirect to `/board` until the Needs you page is built (task 2713) |
+| `GET /tasks`, `GET /tasks/{id}`, `GET /tasks/q/{note_id}` | tasks | Needs you: items waiting on the owner and open agent questions, plus the open item detail (or detail partial on `HX-Request`) |
 | `GET /board` | board | page; query: `project, phase, assignee, kind, q` |
 | `GET /board/columns` | board | partial with all columns (polled every 10 s) |
 | `GET /list` | list | page; query: filters plus `state, sort, page` |

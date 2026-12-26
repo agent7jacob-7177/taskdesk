@@ -781,6 +781,48 @@ with sync_playwright() as p:
     check("finance paths: comments panel loads (#1584's thread; the walk never types in it)",
           dp.locator(".comments textarea[name=body]").count() >= 1 and
           dp.locator(".comments textarea[name=body]").first.is_visible())
+
+    # 13. Tasks: Needs you (B5) — badge = switcher = list, item switch, arrow keys, draft kept, save message, phone back
+    dp.goto(BASE + "/tasks"); dp.wait_for_timeout(1200)
+    n_tasks = needs_count()
+    check("tasks: badge, switcher number and list agree",
+          badge(dp) == n_tasks
+          and dp.locator(".tviews .tv-n").inner_text().strip() == str(n_tasks)
+          and dp.locator(".ny-list .ny-li").count() == n_tasks,
+          (badge(dp), n_tasks, dp.locator(".ny-list .ny-li").count()))
+    if n_tasks >= 2:
+        items = dp.locator(".ny-list .ny-li")
+        first_href = items.nth(0).get_attribute("href")
+        second_href = items.nth(1).get_attribute("href")
+        dp.locator("#ny-detail .nwrite textarea[name=body]").fill("unsaved draft text")
+        items.nth(1).click(); dp.wait_for_timeout(800)
+        check("tasks: clicking second item updates URL", dp.url.endswith(second_href), dp.url)
+        dp.keyboard.press("ArrowUp"); dp.wait_for_timeout(800)
+        check("tasks: ArrowUp moves back to first item and keeps typed draft",
+              dp.url.endswith(first_href)
+              and dp.locator("#ny-detail .nwrite textarea[name=body]").input_value() == "unsaved draft text",
+              dp.url)
+        dp.locator("#ny-detail .nwrite textarea[name=body]").fill("walk tasks note")
+        dp.locator("#ny-detail .nwrite button[type=submit]").click(); dp.wait_for_timeout(1200)
+        check("tasks: saved note stays and shows read hint",
+              dp.url.endswith(first_href)
+              and f"Saved. {MAIN_NAME} reads it 10 minutes after your last edit."
+              in dp.locator("#ny-detail .nthread .nhint").inner_text())
+
+        tph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+        tph.goto(BASE + "/tasks"); tph.wait_for_timeout(1200)
+        check("tasks phone: starts on the list",
+              tph.locator(".ny-list").is_visible() and not tph.locator("#ny-detail").is_visible())
+        tph.locator(".ny-list .ny-li").first.click(); tph.wait_for_timeout(1000)
+        check("tasks phone: item opens with All N back button",
+              tph.locator("#ny-detail").is_visible()
+              and f"All {n_tasks}" in tph.locator("#ny-detail .ny-back").inner_text())
+        check("tasks phone: no horizontal overflow", no_overflow(tph))
+        tph.go_back(); tph.wait_for_timeout(800)
+        check("tasks phone: browser Back returns to list",
+              tph.locator(".ny-list").is_visible() and not tph.locator("#ny-detail").is_visible())
+        tph.close()
+
     dp.close()
     b.close()
 

@@ -419,6 +419,25 @@
 .wallsw .seg { background: var(--surf); box-shadow: var(--shadow-card); }
 .wallsw .seg > button[aria-pressed="true"] { background: var(--surf3); }
 
+/* Tasks view switcher (Needs you, Board, List, Projects) */
+.tviews {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-btn);
+  background: var(--surf); box-shadow: var(--shadow-card); max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.tviews a {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: var(--r-md);
+  color: var(--mut); font-size: var(--fs-md); white-space: nowrap;
+}
+.tviews a:hover { color: var(--tx); text-decoration: none; }
+.tviews a[aria-current="page"] { background: var(--surf3); color: var(--tx); font-weight: 600; }
+.tviews .tv-l { display: inline-flex; flex-direction: column; align-items: center; }
+.tviews .tv-l::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
+.tviews .tv-n { color: var(--needs); font-variant-numeric: tabular-nums; }
+@media (max-width: 719.98px) {
+  .tviews { order: -1; }
+  .tviews a { padding: 5px 10px; font-size: var(--fs-sm); }
+}
+
 /* ---------- surfaces of the page sheets ----------
    The page sheets load after this one, so the selectors start with :root:root: one class more than a page's plain
    ".box { border }", and still less than its state rules (".box.problem"), which keep their outline. */

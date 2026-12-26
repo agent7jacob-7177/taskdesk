@@ -313,6 +313,7 @@ Every macro escapes its arguments (Jinja autoescape); `attrs` dicts go through `
 | Form field | `.fld`, `label` + `.hint`, `.in` (`.title`, `.sm`, `.mono`), `.ta` (`.mono`, `.tall`), `.sel`, `.err-msg`, `aria-invalid`; grids `.row2`, `.row4`, `.span2` | `field(label, name, value="", kind="text", hint=None, error=None, options=None, required=False, placeholder=None, mono=False, cls="", attrs={})`; kind `text`/`number`/`url`/`password`/`textarea`/`select` |
 | Segmented control | `.seg` with `label > input[type=radio]` or `button[aria-pressed]` | `segmented(name, options, value=None, label=None)` |
 | Theme switch | `.seg.theme-switch`, `button[data-theme-set]` | `theme_switch(compact=False)` |
+| Tasks view switcher | `.tviews`, `.tv-l`, `.tv-n` | `tasks_views(view, needs_count=0)` |
 | Toggle | `.tog`, `input[type=checkbox]` + `.track` | `toggle(label, name, checked=False, value="1")` |
 | Label | `.lab`, `.lab.add` | (markup) |
 | Tabs | `.tabsbar` > `a` / `button` with `aria-current="page"` or `aria-selected="true"`; count `.n` | (markup) |
