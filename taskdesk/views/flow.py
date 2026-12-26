@@ -1,13 +1,11 @@
-"""Graph tab views of the main agent's work (tasks 1026, 1030, 1031, 1033, 1034): "<main agent> now",
-"<main agent> lanes", "<main agent> clock" and "<main agent> week" (the main agent is the entity registry's).
+"""Graph tab views of the main agent's work (tasks 1026, 1030, 1034): "<main agent> now" and "<main agent> clock" (the
+main agent is the entity registry's). Two older views, lanes and week, were dropped (task 2684);
+their addresses redirect.
 
-The owner picked now and week first, then asked for lanes and clock too
-(all four concepts in the private design archive (flow/)).
-All read agent_flow_events, which the flow collector on the main agent fills every minute. Now, lanes and
-clock refresh every 60 s through htmx (GET /graph/<view>/live returns the block alone; the now block comes back
-without entrance animations, so nothing replays). Task arcs and bars link to the task; the week view's task lanes
-link to /list?handoff=<lane>&week=7, which lists exactly the number shown. The clock and its wall view show the last
-24 hours, or the last hour with ?window=1h (task 1312); the switch, the poll and the wall link keep the window.
+Both read agent_flow_events, which the flow collector on the main agent fills every minute, and refresh every 60 s
+through htmx (GET /graph/<view>/live returns the block alone; the now block comes back without entrance animations, so
+nothing replays). Task arcs and bands link to the task. The clock and its wall view show the last 24 hours, or the last
+hour with ?window=1h (task 1312); the switch, the poll and the wall link keep the window.
 """
 import datetime as dt
 import os
@@ -16,19 +14,15 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from taskdesk import deps
 from taskdesk.db import Database
 from taskdesk.flow import (
     CLOCK_WINDOWS,
-    bow_bars,
-    bowtie,
     clock,
     duration,
     lane_bars,
-    lanes,
-    lanes_bars,
     rail,
     task_handoffs,
 )
@@ -40,9 +34,7 @@ from taskdesk.views.walls import switch_context, turn_context
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 Db = Annotated[Database, Depends(deps.get_db)]
 Reg = Annotated[Registry, Depends(deps.get_registry)]
-DAYS = 7
 REFRESH_S = 60
-LANES_HOURS = 18
 OPEN_SINCE = dt.timedelta(days=35)  # hand-offs still out are looked for this far back
 
 
@@ -99,47 +91,15 @@ def graph_now_live(request: Request, db: Db, reg: Reg):
                                       {"request": request, **now_context(db, reg, animate=False)})
 
 
-@router.get("/graph/inout", response_class=HTMLResponse)
-def graph_inout(request: Request, db: Db, reg: Reg):
-    store = FlowStore(db)
-    now = _now()
-    end = now.replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=1)
-    start = end - dt.timedelta(days=DAYS)
-    chart = bowtie(store.events(start, end), store.items(start, end), start, DAYS, store.task_counts(DAYS),
-                   flow_lanes=reg.flow_lanes)
-    for r in chart["right"]:
-        r["href"] = "/list?" + urlencode({"handoff": r["key"], "week": DAYS}) if r["tasks"] else None
-    collector = store.collector(now)
-    context = {**page_context(request, "graph"), "view": "inout", "chart": chart, "bars": bow_bars(chart),
-               "days": DAYS, "collector": collector, "freshness": freshness(collector, reg.main_name),
-               "day_labels": [(start + dt.timedelta(days=d)).strftime("%a") for d in range(DAYS)],
-               "scripts_per_day": store.script_runs(now - dt.timedelta(days=1), now)}
-    return templates.TemplateResponse(request, "graph/inout.html", context)
+@router.get("/graph/inout")
+def graph_inout():
+    return RedirectResponse("/graph", status_code=303)
 
 
-def lanes_context(db: Database, reg: Registry) -> dict:
-    store = FlowStore(db)
-    now = _now()
-    start = now - dt.timedelta(hours=LANES_HOURS)
-    end = now + dt.timedelta(minutes=30)
-    chart = lanes(store.events(start, end), store.overlapping(start, end, now - OPEN_SINCE), start, now, end,
-                  flow_lanes=reg.flow_lanes)
-    collector = store.collector(now)
-    return {"chart": chart, "bars": lanes_bars(chart), "collector": collector, "reg": reg,
-            "freshness": freshness(collector, reg.main_name),
-            "refresh_s": REFRESH_S, "hours": LANES_HOURS, "scripts": store.script_runs(start, now)}
-
-
-@router.get("/graph/lanes", response_class=HTMLResponse)
-def graph_lanes(request: Request, db: Db, reg: Reg):
-    context = {**page_context(request, "graph"), "view": "lanes", **lanes_context(db, reg)}
-    return templates.TemplateResponse(request, "graph/lanes.html", context)
-
-
-@router.get("/graph/lanes/live", response_class=HTMLResponse)
-def graph_lanes_live(request: Request, db: Db, reg: Reg):
-    return templates.TemplateResponse(request, "graph/_lanes_live.html",
-                                      {"request": request, **lanes_context(db, reg)})
+@router.get("/graph/lanes")
+@router.get("/graph/lanes/live")
+def graph_lanes():
+    return RedirectResponse("/graph/now", status_code=303)
 
 
 # The clock's window (task 1312, the owner's pick of the 1-hour concept): the last 24 hours by default, a plain URL, or

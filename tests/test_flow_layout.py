@@ -2,6 +2,7 @@
 flow lanes."""
 import datetime as dt
 import math
+from zoneinfo import ZoneInfo
 
 from registry_example import FLOW_LANES as FL
 
@@ -9,26 +10,20 @@ from taskdesk.flow import (
     ARC_MAX,
     CX,
     CY,
-    MAX_ROWS,
     X0,
     X1,
     _ang,
     _fade,
-    _pack,
-    bow_bars,
-    bowtie,
     clock,
     duration,
-    fit,
     heartbeat_path,
     lane_bars,
-    lanes,
-    lanes_bars,
     rail,
     task_handoffs,
 )
 
 TZ = dt.timezone(dt.timedelta(hours=-5))
+NY = ZoneInfo("America/New_York")
 DAY = dt.datetime(2026, 12, 12, tzinfo=TZ)
 
 
@@ -107,98 +102,7 @@ def test_lane_bars():
     assert bars[0]["w"] == 100.0
 
 
-def test_bowtie_counts_cuts_and_balance():
-    start = DAY - dt.timedelta(days=6)
-    events = [ev("chat", 9)] * 400 + [ev("desktop", 10)] * 5 + [ev("cron", 1)] * 3
-    items = ([item("cli", 9, 10)] * 10 + [item("cli", 11, None)] * 2
-             + [item("beta", 9, 10, task_id=1), item("beta", 12, None, task_id=2), item("beta", 13, 14)])
-    chart = bowtie(events, items, start, 7, {"beta": {"tasks": 2, "back": 1}}, flow_lanes=FL)
-    left = {r["key"]: r for r in chart["left"]}
-    assert left["chat"]["n"] == 400 and left["chat"]["cut"] and not left["desktop"]["cut"]
-    right = {r["key"]: r for r in chart["right"]}
-    assert (right["cli"]["n"], right["cli"]["back"], right["cli"]["tasks"]) == (12, 10, False)
-    # Task lanes take their numbers from SQL (task_counts); the chat message is an extra.
-    assert (right["beta"]["n"], right["beta"]["back"], right["beta"]["extra"]) == (2, 1, 1)
-    assert right["beta"]["bar_open"] is not None and right["cli"]["bar_open"] is not None
-    assert chart["n_in"] == 408 and chart["n_out"] == 14 and chart["n_back"] == 11 and chart["n_open"] == 3
-    assert chart["cut"] == ["You · chat"]
-    assert right["cli"]["median"] == "1h 00m"
-    # Rows never overlap and stay inside the chart.
-    for side in (chart["left"], chart["right"]):
-        for a, b in zip(side, side[1:], strict=False):
-            assert b["y"] >= a["y"] + a["h"]
-        assert side[-1]["y"] + side[-1]["h"] <= chart["height"]
-    assert len(right["cli"]["spark"]) == 7
-
-
-def test_bowtie_skips_empty_lanes_and_excludes_lost_runs_from_medians():
-    start = DAY - dt.timedelta(days=6)
-    items = [item("cli", 9, 10), item("cli", 9, 9, outcome="lost")]
-    chart = bowtie([], items, start, 7, {}, flow_lanes=FL)
-    assert [r["key"] for r in chart["right"]] == ["cli"]
-    assert chart["right"][0]["median"] == "1h 00m"
-    assert bow_bars(chart)[0]["n"] == 2
-
-
-# ── lanes (task 1033) ──────────────────────────────────────────────────────────
-
-def test_fit_cuts_with_an_ellipsis_or_not_at_all():
-    assert fit("#1003 UPS: confirm low-battery limits", 400) == "#1003 UPS: confirm low-battery limits"
-    cut = fit("#1003 UPS: confirm low-battery limits", 90)
-    assert cut.endswith("…") and len(cut) <= 13
-    assert fit("subagent", 20) == ""  # never a bare 2-3 letter stub
-
-
-def test_pack_never_overlaps_and_reports_overflow():
-    bars = sorted(({"x": x, "w": w} for x, w in [(0, 100), (10, 20), (35, 10), (50, 300), (120, 5), (130, 40)]
-                   + [(200, 50)] * 14), key=lambda b: b["x"])
-    rows = _pack(bars)
-    assert rows <= MAX_ROWS
-    placed = [b for b in bars if b["row"] is not None]
-    for a in placed:
-        for b in placed:
-            if a is not b and a["row"] == b["row"]:
-                assert a["x"] + a["w"] + 6 <= b["x"] or b["x"] + b["w"] + 6 <= a["x"]
-    assert any(b["row"] is None for b in bars)  # 14 bars at the same time cannot all fit
-
-
-def test_lanes_counts_clipping_carry_and_unknown_ends():
-    start, now = t(6), t(15)
-    end = now + dt.timedelta(minutes=30)
-    items = [item("ask", 8, 9, task_id=1), item("ask", 10, None, task_id=2),
-             item("ask", 4, 7, task_id=3),                 # out before the window, back inside: clipped, marked
-             item("ask", 2, None, task_id=4, day=-2),      # out since two days: one striped bar
-             item("ask", 1, None, task_id=5, day=-1),
-             item("cli", 9, 9, outcome="lost", back_m=40),  # closed without a completion notice
-             item("cli", 3, 4)]                             # entirely before the window: not drawn
-    events = [ev("desktop", 9), ev("chat", 10, detail="whatsapp"), ev("cron", 7), ev("script", 7)]
-    chart = lanes(events, items, start, now, end, flow_lanes=FL)
-    g = {x["lane"]: x for x in chart["groups"]}
-    ask = g["ask"]
-    assert (ask["n_out"], ask["n_back"], ask["n_open"], ask["n_carried"]) == (2, 1, 1, 2)
-    assert ask["sub"] == "2 out · 1 back" and ask["sub2"] == "1 still out · 2 older still out"
-    clipped = next(b for b in ask["bars"] if b["clip"])
-    assert clipped["x"] == X0 and clipped["text"].startswith("‹ ")
-    assert ask["carry"]["n"] == 2 and "oldest 2d" in ask["carry"]["text"] and ask["carry"]["tw"] > 0
-    open_bar = next(b for b in ask["bars"] if b["open"])
-    assert round(open_bar["x"] + open_bar["w"], 1) == chart["now_x"]
-    lost = g["cli"]["bars"][0]
-    assert lost["noend"] and lost["w"] == 6 and "end not recorded" in lost["title"]
-    assert g["cli"]["n_out"] == 1  # the run before the window is not counted
-    assert [b["href"] for b in ask["bars"]] == ["/task/3", "/task/1", "/task/2"]  # by out time, linked to the task
-    assert chart["n_in"] == 2 and chart["n_schedule"] == 1  # script checks are not drawn
-    assert chart["n_carried"] == 2
-    # Lanes stack without overlapping, and the hour label next to "now" gives way to it.
-    for a, b in zip(chart["groups"], chart["groups"][1:], strict=False):
-        assert b["y"] >= a["y"] + a["h"]
-    assert all(h["hide"] == (abs(h["x"] - chart["now_x"]) < 40) for h in chart["hours"])
-    assert [b["n"] for b in lanes_bars(chart)] == [1, 2]
-
-
 # ── 24-hour clock (task 1034) ──────────────────────────────────────────────────
-
-NY = __import__("zoneinfo").ZoneInfo("America/New_York")
-
 
 def test_clock_quiet_hours_are_local_time_and_match_the_inputs():
     now = dt.datetime(2026, 12, 12, 23, 45, tzinfo=NY)

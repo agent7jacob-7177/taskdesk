@@ -126,20 +126,10 @@ def test_stale_collector_is_flagged(client, db):
     assert "has not reported yet" in client.get("/graph/now").text
 
 
-def test_week_page_counts_match_the_list(client, db, data):
+def test_handoff_filter_lists_the_lanes_tasks(client, db, data):
     seed(db)
-    r = client.get("/graph/inout")
-    assert r.status_code == 200
-    html = r.text
-    assert 'aria-current="page">alpha week' in html
-    # beta: tasks 1 and 2 in the window (3 is older), 1 back; the chat message is an extra.
-    counts = FlowStore(data).task_counts(7)
-    assert counts["beta"] == {"tasks": 2, "back": 1}
-    assert "1/2<tspan" in html and "+1 message" in html
-    link = "/list?handoff=beta&amp;week=7"
-    assert link in html
-    listed = client.get("/list?handoff=beta&week=7").text
-    assert "Handed to beta in the last 7 days" in listed
+    # beta: tasks 1 and 2 in the window (3 is older); the chat message has no task.
+    assert "Handed to beta in the last 7 days" in client.get("/list?handoff=beta&week=7").text
     assert sorted(t["id"] for t in data.tasks(Filters(handoff="beta", week=7))) == [1, 2]
     assert data.counts(Filters(handoff="beta", week=7))["all"] == 2
     assert data.counts(Filters(handoff="qwen", week=7))["all"] == 1
@@ -153,8 +143,6 @@ def test_unknown_handoff_is_ignored_by_the_list(client, db):
 
 def test_empty_views(client, db):
     assert client.get("/graph/now").status_code == 200
-    r = client.get("/graph/inout")
-    assert r.status_code == 200 and "Nothing recorded yet" in r.text
 
 
 def test_switcher_on_tasks_view(client, db):
@@ -164,7 +152,7 @@ def test_switcher_on_tasks_view(client, db):
 
 def test_nav_graph_lands_on_live_flow(client, db):
     # Task 2474: the Graph item in the sidebar and the phone nav opens Live flow, the landing page.
-    shell = client.get("/graph/inout").text.split('class="gviews"')[0]  # sidebar + phone nav, before the switcher
+    shell = client.get("/graph/now").text.split('class="gviews"')[0]  # sidebar + phone nav, before the switcher
     assert 'href="/live"' in shell and 'href="/graph' not in shell
 
 
@@ -186,19 +174,7 @@ def test_items_include_runs_still_out_from_earlier_days(data, db):
     assert next(i for i in items if i["item"] == "task:1")["back_at"] is not None
 
 
-# ── alpha lanes and clock (tasks 1033, 1034) ─────────────────────────────────
-
-def test_lanes_page_and_live_block(client, db):
-    seed(db)
-    html = client.get("/graph/lanes").text
-    assert 'aria-current="page">alpha lanes' in html
-    assert 'hx-get="/graph/lanes/live"' in html and 'class="flanes"' in html
-    assert 'href="/task/2"' in html and 'href="/task/4"' in html  # task bars open the task
-    assert "Collector last ran just now." in html
-    assert re.search(r"Last 18 hours: \d+ in · \d+ handed out", html)
-    live = client.get("/graph/lanes/live").text
-    assert live.lstrip().startswith('<div id="flow-lanes"') and "<html" not in live
-
+# ── alpha clock (task 1034) ──────────────────────────────────────────────────
 
 def test_clock_page_and_live_block(client, db):
     seed(db)
@@ -394,18 +370,38 @@ def test_clock_wall_corners_and_controls(client, db):
     assert "@media (max-aspect-ratio: 28/25)" in css
 
 
-def test_lanes_and_clock_without_data(client, db):
-    for path in ("/graph/lanes", "/graph/clock", "/graph/clock/wall"):
+def test_clock_without_data(client, db):
+    for path in ("/graph/clock", "/graph/clock/wall"):
         r = client.get(path)
         assert r.status_code == 200 and "has not reported yet" in r.text
 
 
-def test_switcher_lists_five_views(client, db):
+def test_switcher_lists_four_views(client, db):
     html = client.get("/graph/clock").text
     nav = html[html.index('class="gviews"'):]
     nav = nav[:nav.index("</nav>")]
-    assert re.findall(r'href="(/graph[^"]*)"', nav) == ["/graph", "/graph/now", "/graph/lanes", "/graph/clock",
-                                                       "/graph/inout"]
+    assert re.findall(r'href="([^"]*)"', nav) == ["/live", "/graph", "/graph/now", "/graph/clock"]
+
+
+def test_dropped_graph_views_redirect(client, db):
+    for src, dst in (("/graph/lanes", "/graph/now"), ("/graph/lanes/live", "/graph/now"), ("/graph/inout", "/graph")):
+        r = client.get(src, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == dst
+
+
+def test_no_links_to_dropped_graph_views():
+    # ARCHITECTURE.md's route table names both addresses, as redirects; nothing else may.
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    seen = 0
+    for folder in ("taskdesk/templates", "taskdesk/static/js", "docs"):
+        for path in (root / folder).rglob("*"):
+            if path.is_file() and path.suffix in (".html", ".js", ".md", ".toml"):
+                seen += 1
+                for line in path.read_text(errors="ignore").splitlines():
+                    if "303 redirect" not in line:
+                        assert "/graph/lanes" not in line and "/graph/inout" not in line, path
+    assert seen > 50
 
 
 def test_overlapping_includes_work_that_began_before_the_window(data, db):

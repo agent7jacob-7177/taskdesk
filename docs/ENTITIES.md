@@ -130,7 +130,7 @@ CREATE TABLE entity_flow_lanes (
   style        text NOT NULL CHECK (style IN ('you', 'peer', 'cli', 'cc', 'qwen', 'sub', 'sched')),
                                            -- the existing CSS classes .l-you ... .l-sched (colours by role)
   agent_key    text REFERENCES entity_agents(key),  -- out lanes that are a peer agent
-  task_lane    boolean NOT NULL DEFAULT false,      -- hand-offs are agent_tasks rows (bow-tie links to the list)
+  task_lane    boolean NOT NULL DEFAULT false,      -- hand-offs are agent_tasks rows (the list's handoff filter)
   owner_input  boolean NOT NULL DEFAULT false,      -- counts as "input from you" (quiet hours, clock ring)
   sort         integer NOT NULL DEFAULT 100
 );

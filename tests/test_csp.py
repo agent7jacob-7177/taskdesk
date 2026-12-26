@@ -53,7 +53,7 @@ def test_every_page_sends_the_header_exactly_once(app):
     task = db.create({"title": "csp check", "assignee": "owner"})
     pages = [("/board", {}), ("/board/columns", {}), ("/list", {}), (f"/task/{task}", {}),
              (f"/task/{task}", {"HX-Request": "true"}), ("/projects", {}), (f"/notes/task/{task}", {}),
-             ("/wiki", {}), ("/graph/now", {}), ("/graph/lanes", {}), ("/graph/clock", {}),
+             ("/wiki", {}), ("/graph/now", {}), ("/graph/clock", {}),
              ("/graph/clock/wall", {}), ("/login", {}), ("/_styleguide", {}), ("/healthz", {})]
     with TestClient(app) as client:
         for path, headers in pages:

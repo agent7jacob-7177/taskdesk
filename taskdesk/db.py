@@ -36,8 +36,8 @@ BOARD_STATES = {
 }
 
 # Events that count as "worked on" for the Graph tab (state changes; not heartbeats or comments).
-# Tasks the main agent handed to a lane (agent_flow_events, code7 sql/018) in the last N days. Shared by the list's
-# handoff filter and the bow-tie's counts (flow_db.FlowStore.task_counts), so a click lists exactly that number.
+# Tasks the main agent handed to a lane (agent_flow_events, code7 sql/018) in the last N days. The list's
+# handoff filter (/list?handoff=<lane>&week=7).
 HANDOFF_TASKS = ("SELECT task_id FROM agent_flow_events WHERE dir = 'out' AND lane = %s AND task_id IS NOT NULL"
                  " AND at >= now() - make_interval(days => %s)")
 
