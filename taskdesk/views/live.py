@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from taskdesk import deps, live_db
 from taskdesk.db import Database
+from taskdesk.live import QUIET_AFTER
 from taskdesk.ui import page_context, templates
 from taskdesk.views.walls import switch_context, turn_context
 
@@ -20,7 +21,9 @@ _NO_STORE = {"Cache-Control": "no-store"}
 @router.get("/live", response_class=HTMLResponse)
 def page(request: Request) -> HTMLResponse:
     """The empty boxes; static/js/live.js fills them from /live/data."""
-    context = {**page_context(request, "graph"), "view": "live", **switch_context(request)}
+    quiet_hours = QUIET_AFTER.total_seconds() / 3600  # the key says it in hours: "silent for 3 h"
+    context = {**page_context(request, "graph"), "view": "live", **switch_context(request),
+               "quiet_hours": f"{quiet_hours:g}"}
     return templates.TemplateResponse(request, "live/page.html", context)
 
 

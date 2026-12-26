@@ -65,6 +65,8 @@
 
 @media (max-width: 719.98px) {
   .sankey { display: none; } .gbars { display: block; }
-  .gviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(3, 1fr); } .gviews a { padding: 5px 6px; font-size: var(--fs-sm); }
+  /* Four names do not fit one row on phones: two by two instead (task 2711). */
+  .gviews { width: 100%; order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gviews a { padding: 5px 6px; font-size: var(--fs-sm); justify-content: center; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { .sankey .rib { animation: none; transition: none; } }

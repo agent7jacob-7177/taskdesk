@@ -67,6 +67,18 @@ def strip(doc):
     return {s["kind"]: s["value"] for s in doc["strip"]}
 
 
+def names(doc):
+    return {s["kind"]: s["names"] for s in doc["strip"]}
+
+
+def held(key, kind, host="box-c", agent="beta", **kw):
+    return {"key": key, "kind": kind, "host": host, "agent": agent, "task_id": None, "granted_at": ago(minutes=2), **kw}
+
+
+def broken(*ids):
+    return [{"rule": r, "subject_type": "task", "subject_id": "1", "title": "t", "detail": "d"} for r in ids]
+
+
 # -- folding ------------------------------------------------------------------------------------
 def test_lane_copy_is_folded_into_its_main_task():
     doc = build(row(1, status="running"), copy(2, 1, "running"))
@@ -256,8 +268,9 @@ def test_hosts_carry_their_leases_and_the_rules_are_counted():
     hosts = {h["key"]: h for h in doc["hosts"]}
     assert (hosts["box-b"]["running"], hosts["box-b"]["agents"]) == (1, ["beta"])
     assert hosts["box-c"]["leased"][0]["resource"] == "gpu:box-c"
-    assert doc["strip"][-1] == {"kind": "Rule", "value": 3, "broken": ["R8", "R10"]}
-    assert {s["kind"]: s for s in doc["strip"]}["Host"] == {"kind": "Host", "value": 2, "of": 3}
+    assert doc["strip"][-1] == {"kind": "Rule", "value": 3, "names": ["R8", "R10"]}
+    assert {s["kind"]: s for s in doc["strip"]}["Host"] == {"kind": "Host", "value": 2, "names": ["box-b", "box-c"],
+                                                            "of": 3}
 
 
 def test_handing_out_is_one_pick_up_on_the_copys_machine():
@@ -429,3 +442,107 @@ def test_the_router_reuses_the_pool(database):
     app.dependency_overrides[deps.require_login] = lambda: "owner"
     client = TestClient(app)
     assert client.get("/live/data").json()["version"] == client.get("/live/version").json()["version"]
+
+
+# -- the names on the tiles (docs/PAGES.md "Name line per tile") ----------------------------------
+def test_every_tile_has_a_list_of_names_and_none_is_empty_text():
+    doc = live.build(live.Snapshot(now=NOW))
+    assert all(s["names"] == [] for s in doc["strip"])
+    assert not any("broken" in s for s in doc["strip"])
+
+
+NAMED = live.Entities(
+    agents=[agent("alpha", runs_on="box-a", dispatches=True, main=True),
+            agent("alpha-main", kind="lane", host_key="alpha"),
+            {**agent("beta", runs_on="box-b"), "label": "Beta Bot"}, agent("gamma", runs_on="box-c"),
+            agent("owner", kind="human")],
+    hosts=[{"key": "box-b", "label": "Studio", "role": "lane", "power": "always_on"},
+           {"key": "box-c", "label": "Attic", "role": "lane", "power": "always_on"}],
+    people=ENTITIES.people,
+    workers=[{"label": "local Qwen on beta", "agent_key": "beta"}, {"label": "Claude Code Sonnet", "agent_key": None}],
+    models=ENTITIES.models,
+)
+
+
+def named(*tasks, **kw):
+    kw.setdefault("runs", [run(1, 1, "box-b", worker="local Qwen on beta"), run(2, 2, "box-c")])
+    return live.build(live.Snapshot(now=NOW, tasks=list(tasks), entities=NAMED, **kw))
+
+
+def test_person_names_how_long_the_oldest_item_has_waited():
+    def waiting(id, **kw):
+        return row(id, "owner", updated_at=NOW - dt.timedelta(**kw))
+
+    assert names(build(waiting(1, days=11, hours=3), waiting(2, hours=2)))["Person"] == ["oldest 11 d"]
+    assert names(build(waiting(1, hours=5)))["Person"] == ["oldest 5 h"]
+    assert names(build(waiting(1, minutes=20)))["Person"] == ["oldest 20 min"]
+    assert names(build(waiting(1, seconds=5)))["Person"] == ["oldest 1 min"]
+    assert names(build(row(1, status="running")))["Person"] == []
+
+
+def test_project_task_lane_worker_and_model_name_what_is_busy_by_their_labels():
+    doc = named(row(1, "beta", "running", project="zeta-app", worker="local Qwen on beta"),
+                row(2, "gamma", "running", project="Alpha-app"), row(3, "gamma", "waiting", project="idle-app"))
+    assert strip(doc)["Task"] == 2
+    got = names(doc)
+    assert (got["Project"], got["Task"]) == (["Alpha-app", "zeta-app"], ["#1", "#2"])
+    assert got["Lane"] == ["Beta Bot", "gamma"]
+    assert (got["Worker"], got["Model"]) == (["Claude Code Sonnet", "local Qwen on Beta Bot"],
+                                             ["Claude Sonnet", "Local model"])
+
+
+def test_a_name_appears_once_when_the_value_counts_it_once():
+    doc = named(row(1, "beta", "running"), row(2, "beta", "running"))
+    got = names(doc)
+    assert (strip(doc)["Lane"], got["Lane"], strip(doc)["Task"], got["Task"]) == (1, ["Beta Bot"], 2, ["#1", "#2"])
+
+
+def test_one_name_and_none():
+    one = named(row(1, "beta", "running", project="demo-app"))
+    assert (strip(one)["Project"], names(one)["Project"], names(one)["Task"]) == (1, ["demo-app"], ["#1"])
+    none = named(row(1, "beta", "waiting"))
+    assert all(names(none)[k] == [] for k in ("Project", "Task", "Lane", "Worker", "Model", "Host"))
+
+
+def test_agent_says_how_many_are_at_work_and_nothing_when_none_is():
+    assert names(named(row(1, "beta", "running"), row(2, "alpha-main", "running"), row(3, "beta", "running"))
+                 )["Agent"] == ["2 at work"]
+    assert names(named(row(1, "beta", "running")))["Agent"] == ["1 at work"]
+    assert names(named(row(1, "beta", "waiting")))["Agent"] == []
+    assert strip(named())["Agent"] == 3  # registered agents, not those at work
+
+
+def test_host_names_the_busy_machines_with_their_labels():
+    doc = named(row(1, "beta", "running"), leases=[held("sim:box-c", "sim", "box-c"),
+                                                    held("model:box-a", "model", "box-a")])
+    assert (strip(doc)["Host"], names(doc)["Host"]) == (2, ["Attic", "Studio"])  # the loaded model alone: not busy
+
+
+@pytest.mark.parametrize("kinds,words", [
+    ([], []),
+    (["sim"], ["1 sim"]),
+    (["model", "model", "sim"], ["2 models", "1 sim"]),
+    (["gpu", "sim", "emulator", "emulator", "chrome", "chrome"], ["2 chrome", "2 emulators", "1 gpu", "1 sim"]),
+])
+def test_resource_counts_each_kind_held(kinds, words):
+    doc = build(leases=[held(f"{k}:{i}", k) for i, k in enumerate(kinds)])
+    assert (strip(doc)["Resource"], names(doc)["Resource"]) == (len(kinds), words)
+
+
+def test_evidence_names_each_pull_request_once_newest_first():
+    def pull(n):
+        return f"https://example.test/acme/demo-app/pull/{n}"
+
+    tasks = [row(1, status="done", result_url=pull(7)), row(2, status="done", result_url=pull(8)),
+             row(3, status="done", result_url=pull(8)), row(4, status="done", result_url="https://example.test/x")]
+    events = [event(1, 1, "done", 30), event(2, 2, "done", 10), event(3, 3, "done", 20), event(4, 4, "done", 5)]
+    doc = build(*tasks, events=events)
+    assert (strip(doc)["Evidence"], names(doc)["Evidence"]) == (2, ["demo-app PR #8", "demo-app PR #7"])
+    assert names(build(tasks[0], events=events[:1]))["Evidence"] == ["demo-app PR #7"]
+
+
+def test_rule_names_the_broken_rules_once_in_order():
+    doc = build(rules=broken("R10", "R8", "R8", "R2"))
+    assert (strip(doc)["Rule"], names(doc)["Rule"]) == (4, ["R2", "R8", "R10"])
+    assert (strip(build(rules=broken("R3")))["Rule"], names(build(rules=broken("R3")))["Rule"]) == (1, ["R3"])
+    assert names(build())["Rule"] == []

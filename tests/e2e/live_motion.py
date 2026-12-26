@@ -45,7 +45,7 @@ class World:
 
     def __init__(self):
         self.n = 0
-        self.cards, self.facts = {}, []
+        self.cards, self.facts, self.rules = {}, [], []
         for i in range(101, 131):
             self.add(i, "waiting")
         self.add(201, "running", "box-b")
@@ -76,10 +76,25 @@ class World:
         order = ("waiting", "running", "blocked", "review", "done")
         cards = sorted(self.cards.values(), key=lambda c: (order.index(c["state"]), c["id"]))
         busy = [c for c in cards if c["state"] == "running"]
-        values = {"Person": 1, "Project": 1, "Task": len(busy), "Lane": 1, "Agent": 3, "Worker": 1, "Model": 1,
-                  "Host": 2, "Resource": 1, "Evidence": sum(c["state"] == "done" for c in cards), "Rule": 0}
-        strip = [{"kind": k, "value": v} for k, v in values.items()]
-        strip[7]["of"], strip[10]["broken"] = 4, []
+        done = [c for c in cards if c["state"] == "done"]
+        names = {
+            "Person": ["oldest 11 d"],
+            "Project": ["demo-app"],
+            "Task": [f"#{c['id']}" for c in busy],
+            "Lane": ["beta"] if busy else [],
+            "Agent": ["1 at work"] if busy else [],
+            "Worker": ["Local model on beta"] if busy else [],
+            "Model": ["Local model"] if busy else [],
+            "Host": sorted({c["machine"] for c in busy if c["machine"]} | {"box-c"}),
+            "Resource": ["1 gpu"],
+            "Evidence": [c["evidence"] for c in done if c["evidence"]],
+            "Rule": sorted({r["rule"] for r in self.rules}, key=lambda r: (len(r), r)),
+        }
+        values = {"Person": 1, "Project": 1, "Task": len(busy), "Lane": len(names["Lane"]), "Agent": 3,
+                  "Worker": len(names["Worker"]), "Model": len(names["Model"]), "Host": len(names["Host"]),
+                  "Resource": 1, "Evidence": len(done), "Rule": len(self.rules)}
+        strip = [{"kind": k, "value": v, "names": names[k]} for k, v in values.items()]
+        strip[7]["of"] = 4
         hosts = [{"key": k, "label": k, "role": "made-up machine", "power": "on_demand", "agents": [a],
                   "running": sum(c["machine"] == k for c in busy), "quiet": 0, "leased": []}
                  for k, a in (("box-a", "alpha"), ("box-b", "beta"), ("box-c", "gamma"), ("box-d", "delta"))]
@@ -87,7 +102,7 @@ class World:
                                "work": "Graphics card in use"}]
         return copy.deepcopy({
             "version": str(self.n), "at": datetime.now(UTC).isoformat(), "strip": strip, "counts": {},
-            "cards": cards, "hosts": hosts, "facts": self.facts, "rules": [],
+            "cards": cards, "hosts": hosts, "facts": self.facts, "rules": self.rules,
             "people": [{"id": 90, "title": "Pick a name", "project": "demo-app", "person": "Alex", "since": None}],
             "agents": [{"key": "alpha", "label": "alpha", "kind": "agent", "main": True, "machine": "box-a"},
                        {"key": "beta", "label": "beta", "kind": "agent", "main": False, "machine": "box-b"}]})
@@ -202,6 +217,14 @@ def walk(browser, html, csp, errors):
     note = page.text_content('[data-host="box-c"] .lv-note')
     check("a machine that works without a task is not idle", "Graphics card in use" in note and "idle" not in note, note)
 
+    check("key: says quiet = silent for 3 h", "quiet = silent for 3 h" in page.text_content(".lv-key"))
+    ev_tile = page.locator('button[data-kind="Evidence"]')
+    check("tile: shows at most 2 names and +N",
+          ev_tile.locator("em span").nth(0).text_content() == "demo PR #301, demo PR #302"
+          and ev_tile.locator(".lv-plus").text_content() == "+1"
+          and "demo PR #303" in (ev_tile.get_attribute("title") or ""))
+    check("tile: plural for 3 PRs", ev_tile.locator("small").text_content() == "PRs")
+
     step(page, world, "hand-out", [(101, "running", "box-b"), (102, "running", "box-b")], hot=["box-b"])
     lit = page.eval_on_selector_all(".lv-count.lv-lit button", "nodes => nodes.map(n => n.dataset.kind)")
     check("counts: those the new fact uses light up", lit == ["Task", "Agent", "Worker", "Model", "Host"], lit)
@@ -269,16 +292,16 @@ def walk(browser, html, csp, errors):
           page.evaluate("() => document.activeElement.closest('.lv-cd')?.dataset.id") == "103")
     page.keyboard.press("Escape")
 
-    fact = page.locator('.lv-fact[data-task="103"]').first
+    fact = page.locator('.lv-fact[data-task="104"]').first
     fact.focus()
     page.keyboard.press("Enter")
-    check("fact by keyboard: follows its task", page.locator('.lv-cd.lv-sel[data-id="103"]').count() == 1)
+    check("fact by keyboard: follows its task", page.locator('.lv-cd.lv-sel[data-id="104"]').count() == 1)
     check("fact by keyboard: focus stays",
-          page.evaluate("() => document.activeElement.dataset.task") == "103")
-    page.locator('.lv-fact[data-task="103"]').first.click()
+          page.evaluate("() => document.activeElement.dataset.task") == "104")
+    page.locator('.lv-fact[data-task="104"]').first.click()
     check("fact clicked again: clear", not page.locator(".lv-sel").count())
-    page.locator(".lv-fact[data-task='130']").first.click()
-    check("fact click: follows its task", page.locator('.lv-cd.lv-sel[data-id="130"]').count() == 1)
+    page.locator(".lv-fact[data-task='102']").first.click()
+    check("fact click: follows its task", page.locator('.lv-cd.lv-sel[data-id="102"]').count() == 1)
     page.keyboard.press("Escape")
 
     # Holding an update under the pointer
@@ -334,6 +357,24 @@ def walk(browser, html, csp, errors):
     page.set_viewport_size({"width": 1000, "height": 820})
     page.wait_for_function("() => !document.querySelector('.lv-wire')")
     check("narrow: no lines", True)
+
+    # Rule tile: "15 broken", names the rules, click still lights the boxes
+    world.rules = [{"rule": r, "subject_type": "host", "subject_id": "box-c", "title": "t", "detail": "d"}
+                   for r in ("R2", "R4", "R8", "R10") for _ in range(4)][:15]
+    world.move(110, "running", "box-a")
+    updated(page, world)
+    landed(page)
+    rule_tile = page.locator('button[data-kind="Rule"]')
+    check("rule tile: says 15 broken and names the rules",
+          rule_tile.locator("b").text_content() == "15"
+          and rule_tile.locator("small").text_content() == "broken"
+          and rule_tile.locator("em span").nth(0).text_content() == "R2, R4"
+          and rule_tile.locator(".lv-plus").text_content() == "+2")
+    rule_tile.click()
+    check("rule tile: click lights up its boxes",
+          "lv-dim" not in page.get_attribute('[data-host="box-c"]', "class")
+          and "lv-dim" in page.get_attribute(".lv-finished", "class"))
+    rule_tile.click()
     context.close()
 
 
