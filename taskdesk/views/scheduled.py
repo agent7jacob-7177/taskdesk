@@ -142,6 +142,15 @@ def timeline(store: ScheduledStore, jobs: list[dict], now: dt.datetime, show: fr
                 day = t["due_at"].astimezone(tz).date()
                 by_task_day.setdefault((day, t["id"]), {"task": t, "start": None, "due": None})["due"] = t["due_at"]
 
+    copies = store.lane_copies(sorted({i for _, i in by_task_day}))
+    for day, i in list(by_task_day):  # a lane's copy with its main task's date is the same piece of work
+        own, main = by_task_day[day, i], by_task_day.get((day, copies.get(i)))
+        if main and (main["start"] or not own["start"]) and (main["due"] or not own["due"]):
+            del by_task_day[day, i]
+    copies = store.lane_copies([o["task"]["id"] for o in overdue])
+    late = {o["task"]["id"] for o in overdue}
+    overdue = [o for o in overdue if copies.get(o["task"]["id"]) not in late]
+
     items: list[dict] = [_task_entry(v["task"], v["start"], v["due"]) for v in by_task_day.values()]
 
     for j in jobs:

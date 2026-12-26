@@ -32,7 +32,8 @@
     nodes.forEach((node, i) => { if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] || null); });
     while (parent.children.length > nodes.length) parent.lastElementChild.remove();
   }
-  const titles = (list) => list.map((c) => `#${c.id} ${c.title}`).join("\n");
+  const named = (c) => (c.id ? `#${c.id} ` : "") + c.title;  // a project's question has no task
+  const titles = (list) => list.map(named).join("\n");
 
   /* ---------- boxes ---------- */
   function cardList() {
@@ -256,7 +257,7 @@
     const newest = people.reduce((a, b) => (!a || (b.since || "") > (a.since || "") ? b : a), null);
     set(ownerHead.name, "textContent", names.length === 1 ? names[0] : "People");
     set(ownerHead.note, "textContent", people.length ? `${people.length} to do` : "nothing to do");
-    set(latest, "textContent", newest ? `Newest: #${newest.id} ${newest.title}` : "");
+    set(latest, "textContent", newest ? `Newest: ${named(newest)}` : "");
     set(latest, "title", titles(people));
     owner.classList.toggle("lv-on", people.length > 0);
   }

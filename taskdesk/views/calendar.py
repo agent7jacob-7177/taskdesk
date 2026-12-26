@@ -127,12 +127,15 @@ def build(store: CalendarStore, start: dt.datetime, end: dt.datetime, granularit
         d["by_lane"] = dict(sorted(d["by_lane"].items(), key=lambda kv: (-kv[1], kv[0])))
 
     events: list[dict] = []
-    for r in store.dated(start, end):
-        if lane and r["lane"] != lane or r["status"] == "done":
-            continue
+    dated = [r for r in store.dated(start, end) if r["status"] != "done" and (not lane or r["lane"] == lane)]
+    twice = {(r["id"], key, _when(r[key]).date()) for r in dated for key in ("start_after", "due_at") if r[key]}
+    copies = store.lane_copies([r["id"] for r in dated])
+    for r in dated:
         for kind, key in (("plan", "start_after"), ("due", "due_at")):
             t = r[key]
             if t is not None and start <= t < end:
+                if (copies.get(r["id"]), key, _when(t).date()) in twice:
+                    continue  # a lane's copy: its main task has the same date
                 events.append({"at": _iso(t), "kind": kind, "label": f"#{r['id']} {r['title']}", "task_id": r["id"],
                                "job_id": None, "lane": r["lane"]})
 
@@ -811,7 +814,7 @@ def week_context(store: CalendarStore, day: dt.date, show: frozenset[str], lane:
     ahead = sum(1 for e in data["events"] if e["kind"] in ("due", "plan", "once") and _when(e["at"]) >= now)
     cards = [{"big": f"{finished:,}", "text": "finished this week", "href": None},
              {"big": _duration(_median(durations)) if durations else "–", "text": "median run", "href": None},
-             {"big": str(data["live"]["running"]), "text": "running now", "href": None},
+             {"big": str(len(_running_now(store, lane))), "text": "running now", "href": None},
              {"big": str(ahead), "text": "dated items ahead", "href": None},
              {"big": f"${cost:,.2f}", "text": "API cost recorded", "href": None}]
     saturday = sunday + dt.timedelta(days=6)

@@ -266,7 +266,8 @@
 .sort { color: var(--acc); font-size: var(--fs-2xs); }
 
 /* ---------- read-only field grid (panel) ---------- */
-.fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 14px; margin-bottom: 16px; }
+.fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; margin-bottom: 16px;
+  overflow-wrap: anywhere; }
 .f > span { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .6px; color: var(--mut); margin-bottom: 4px; }
 .f > div { font-size: var(--fs-md); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 30px; }
 .f > div :is(time, .mono) { font-size: var(--fs-xs); }  /* mono text is wide: a stamp or a repository name stays on one line */

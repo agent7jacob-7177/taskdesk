@@ -360,3 +360,17 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### C2 (task 2730): the whole app
+
+- The three views under Live are titled "Live", as the menu names them; they said "Graph".
+- Live's Person tile and box also count agents' open questions, so they show the number of the Tasks badge.
+- Calendar: a task and its lane copy with the same date are one entry (`Database.lane_copies`, the rule of Live's
+  fold); the week's "running now" is the number of tasks the Today strip lists, without the quiet ones; a person's lane
+  whose label is its key shows the person's name.
+- The task page keeps to its column at 820 px (a long title under "Blocks" widened it).
+- Answers from Prometheus leave the cache after their 60 s. Those of range queries used to stay for good.
+- The walk's limit for the arcs beside a picked one is the look's own value (0.14 in dark), which L2 set along with
+  the thinner arcs.
+- Gaps: the first `/finance/usage` or `/finance` after a quiet minute takes 0.6 s, because the view `fin_task_facts`
+  takes 0.5 s to read; at 820 px Spend and Paths cut a few labels.
