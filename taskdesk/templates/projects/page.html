@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
-{% from "components/macros.html" import empty_state %}
+{% from "components/macros.html" import empty_state, tasks_views %}
 {% block title %}Projects{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/projects.css">{% endblock %}
 {% block content %}
@@ -10,6 +10,7 @@
     {{ icon("search", 15) }}
     <input type="search" name="q" placeholder="Search tasks, #id" aria-label="Search tasks" data-search>
   </form>
+  {{ tasks_views("projects", needs_count) }}
 </header>
 
 <ul class="ptiles" aria-label="Summary">

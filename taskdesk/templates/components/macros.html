@@ -44,7 +44,7 @@
 {% set locked = task.status in ("claimed", "running") %}
 <article class="card s-{{ sc }}{{ ' running' if locked }}{{ ' problem' if sc == 'prob' }}{{ ' is-done' if sc == 'done' }}{{ ' selected' if selected }}"
          data-id="{{ task.id }}" data-state="{{ sc }}"{% if locked %} data-locked="1"{% endif %} style="--i:{{ i|int }}"{{ attrs|xmlattr }}>
-  <div class="r1"><span class="id">#{{ task.id }}</span>{{ project_pill(task.project, task.project_name) }}</div>
+  <div class="r1"><span class="id">#{{ task.id }}</span>{{ project_pill(task.project, task.project_name) }}{% if task.running_for %}<span class="rtime" title="Running time">{{ task.running_for }}</span>{% endif %}</div>
   <a class="t" href="{{ href or '/task/%d'|format(task.id|int) }}">{{ task.title }}</a>
   {% if locked %}
   {% set worker = task.worker or task.claimed_by %}

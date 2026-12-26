@@ -107,6 +107,7 @@ PREDICTED_PARTS = {
     "changed_close": "r.adjustment_id IS NOT NULL AND " + _CLOSE.format("adjusted_"),
 }
 
+BOARD_DONE_DAYS = 7  # the board's Done strip and the Projects tile
 _ID_QUERY = re.compile(r"#?([0-9]{1,18})")
 
 
@@ -122,6 +123,8 @@ class Filters:
     origin: str | None = None  # with week: "new" (created in the window) or "carried" (created before it)
     quiet: bool = False  # board only: just the quiet tasks (task 1016)
     due: str | None = None  # "overdue" (open, due_at passed) or "7d" (open, due within 7 days); task 1518
+    hold: str | None = None  # "manual", "deps", or "scheduled": status 'hold' with this hold_reason (task 2725)
+    done_days: int | None = None  # done, last changed within N days: the board's "Done, 7 days" (task 2725)
     scheduled: bool = False  # waiting for its planned start: status 'hold', hold_reason 'scheduled'
     queued: bool = False  # raw status 'queued' (the board's lanes strip, task 1470)
     done_on: date | None = None  # finished on this Eastern day (Calendar, task 1564)
@@ -165,6 +168,11 @@ def eastern_month_bounds(month: str) -> tuple[datetime, datetime]:
     tz = local_tz()
     end = (year + 1, 1) if mon == 12 else (year, mon + 1)
     return datetime(year, mon, 1, tzinfo=tz), datetime(*end, 1, tzinfo=tz)
+
+
+def _done_within(days: int) -> sql.Composable:
+    """The one rule for "done in the last N days": the board, Projects and the list they open count the same."""
+    return sql.SQL("(d.state = 'done' AND d.updated_at >= now() - make_interval(days => {}))").format(sql.Literal(days))
 
 
 def _where(filters: Filters, extra: tuple[sql.Composable, ...] = (),
@@ -215,6 +223,11 @@ def _where(filters: Filters, extra: tuple[sql.Composable, ...] = (),
                                " AND t.due_at <= now() + interval '7 days')"))
     if filters.scheduled:
         clauses.append(sql.SQL("(t.status = 'hold' AND t.hold_reason = 'scheduled')"))
+    if filters.hold in ("manual", "deps", "scheduled"):
+        clauses.append(sql.SQL("(t.status = 'hold' AND t.hold_reason = %s)"))
+        params.append(filters.hold)
+    if filters.done_days:
+        clauses.append(_done_within(filters.done_days))
     if filters.queued:
         clauses.append(sql.SQL("t.status = 'queued'"))
     if filters.done_on:
@@ -292,6 +305,15 @@ def _order_by(sort: str) -> sql.Composable:
     return sql.SQL(" ORDER BY {} {} NULLS LAST, d.id {}").format(sql.Identifier("d", column), direction, direction)
 
 
+class BoardData(dict):
+    """Board card columns (needs, todo, prog, prob) plus counts for On hold and Done (7 days)."""
+
+    def __init__(self, columns: dict[str, list[dict]], hold_counts: dict[str, int], done_count: int):
+        super().__init__(columns)
+        self.hold_counts = hold_counts
+        self.done_count = done_count
+
+
 class Database:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -331,20 +353,13 @@ class Database:
     def _all(self, query, params=()) -> list[dict]:
         return self._owner_state(self._read(lambda conn: conn.execute(query, params).fetchall()))
 
-    def lane_pauses(self) -> list[dict]:
-        """Active lane pauses: agent, paused_until (None = until resumed) and reason, ordered by agent.
-
-        Active means the same as in task_claim (migration 048)."""
-        return self._all("SELECT agent, paused_until, reason FROM agent_lane_pause "
-                         "WHERE paused_until IS NULL OR paused_until > now() ORDER BY agent")
-
     def lane_status(self) -> list[dict]:
         """One row per agent of the registry, in its order, for the board's lanes strip (task 1470).
 
         agent, label; inbox_at (last inbox heartbeat) and power (of its host), each None when not recorded;
         task_id and task_title (the newest claimed or running task) and run_heartbeat_at (newest heartbeat of
         those); queued (rows of kind task); claimed_at (newest claim on its rows); pause_reason and pause_actor
-        (active pause, as in lane_pauses(); None without one)."""
+        (active pause; None without one)."""
         return self._all(
             "SELECT a.key AS agent, a.label, b.at AS inbox_at, h.power, r.id AS task_id, r.title AS task_title,"
             " r.run_heartbeat_at,"
@@ -353,7 +368,7 @@ class Database:
             # Walks the (kind, at) index from the newest claim and stops at the lane's first one.
             " (SELECT e.at FROM agent_task_events e JOIN agent_tasks t ON t.id = e.task_id"
             " WHERE e.kind = 'claimed' AND t.assignee = a.key ORDER BY e.at DESC LIMIT 1) AS claimed_at,"
-            " p.reason AS pause_reason, p.actor AS pause_actor"
+            " p.paused_until, p.reason AS pause_reason, p.actor AS pause_actor"
             " FROM entity_agents a"
             " LEFT JOIN agent_heartbeats b ON b.agent = a.key AND b.component = 'inbox'"
             " LEFT JOIN entity_hosts h ON h.key = coalesce(a.host_key, a.key)"
@@ -399,29 +414,59 @@ class Database:
 
     # -- reads ---------------------------------------------------------------------------------
 
-    def board(self, filters: Filters) -> dict[str, list[dict]]:
-        where, params = self._where(filters, (
-            sql.SQL("d.state <> 'cancelled'"),
-            sql.SQL("(d.state <> 'done' OR d.updated_at >= now() - interval '7 days')"),
+    def board(self, filters: Filters) -> "BoardData":
+        cards_where, cards_params = self._where(filters, (
+            sql.SQL("d.state NOT IN ('done', 'cancelled', 'waiting')"),
         ))
         # Task 1016: idle_hours is set (whole hours) only for a quiet task, an interactive one in progress
         # (no lease) with no activity for longer than the threshold; None for every other row.
-        query = sql.SQL(
+        cards_query = sql.SQL(
             "SELECT r.*, i.idle_hours FROM ({}{}) r LEFT JOIN LATERAL ("
             "SELECT CASE WHEN a.last < now() - make_interval(secs => %s)"
             " THEN floor(extract(epoch FROM now() - a.last) / 3600)::int END AS idle_hours"
             " FROM (SELECT greatest(q.started_at, (SELECT max(e.at) FROM agent_task_events e WHERE e.task_id = q.id))"
             " AS last FROM agent_tasks q WHERE q.id = r.id AND ((q.status = 'running' AND q.lease_until IS NULL)"
             " OR (q.status = 'queued' AND q.started_at IS NOT NULL))) a) i ON true{}"
-            # Done is newest first; the open columns put high priority first.
-            " ORDER BY CASE WHEN r.state = 'done' THEN 0 ELSE r.priority END DESC, r.updated_at DESC, r.id DESC"
-        ).format(_ROW_SELECT, where, sql.SQL(" WHERE i.idle_hours IS NOT NULL" if filters.quiet else ""))
-        params = [*params, self.settings.quiet_hours * 3600]  # the threshold's placeholder follows the WHERE's
-        columns: dict[str, list[dict]] = {key: [] for key in BOARD_STATES}
-        keys = {state: key for key, state in BOARD_STATES.items()}
-        for row in self._all(query, params):
-            columns[keys.get(row["state"], "hold")].append(row)  # an unknown state shows as on hold, like ui
-        return columns
+            " ORDER BY r.priority DESC, r.updated_at DESC, r.id DESC"
+        ).format(_ROW_SELECT, cards_where, sql.SQL(" WHERE i.idle_hours IS NOT NULL" if filters.quiet else ""))
+        cards_params = [*cards_params, self.settings.quiet_hours * 3600]
+
+        counts_where, counts_params = self._where(filters, (
+            sql.SQL("(d.state = 'waiting' OR {})").format(_done_within(BOARD_DONE_DAYS)),
+        ))
+        counts_query = sql.SQL(
+            "SELECT"
+            " count(*) FILTER (WHERE d.state = 'done') AS done,"
+            " count(*) FILTER (WHERE d.state = 'waiting') AS hold,"
+            " count(*) FILTER (WHERE t.status = 'hold' AND t.hold_reason = 'manual') AS hold_manual,"
+            " count(*) FILTER (WHERE t.status = 'hold' AND t.hold_reason = 'deps') AS hold_deps,"
+            " count(*) FILTER (WHERE t.status = 'hold' AND t.hold_reason = 'scheduled') AS hold_scheduled"
+            " FROM agent_task_dash d JOIN agent_tasks t ON t.id = d.id{}"
+        ).format(counts_where)
+
+        def work(conn):
+            rows = self._owner_state(conn.execute(cards_query, cards_params).fetchall())
+            if filters.quiet:
+                counts_row = {"done": 0, "hold": 0, "hold_manual": 0, "hold_deps": 0, "hold_scheduled": 0}
+            else:
+                counts_row = conn.execute(counts_query, counts_params).fetchone()
+            return rows, counts_row
+
+        rows, counts_row = self._read(work)
+        card_keys = ("needs", "todo", "prog", "prob")
+        columns: dict[str, list[dict]] = {key: [] for key in card_keys}
+        state_to_key = {BOARD_STATES[k]: k for k in card_keys}
+        for row in rows:
+            key = state_to_key.get(row["state"])
+            if key is not None:
+                columns[key].append(row)
+        hold_counts = {
+            "total": int(counts_row["hold"]),
+            "manual": int(counts_row["hold_manual"]),
+            "deps": int(counts_row["hold_deps"]),
+            "scheduled": int(counts_row["hold_scheduled"]),
+        }
+        return BoardData(columns, hold_counts, int(counts_row["done"]))
 
     def questions(self, project: str | None = None) -> list[dict]:
         """Open agent questions (SQL 014: agent_notes kind 'ask', state 'question'), oldest first, for the
@@ -442,14 +487,11 @@ class Database:
             " + (SELECT count(*) FROM agent_notes WHERE kind = 'ask' AND state = 'question') AS n",
             (list(self.reg.owner_states),))[0]["n"]
 
-    def done_count(self, days: int = 7) -> int:
+    def done_count(self, days: int = BOARD_DONE_DAYS) -> int:
         """Done tasks in the last *days*, using the same _where rule as board()."""
-        where, params = self._where(Filters(), (
-            sql.SQL("d.state = 'done'"),
-            sql.SQL("d.updated_at >= now() - make_interval(days => %s)"),
-        ))
+        where, params = self._where(Filters(done_days=days))
         query = sql.SQL("SELECT count(*) AS n FROM agent_task_dash d{}").format(where)
-        return self._all(query, [*params, days])[0]["n"]
+        return self._all(query, params)[0]["n"]
 
     def counts(self, filters: Filters) -> dict[str, int]:
         """Totals for the list tabs: ``filters.state`` is ignored and done is not limited by age."""

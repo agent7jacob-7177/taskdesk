@@ -15,30 +15,32 @@ view `taskdesk/views/board.py`
 **Purpose.** The Board gives the owner a quick overview of all tasks grouped into six columns by
 status. (The app's landing page, `/`, is the "Live flow" view under Live.)
 
-**What you see.** At the top, the page title, the project count, and a search box. Below that, a
-row of chips for each project (the project filter), a Phase dropdown, an Assignee dropdown, a Kind
-dropdown, and a Quiet-only checkbox. The Quiet filter shows only interactive tasks with no recent
-activity.
+**What you see.** At the top, the page title, the project count, and a search box, and
+the switcher between Needs you, Board, List and Projects. Below that, a Filter menu with Project, Phase,
+Assignee, Kind and Quiet only, and beside it a chip for each filter that is set. The Quiet filter shows
+only interactive tasks with no recent activity. A line above the columns names the lanes that are paused
+or down, until when and why; it is absent while all lanes are up.
 
-The main area has six columns: Needs you, To do, In progress, On hold, Problem, and Done (7 days).
-Each column header shows its label and a count. The Needs you column shows open agent questions
+The main area has six columns: Needs you, To do, In progress, On hold, Problem, and Done, 7 days.
+To do and Problem shrink to a narrow strip when they are empty, and Done is always a strip that opens
+the list of the tasks it counts. On hold shows three counts instead of cards (held by hand, waiting for
+another task, waiting for a date), and each opens its list. Each column header shows its label and a count. The Needs you column shows open agent questions
 above the task cards. Question cards display the agent's key, the first 120 characters of the
 question, and a link to the task or project thread.
 
 Each task card shows the task ID, title, project pill, phase, assignee, size badge, and a state
-pill with colour. Cards in the In progress column show a running indicator when an agent is
-currently executing the task. A paperclip icon with a count appears when the task has attachments.
+pill with colour. Cards in the In progress column show how long the task has been running;
+below them, tasks with no recent activity are listed as quiet lines. A paperclip icon with a count appears when the task has attachments.
 
-**What you can do.** Click a project chip to filter to that project. Use the dropdowns to filter by
-phase, assignee, or kind. Click a column tab to switch the phone view. Click a card to open the
+**What you can do.** Open the Filter menu to filter by project, phase, assignee, or kind; click a
+chip to remove that filter. Click a card to open the
 task panel. Click "show all in the list" when a column has more than 50 tasks to open the List
 view with that column's state filter. The search box filters by task ID and title text.
 
 **Data.** The page reads `agent_task_dash` through `db.board()` and `db.questions()`. Options
 (phases, assignees, projects) come from `db.options()`.
 
-**On a phone.** The phone shows one column at a time. It starts on Needs you when it has cards,
-otherwise To do. A tab bar at the bottom holds the same six items as the desktop sidebar (Live, Usage, Calendar, Tasks, Wiki, and More).
+**On a phone.** The columns stand one below the other, and an empty one is a single line. A tab bar at the bottom holds the same six items as the desktop sidebar (Live, Usage, Calendar, Tasks, Wiki, and More).
 
 ![Board in dark theme](../shots/board-dark.png)
 
@@ -54,7 +56,7 @@ Route `/board` · template `taskdesk/templates/board/page.html` ·
 view `taskdesk/views/board.py`
 
 On a phone the sidebar collapses to a top bar with the logo and page title, and the bottom nav
-replaces the sidebar. The board columns stack vertically with the active column shown.
+replaces the sidebar. The board columns stack vertically.
 
 ## List
 

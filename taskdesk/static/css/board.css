@@ -1,125 +1,161 @@
-/* Board screen (task 3.2). Only custom properties from tokens.css. */
+/* Board screen (task 3.2, B6). Only custom properties from tokens.css. */
 
 /* The board fills the window on desktop; each column scrolls on its own. */
 @media (min-width: 720px) {
   .main { height: 100vh; height: 100dvh; }
 }
 
-/* ---------- filters ---------- */
-.bfilters { align-items: center; }
-.fsel { position: relative; padding-right: 8px; cursor: pointer; }
-.fsel select {
-  appearance: none; -webkit-appearance: none;
-  background: none; border: 0; color: inherit; font: inherit; height: 100%;
-  padding: 0 14px 0 0; cursor: pointer;
-  field-sizing: content; max-width: 160px; text-overflow: ellipsis;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: calc(100% - 6px) 55%, calc(100% - 2px) 55%;
-  background-size: 4px 4px, 4px 4px;
-  background-repeat: no-repeat;
+/* ---------- one-line filters ---------- */
+.bfilters {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px; flex-wrap: nowrap; position: relative;
 }
-.fsel select option { background: var(--surf); color: var(--tx); }
-.fsel:focus-within { border-color: var(--acc); color: var(--tx); }
-.fsel.set { border-style: solid; border-color: var(--tx); color: var(--tx); font-weight: 600; background: var(--surf); }
+.bfilter-menu { flex: none; }
+.bfilter-menu > summary.chip { border-radius: var(--r-pill); }
+.bfilter-pop {
+  left: 0; right: auto;
+  min-width: 240px; max-width: min(320px, calc(100vw - 32px));
+}
+.bfilter-fld {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: var(--fs-sm); color: var(--mut); font-weight: 600;
+}
+.bfilter-fld select { width: 100%; }
+.bfilter-chk {
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--fs-md); color: var(--tx); cursor: pointer; padding-top: 2px;
+}
+.bfilter-chk input { accent-color: var(--acc); width: 15px; height: 15px; margin: 0; }
+.bfilters-active {
+  display: flex; align-items: center; gap: 8px;
+  flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none;
+}
 
-/* ---------- lanes strip (task 1470) ---------- */
+/* ---------- paused or down lanes (one line, absent when all lanes are up) ---------- */
 .lanes {
-  flex: none; display: flex; flex-wrap: wrap; gap: 4px 20px;
-  list-style: none; margin: 0 0 10px; padding: 0;
+  flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 18px;
+  overflow-x: auto; scrollbar-width: none;
+  list-style: none; margin: 0 0 10px; padding: 7px 12px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--hold) 12%, var(--surf));
+  box-shadow: var(--shadow-card);
   font-size: var(--fs-sm); color: var(--mut);
 }
-.lane { display: flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; --c: var(--mut); }
+.lanes:has(.is-down) { background: color-mix(in srgb, var(--prob) 10%, var(--surf)); }
+.lane { display: flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; --c: var(--hold); }
 .lane i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
-.lane.is-up { --c: var(--done); }
-.lane.is-stale { --c: var(--needs); }
 .lane.is-paused { --c: var(--hold); }
 .lane.is-down { --c: var(--prob); }
-.lane.is-unknown i { background: none; border: 1px solid var(--c); }
 .lane b { color: var(--tx); font-weight: 650; }
-.lane a { color: var(--acc); font-weight: 600; }
 .lane .model { color: var(--prob); font-weight: 600; }
 
 /* ---------- columns ---------- */
 .bwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .board {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: 12px;
+  display: flex; gap: 12px; align-items: stretch;
   overflow-x: auto;
 }
 .col {
-  display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  background: var(--colbg); border: 1px solid var(--bd); border-bottom: 0;
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  flex: 1 1 0; min-width: 190px; min-height: 0;
+  display: flex; flex-direction: column;
+  background: var(--colbg);
+  border-radius: var(--r-lg);
+  margin-bottom: 14px;
   padding: 10px 9px 0;
-  transition: border-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow var(--t-fast), opacity var(--t-fast);
 }
+.col.s-prog { flex: 1.35 1 0; min-width: 220px; }
 .col.s-needs {
   background: linear-gradient(180deg, color-mix(in srgb, var(--needs) 9%, transparent), var(--colbg) 160px);
-  border-color: color-mix(in srgb, var(--needs) 30%, var(--bd));
 }
 .col h2 {
   display: flex; align-items: center; gap: 7px; flex: none;
   font-size: var(--fs-md); font-weight: 650; padding: 2px 4px 10px;
 }
-.col h2 i, .ptabs i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.col h2 i, .col-rail i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 .col h2 .n {
-  margin-left: auto; font: 600 11px var(--font-mono); color: var(--mut);
+  margin-left: auto; font: 600 var(--fs-xs) var(--font-mono); color: var(--mut);
   background: var(--surf2); padding: 1px 7px; border-radius: var(--r-pill);
+  white-space: nowrap;
 }
 .cards {
   flex: 1; min-height: 60px; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 8px;
-  padding: 0 1px 40px; scrollbar-width: thin;
-  -webkit-mask-image: linear-gradient(var(--bg) calc(100% - 36px), transparent);
-  mask-image: linear-gradient(var(--bg) calc(100% - 36px), transparent);
+  padding: 0 1px 10px; scrollbar-width: thin;
 }
 .cards > .card { flex: none; }
 .card[hx-get] { cursor: pointer; }
-.col .empty { padding: 14px 10px; gap: 2px; font-size: var(--fs-xs); border-radius: var(--r-card); }
-.col .empty .ic { width: 18px; height: 18px; margin-bottom: 2px; }
-.col .empty b { font-size: var(--fs-sm); font-weight: 600; color: var(--mut); }
+.col-empty { color: var(--mut); font-size: var(--fs-sm); padding: 6px 4px; }
 .col .more {
-  flex: none; display: block; text-align: center; margin: -32px 0 0; padding: 8px 0 12px;
-  font-size: var(--fs-sm); font-weight: 600; color: var(--acc); position: relative;
+  flex: none; display: block; text-align: center;
+  padding: 8px 4px 10px; border-top: 1px solid var(--bd);
+  font-size: var(--fs-sm); font-weight: 600; color: var(--acc);
 }
 
-/* ---------- phone: one column at a time ---------- */
-.ptabs { display: none; }
+/* ---------- narrow strips (empty To do, empty Problem, Done) ---------- */
+.col.col-rail { flex: none; width: 46px; min-width: 46px; padding: 0; }
+.rail-link, .rail-box {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: 100%; height: 100%; padding: 12px 0;
+  color: var(--mut); border-radius: var(--r-lg);
+}
+.rail-link:hover { background: var(--surf2); color: var(--tx); text-decoration: none; }
+.rail-link .n, .rail-box .n {
+  font: 600 var(--fs-sm) var(--font-mono); color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+.rail-lbl { writing-mode: vertical-rl; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
+
+/* ---------- In progress: quiet lines ---------- */
+.qhead {
+  font-size: var(--fs-sm); font-weight: 650; color: var(--mut);
+  text-transform: none; letter-spacing: 0;
+  margin: 8px 0 2px; padding: 0 4px;
+}
+.qhead:first-child { margin-top: 0; }
+.qlines { display: flex; flex-direction: column; }
+.qline {
+  display: flex; align-items: baseline; gap: 8px; padding: 8px 4px;
+  border-top: 1px solid var(--bd); color: var(--tx); font-size: var(--fs-md); line-height: 1.35;
+}
+.qline:first-child { border-top: 0; }
+.qline:hover { color: var(--acc); text-decoration: none; }
+.qline .id { flex: none; min-width: 38px; }
+.qline .qt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qline .quiet { flex: none; }
+
+/* ---------- On hold: three counts ---------- */
+.hrows { display: flex; flex-direction: column; }
+.hrow {
+  display: flex; align-items: baseline; gap: 10px; padding: 9px 4px;
+  border-top: 1px solid var(--bd); color: var(--tx); font-size: var(--fs-md);
+}
+.hrow:first-child { border-top: 0; }
+.hrow:hover { color: var(--acc); text-decoration: none; }
+.hrow .ht { flex: 1; min-width: 0; }
+.hrow .hn { font: 650 var(--fs-md) var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- phone: stacked columns, empty ones as one line ---------- */
 @media (max-width: 719.98px) {
-  .ptabs {
-    display: flex; gap: 18px; margin: 0 -16px 12px; padding: 0 16px;
-    border-bottom: 1px solid var(--bd); overflow-x: auto; scrollbar-width: none; white-space: nowrap;
-  }
-  .ptabs button {
-    display: flex; align-items: center; gap: 6px; flex: none;
-    padding: 8px 0 10px; color: var(--mut); font-size: var(--fs-base);
-  }
-  .ptabs b { font: 600 var(--fs-xs) var(--font-mono); }
-  .ptabs [aria-selected="true"] { color: var(--tx); font-weight: 650; box-shadow: inset 0 -2px 0 var(--c); }
-  .lanes { flex-wrap: nowrap; margin: 0 -16px 10px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
-  .board { display: block; overflow: visible; }
-  .col, .col.s-needs { background: none; border: 0; padding: 0; border-radius: 0; }
-  .col h2 { display: none; }
-  .cards { overflow: visible; padding: 0 0 12px; gap: 10px; -webkit-mask-image: none; mask-image: none; }
+  .bfilters { margin-bottom: 10px; }
+  .board { flex-direction: column; gap: 10px; overflow: visible; padding-bottom: 14px; }
+  .col, .col.s-prog { flex: none; min-width: 0; width: 100%; margin-bottom: 0; padding: 10px 12px; }
+  .col.s-needs { background: color-mix(in srgb, var(--needs) 7%, var(--surf)); }
+  .cards { overflow: visible; min-height: 0; padding: 0; gap: 8px; }
   .cards .card { padding: 12px; }
-  .cards .card .t { font-size: 14px; }
+  .cards .card .t { font-size: var(--fs-base); }
   .cards .card .r3 { font-size: var(--fs-sm); }
   .cards .card .cph { max-width: 180px; }
-  .col .more { margin: 0; }
-  #columns[data-shown="needs"] .col:not([data-key="needs"]),
-  #columns[data-shown="todo"] .col:not([data-key="todo"]),
-  #columns[data-shown="prog"] .col:not([data-key="prog"]),
-  #columns[data-shown="hold"] .col:not([data-key="hold"]),
-  #columns[data-shown="prob"] .col:not([data-key="prob"]),
-  #columns[data-shown="done"] .col:not([data-key="done"]) { display: none; }
-  /* New task becomes the floating button above the bottom nav */
-  .topbar .btn.primary {
-    position: fixed; right: 18px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 4;
-    width: 54px; height: 54px; padding: 0; gap: 0; border-radius: 17px; font-size: 0;
-  }
-  .topbar .btn.primary .ic { width: 22px; height: 22px; }
+  .col .more { padding: 10px 4px 2px; }
+  .col.col-rail { width: 100%; min-width: 0; padding: 0; }
+  .rail-link, .rail-box { flex-direction: row; align-items: center; gap: 8px; padding: 10px 12px; height: auto; }
+  .rail-lbl { writing-mode: horizontal-tb; order: 1; }
+  .rail-link .n, .rail-box .n { order: 2; margin-left: auto; }
+  .col.is-empty { padding: 10px 12px; }
+  .col.is-empty h2 { padding: 0; }
+  .col.is-empty .cards, .col.is-empty .hrows { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -129,12 +165,11 @@
 /* after the first load, refreshed cards appear at once (no entrance animation on the 10 s poll) */
 .board-refreshed #columns .card { animation: none; }
 
-/* task 1016: quiet badge on a card; the "Quiet only" filter's checkbox */
-.card .quiet {
+/* task 1016: quiet badge */
+.quiet {
   flex: none; padding: 1px 7px; border-radius: var(--r-pill); font-size: var(--fs-xs); white-space: nowrap;
-  border: 1px solid color-mix(in srgb, var(--needs) 45%, var(--bd)); color: var(--needs);
+  background: color-mix(in srgb, var(--needs) 14%, var(--surf)); color: var(--needs);
 }
-.fsel input[type="checkbox"] { margin: 0; accent-color: var(--tx); }
 
 /* task 1518: due chip on a card; overdue uses the problem colour */
 .card .due {
@@ -142,17 +177,3 @@
   border: 1px solid var(--bd); color: var(--mut);
 }
 .card .due.late { color: var(--prob); border-color: color-mix(in srgb, var(--prob) 45%, var(--bd)); }
-
-/* task 1469: lane pause banner */
-.lane-pause {
-  flex: none;
-  padding: 8px 12px;
-  margin: 0 0 8px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--hold);
-  background: color-mix(in srgb, var(--hold) 14%, var(--surf));
-  border: 1px solid color-mix(in srgb, var(--hold) 30%, var(--bd));
-  border-radius: var(--r-card);
-  overflow-wrap: anywhere;
-}

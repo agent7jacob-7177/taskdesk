@@ -303,6 +303,30 @@ def test_row_cells_links_and_selection(client, data, db):
     assert 'class="selected"' not in row_html(page, bare)
 
 
+def test_hold_filter_and_chip_and_tasks_switcher(client, data, db):
+    dep = make(data, db, title="dep")
+    manual = make(data, db, title="manual", hold=True)
+    by_deps = make(data, db, title="deps", depends_on=[dep], hold=True)
+    db.execute("UPDATE agent_tasks SET hold_reason = 'deps' WHERE id = %s", (by_deps,))
+    sched = make(data, db, title="sched")
+    db.execute("SELECT task_schedule(%s, 'tester', '{\"start_after\": \"2035-01-01T00:00:00Z\"}'::jsonb)", (sched,))
+
+    for reason, expected_id, label in (
+        ("manual", manual, "Held by hand"),
+        ("deps", by_deps, "Waiting for another task"),
+        ("scheduled", sched, "Waiting for a date"),
+    ):
+        page = get(client, f"/list?state=hold&hold={reason}")
+        assert ids(page) == [expected_id]
+        assert f"{label} ×" in page
+        assert f'<input type="hidden" form="list-search" name="hold" value="{reason}">' in page
+        assert "hold" not in parse_qs(urlsplit(chip_href(page, label)).query)
+
+    full = get(client)
+    assert '<nav class="tviews" aria-label="Tasks view">' in full
+    assert re.search(r'<a href="/list" aria-current="page">', full)
+
+
 def test_filter_menus_offer_phases_of_the_chosen_project(client, data, db):
     project(db, "alpha", "Alpha")
     project(db, "beta", "Beta")

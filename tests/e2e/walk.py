@@ -112,7 +112,7 @@ with sync_playwright() as p:
     pg.goto(BASE + f"/board?project={PROJ}"); pg.wait_for_timeout(1500)
     before = sql(f"select status || '/' || coalesce(hold_reason, '') from agent_tasks where id = {T}")
     check("card starts in To do", card_column(pg, T) == "todo", card_column(pg, T))
-    pg.locator(f'#columns .card[data-id="{T}"]').drag_to(pg.locator("#col-hold .cards"), target_position={"x": 60, "y": 40})
+    pg.locator(f'#columns .card[data-id="{T}"]').drag_to(pg.locator("#col-hold"), target_position={"x": 60, "y": 40})
     pg.wait_for_timeout(1500)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     check("dragged card stays in To do", card_column(pg, T) == "todo", card_column(pg, T))
@@ -142,24 +142,33 @@ with sync_playwright() as p:
     check("question card gone from Needs you", pg.locator(f'.qcard[data-question="{qid}"]').count() == 0)
     check("Board badge back down", badge(pg) == n0, (badge(pg), n0))
 
-    # 5b. lane pause banner: read-only check for .lane-pause lines
-    pause_rows = sql("select e.label, p.reason from agent_lane_pause p join entity_agents e on e.key = p.agent where p.paused_until is null or p.paused_until > now() order by p.agent")
-    expected_pauses = len(pause_rows)
-    actual = pg.locator("#columns .lane-pause").count()
-    check("board: .lane-pause count = active pauses", actual == expected_pauses, (actual, expected_pauses))
-    lines = pg.locator("#columns .lane-pause").all_inner_texts()
+    # 5b. one-line lane alerts (B6): present only when a lane is paused or down
+    pause_rows = sql("select e.key, e.label from agent_lane_pause p join entity_agents e on e.key = p.agent where p.paused_until is null or p.paused_until > now() order by p.agent")
+    paused_keys = [r["key"] for r in pause_rows]
+    shown_paused = pg.locator("#columns .lanes .lane.is-paused").evaluate_all("els => els.map(e => e.dataset.lane)")
+    check("board: paused lanes = active pauses", shown_paused == paused_keys, (shown_paused, paused_keys))
+    lines = pg.locator("#columns .lanes .lane.is-paused").all_inner_texts()
     for row in pause_rows:
-        check(f"pause banner for {row['label']}", any(t.startswith(f"Paused: {row['label']} until ") for t in lines), lines)
+        check(f"pause alert for {row['label']}", any(f"{row['label']} paused until " in t for t in lines), lines)
+    check("board: lanes strip shows only paused or down lanes",
+          pg.locator("#columns .lanes .lane:not(.is-paused):not(.is-down)").count() == 0)
 
-    # 5c. lanes strip: one item per agent; each queued count = the total of the list it links to (read-only)
-    keys = [r[0] for r in sql_rows("select key from entity_agents where kind = 'agent' order by sort, key")]
-    shown_keys = pg.locator("#columns .lanes .lane").evaluate_all("els => els.map(e => e.dataset.lane)")
-    check("board: one lanes item per agent", shown_keys == keys, (shown_keys, keys))
-    links = pg.locator("#columns .lanes a.queued").evaluate_all(
-        "els => els.map(a => [a.getAttribute('href'), parseInt(a.textContent, 10)])")
-    for href, count in links:
+    # 5c. On hold three counts equal the lists they open (B6)
+    for reason in ("manual", "deps", "scheduled"):
+        row = pg.locator(f'#col-hold a.hrow[data-hold="{reason}"]')
+        n_hold = int(row.locator(".hn").inner_text())
+        href = row.get_attribute("href")
         pg.goto(BASE + href); pg.wait_for_timeout(800)
-        check(f"lanes: queued count = list total ({href})", list_total(pg) == count, (count, list_total(pg)))
+        check(f"board On hold {reason}: count = list total", list_total(pg) == n_hold, (n_hold, list_total(pg), href))
+        pg.goto(BASE + "/board"); pg.wait_for_timeout(800)
+
+    # 5d. Tasks switcher keeps its place across /tasks, /board, /list, /projects
+    tv_boxes = {}
+    for path in ("/tasks", "/board", "/list", "/projects"):
+        pg.goto(BASE + path); pg.wait_for_timeout(700)
+        bb = pg.locator(".tviews").bounding_box()
+        tv_boxes[path] = tuple(round(bb[k]) for k in ("x", "y", "width", "height"))
+    check("tasks switcher keeps its box across Needs you, Board, List, Projects", len(set(tv_boxes.values())) == 1, tv_boxes)
 
     # 6. Live and the main agent's flow views (tasks 1030-1032, 2776): switcher, live block, strip = DB, task lanes
     # click through to exactly the number shown (the list's handoff filter = the chart's SQL)
@@ -512,8 +521,11 @@ with sync_playwright() as p:
     check("phone: bottom nav badge = needs count", ph.locator(".bnav .nbadge").is_visible() and badge(ph, ".bnav") == n0,
           (badge(ph, ".bnav"), n0))
     check("phone: sidebar hidden", not ph.locator(".sidebar").is_visible())
-    ph.click('.ptabs [data-show="todo"]'); ph.wait_for_timeout(500)
-    check("phone tab To do shows that column only", ph.locator("#col-todo").is_visible() and not ph.locator("#col-hold").is_visible())
+    check("phone: stacked columns visible without tabs",
+          ph.locator(".ptabs").count() == 0
+          and ph.locator("#col-todo").is_visible()
+          and ph.locator("#col-hold").is_visible()
+          and ph.locator("#col-hold").bounding_box()["y"] > ph.locator("#col-todo").bounding_box()["y"])
     ph.screenshot(path=OUT + "/walk_phone_board_todo.png")
     ph.click(f'#col-todo .card[data-id="{T}"]'); ph.wait_for_timeout(1500)
     check("phone: card opens the panel", ph.locator(f"#panel #tpanel-{T}").is_visible())
