@@ -55,7 +55,7 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/scheduled:Scheduled" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/scheduled:Scheduled" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
             "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
   path=${page%%:*}

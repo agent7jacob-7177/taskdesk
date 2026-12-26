@@ -1,27 +1,38 @@
-{# The top bar every calendar view shares: title, prev/today/next + a fixed-width range, Month | Week | Day switcher; below,
-   the Lane menu and the show toggles. The Lane label and the range change width, so neither may sit between the buttons and
-   the switcher. One partial so the buttons and the switcher keep their place and markup on every view (docs/CALENDAR.md). Links only. #}
+{# The top bar every calendar view shares: title, Month | Week | Day switcher, prev/next + fixed-width range, and
+   the Show menu (<details> with links, works without JS). Links only. #}
 {% from "components/icons.html" import icon %}
 <header class="topbar">
-  <div class="ttl"><h1>Calendar</h1><small>{{ sub }}</small></div>
-  <div class="calnav">
-    <a class="btn sm" href="{{ prev_href }}" aria-label="{{ prev_label }}">‹</a>
-    <a class="btn sm" href="{{ today_href }}"{% if is_current %} aria-current="date"{% endif %}>Today</a>
-    <a class="btn sm" href="{{ next_href }}" aria-label="{{ next_label }}">›</a>
-    <b class="range">{{ range }}</b>
-  </div>
+  <div class="ttl"><h1>Calendar</h1></div>
   <nav class="cviews" aria-label="Calendar view">
     {% for v in views %}<a href="{{ v.href }}" data-label="{{ v.label }}"{% if v.current %} aria-current="page"{% endif %}>{{ v.label }}</a>{% endfor %}
   </nav>
-</header>
-
-<nav class="filters" aria-label="Show">
-  <details class="menu lanemenu">
-    <summary class="fchip{{ ' on' if lane }}"{% if lane %} title="{{ lane }}"{% endif %}>{{ icon("filter", 13) }}Lane: {{ lane_label if lane else "all" }} ▾</summary>
-    <div class="menu-pop">
-      <a class="chip{{ '' if lane else ' on' }}" href="{{ all_lanes_href }}">All lanes</a>
-      {% for l in lanes %}<a class="chip{{ ' on' if l.on }}" href="{{ l.href }}" title="{{ l.key }}"><i class="sw" style="background:var(--pcs-{{ l.colour }})"></i>{{ l.label }}</a>{% endfor %}
+  <div class="calnav">
+    <a class="btn sm" href="{{ prev_href }}" aria-label="{{ prev_label }}">‹</a>
+    <b class="range">{{ range }}</b>
+    <a class="btn sm" href="{{ next_href }}" aria-label="{{ next_label }}">›</a>
+  </div>
+  <details class="menu showmenu">
+    <summary class="btn sm{{ ' on' if show_diffs }}"{% if lane %} title="Lane: {{ lane_label }} ({{ lane }})"{% endif %}>Show{% if show_diffs %} · {{ show_diffs }}{% endif %}</summary>
+    <div class="menu-pop showpop">
+      {% for item in show_items %}
+      <a class="show-item{{ ' on' if item.on }}" href="{{ item.href }}" aria-pressed="{{ 'true' if item.on else 'false' }}">
+        <span class="show-chk" aria-hidden="true">{{ icon("check", 13) if item.on }}</span>
+        <span>{{ item.label }}</span>
+      </a>
+      {% endfor %}
+      <div class="show-sep" role="separator"></div>
+      <div class="show-lbl">Lane</div>
+      <a class="show-item{{ ' on' if not lane }}" href="{{ all_lanes_href }}" aria-pressed="{{ 'false' if lane else 'true' }}">
+        <span class="show-chk" aria-hidden="true">{{ icon("check", 13) if not lane }}</span>
+        <span>All lanes</span>
+      </a>
+      {% for l in lanes %}
+      <a class="show-item{{ ' on' if l.on }}" href="{{ l.href }}" title="{{ l.key }}" aria-pressed="{{ 'true' if l.on else 'false' }}">
+        <span class="show-chk" aria-hidden="true">{{ icon("check", 13) if l.on }}</span>
+        <i class="sw" style="background:var(--g-{{ l.colour }})"></i>
+        <span>{{ l.label }}</span>
+      </a>
+      {% endfor %}
     </div>
   </details>
-  {% for t in toggles %}<a class="fchip{{ ' on' if t.on }}" href="{{ t.href }}" aria-pressed="{{ 'true' if t.on else 'false' }}"><i class="sw {{ t.key }}"></i>{{ t.label }}</a>{% endfor %}
-</nav>
+</header>

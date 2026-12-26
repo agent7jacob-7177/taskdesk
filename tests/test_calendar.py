@@ -79,7 +79,10 @@ def page(client, url):
 
 
 def cell(html, day: date) -> str:
-    pattern = rf'<div class="mc [^"]*" data-date="{day.isoformat()}">(.*?)(?=<div class="mc |<a class="wk)'
+    pattern = (
+        rf'<div class="mc [^"]*" data-date="{day.isoformat()}">(.*?)'
+        rf'(?=<div class="mc |\s*</div>\s*<div class="leg")'
+    )
     m = re.search(pattern, html, re.S)
     assert m, f"no cell for {day}"
     return m.group(0)
@@ -142,21 +145,71 @@ def test_month_page_past_cell(client, db):
     done(db, d, assignee="beta", project="books")
     html = page(client, f"/calendar/month/{ym(d)}")
     c = cell(html, d)
-    assert re.search(r'<a href="/list\?done_on=[\d-]+" title="[^"]*">4</a>', c)
-    assert f"done_on={d.isoformat()}&amp;assignee=alpha-main" in c and "flex:3;background:var(--pcs-0)" in c
-    assert "flex:1;background:var(--pcs-1)" in c and "ops, books" in c and "--h:20%" in c
+    assert re.search(
+        rf'<a class="mc-cnt best" href="/list\?done_on={d.isoformat()}" title="[^"]*">4 done, a {d:%B} high</a>', c
+    )
+    assert f"done_on={d.isoformat()}&amp;assignee=alpha-main" in c and "flex:3;background:var(--g-0)" in c
+    assert "flex:1;background:var(--g-1)" in c and "--h:20%" in c
+    assert "ops, books" not in c  # top projects removed from past cell
     assert f'href="/calendar/day/{d.isoformat()}"' in c
     assert 'aria-current="page">Month' in html and 'aria-disabled' not in html and "coming next" not in html
+    assert '<div class="mh wkh">Week</div>' not in html and 'class="wk' not in html
 
 
-def test_today_cell(client, db):
+def test_today_cell_and_strip(client, db):
     t = today()
     done(db, t, 1, assignee="alpha", project="ops")
-    task(db, status="queued")
+    future_today = datetime.now(local_tz()) + timedelta(minutes=20)
+    if future_today.date() == t:
+        start_tid = task(db, title="Start later today", status="hold", start_after=future_today)
+    else:
+        start_tid = None
+    running_tid = task(db, title="Live running", assignee="beta", status="running")
+    quiet_tid = task(db, title="Quiet running", assignee="gamma", status="running")
+    db.execute("UPDATE agent_tasks SET updated_at = now() - interval '4 hours' WHERE id = %s", (quiet_tid,))
+    # Owner's next 3 due dates from open tasks (excludes done, cancelled, past-due, and non-owner)
+    due_ids = [task(db, title=f"Owner due {i}", assignee="owner", due_at=at(future_day(i + 1), 17)) for i in range(4)]
+    task(db, title="Owner done", assignee="owner", status="done", due_at=at(future_day(1), 12))
+    task(db, title="Owner overdue", assignee="owner", due_at=at(past_day(), 12))
+    task(db, title="Agent due", assignee="beta", due_at=at(future_day(1), 10))
+    occ = [at(t, 23, 55).isoformat()] if datetime.now(local_tz()).hour < 23 else []
+    if occ:
+        sync(db, [job("d", name="late daily", detail={"freq": "daily", "occurrences": occ})])
     html = page(client, "/calendar")
     c = cell(html, t)
-    assert 'class="mc today' in c and ">1</a><small> done so far" in c and "0 running · 1 queued" in c
+    assert 'class="mc today' in c and " · Today" in c
+    assert "done so far" not in c and "queued" not in c
+    if occ:
+        assert "1 job" in c
+    if start_tid:
+        assert "1 start" in c
+    strip = html.split('class="ctoday"')[1].split("</section>")[0]
+    assert f"{t:%a, %b} {t.day}" in strip
+    assert f'<a href="/list?done_on={t.isoformat()}">1 done</a>' in strip
+    assert f"#{running_tid}" in strip and "Live running" in strip
+    assert f"#{quiet_tid}" not in strip and "Quiet running" not in strip
+    if start_tid:
+        assert "Start later today" in strip
+    for tid in due_ids[:3]:
+        assert f"/task/{tid}" in strip
+    assert f"/task/{due_ids[3]}" not in strip
+    assert "Owner done" not in strip and "Owner overdue" not in strip and "Agent due" not in strip
     assert f'aria-label="{t:%B %Y}"' in html
+
+
+def test_today_strip_on_week_and_day_only_when_holding_today(client, db):
+    t = today()
+    running_tid = task(db, title="Active task", assignee="beta", status="running")
+    for url in (f"/calendar/week/{t.isoformat()}", f"/calendar/day/{t.isoformat()}"):
+        html = page(client, url)
+        assert 'class="ctoday"' in html and f"#{running_tid}" in html
+        assert "Nothing starts today" in html and "Nothing due soon" in html
+    other_month = (t.replace(day=1) - timedelta(days=2))
+    other_week = week_start() - timedelta(days=7)
+    other_day = t - timedelta(days=2)
+    for url in (f"/calendar/month/{ym(other_month)}", f"/calendar/week/{other_week.isoformat()}",
+                f"/calendar/day/{other_day.isoformat()}"):
+        assert 'class="ctoday"' not in page(client, url)
 
 
 def test_future_chips_cap_and_more(client, db):
@@ -168,12 +221,20 @@ def test_future_chips_cap_and_more(client, db):
     c = cell(html, d)
     assert len(re.findall(r'class="cchip ', c)) == 3 and "+3 more" in c
     assert c.index("Start") < c.index("Due 0")  # sorted by time
-    assert "⚑" in c or "▷" in c
     # "Due" off: only the planned start is left
     c2 = cell(page(client, f"/calendar/month/{ym(d)}?show=done,plan"), d)
     assert "Start" in c2 and "Due 0" not in c2 and "more" not in c2
     # past days never show chips
     assert 'class="cchip' not in cell(page(client, f"/calendar/month/{ym(past_day())}"), past_day())
+
+
+def test_same_day_start_and_due_is_one_entry(client, db):
+    d = future_day(4)
+    task(db, title="Same day task", status="hold", start_after=at(d, 9, 20), due_at=at(d, 23, 59))
+    html = page(client, f"/calendar/month/{ym(d)}")
+    c = cell(html, d)
+    assert len(re.findall(r'class="cchip ', c)) == 1
+    assert "09:20 (due 23:59)" in c and "Same day task" in c
 
 
 def test_jobs_chips_and_high_frequency_are_not_chips(client, db):
@@ -189,16 +250,15 @@ def test_jobs_chips_and_high_frequency_are_not_chips(client, db):
     url = f"/calendar/month/{ym(d)}"
     html = page(client, url)
     c = cell(html, d)
-    assert "weekly housekeeping" in c and "one off" in c and 'class="cchip rec"' in c and 'class="cchip once"' in c
+    assert "2 jobs" in c
+    assert "one off" in c and 'class="cchip once"' in c
+    assert "weekly housekeeping" not in c
     for hidden in ("nightly job", "every minute", "hourly thing"):
         assert hidden not in html, hidden
-    assert "daily timer runs are hidden" in html and "~1.2k" in html
     every = page(client, url + "?show=every")
     ec = cell(every, d)
     assert "↻ 1 daily · ~1.3k timer runs" in ec and 'class="cchip' not in ec
     assert "nightly job" not in every
-    # weekly job on a day of this week shows in the week column of a future week
-    assert "+ weekly jobs" in html
 
 
 def test_quota_chip_and_stale_path(client, db, monkeypatch):
@@ -217,19 +277,36 @@ def test_filters_lane_and_navigation(client, db):
     d = past_day()
     done(db, d, assignee="alpha-main")
     done(db, d, assignee="beta")
+    default_html = page(client, f"/calendar/month/{ym(d)}")
+    assert re.search(r'<summary class="btn sm"[^>]*>Show</summary>', default_html)
     html = page(client, f"/calendar/month/{ym(d)}?lane=beta")
     c = cell(html, d)
-    assert ">1</a>" in c and "assignee=beta" in c and "alpha-main" not in c
-    assert "Lane: beta" in html
-    # toggles are plain links; ticked = on; links keep the lane
-    assert "show=running%2Cplan%2Cdue%2Cnotable%2Cquota&amp;lane=beta" in html  # the Done toggle, lane kept
+    assert "1 done" in c and "assignee=beta" in c and "alpha-main" not in c
+    assert "Show · 1" in html and 'title="Lane: beta (beta)"' in html
+    two = page(client, f"/calendar/month/{ym(d)}?show=done,running,plan,due,notable,every,quota&lane=beta")
+    assert "Show · 2" in two
+    # Show menu contains links that work without JS and keep the lane
+    pop = html.split('class="menu-pop showpop"')[1].split("</details>")[0]
+    assert "<a " in pop and "lane=beta" in pop
+    assert "Planned starts and due dates" in pop and "Weekly quota resets" in pop
+    assert "Routine jobs, every run" in pop and "5-hour quota resets" in pop
     first = date(d.year, d.month, 1)
     prev = (first - timedelta(days=1))
     assert f"/calendar/month/{ym(prev)}?lane=beta" in html
-    assert html.index("lanemenu") > html.index('class="cviews"')  # Lane menu leads the filter row
     assert page(client, "/calendar/month/2026-12?show=none")
     assert client.get("/calendar/month/2026-13").status_code == 404
     assert client.get("/calendar/month/abc").status_code == 404
+
+
+def test_legend_shows_only_lanes_in_month(client, db):
+    d = past_day()
+    done(db, d, assignee="beta")
+    html = page(client, f"/calendar/month/{ym(d)}")
+    leg = html.split('class="leg"')[1].split("</div>")[0]
+    assert "beta" in leg
+    assert "alpha-main" not in leg and "gamma" not in leg
+    assert "Stronger colour = more finished" in leg
+    assert "starts" in leg and "due" in leg and "quota resets" in leg
 
 
 def test_done_filter_matches_cell_count(client, data, db):
@@ -241,9 +318,9 @@ def test_done_filter_matches_cell_count(client, data, db):
     db.execute("UPDATE agent_tasks SET status = 'queued' WHERE id = %s", (reopened,))  # no longer done: not counted
     html = page(client, f"/calendar/month/{ym(d)}")
     c = cell(html, d)
-    n = int(re.search(r'<a href="/list\?[^"]*" title="[^"]*">(\d+)</a>', c).group(1))
+    n = int(re.search(r'<a class="mc-cnt[^"]*" href="/list\?[^"]*" title="[^"]*">(\d+) done', c).group(1))
     assert n == 3
-    link = re.search(r'<a href="(/list\?done_on=[^"]*)" title', c).group(1).replace("&amp;", "&")
+    link = re.search(r'<a class="mc-cnt[^"]*" href="(/list\?done_on=[^"]*)" title', c).group(1).replace("&amp;", "&")
     listing = page(client, link)
     assert re.search(rf'id="tab-all"[^>]*>All <span class="n">{n}</span>', listing)
     assert f"#{other}" not in listing and "Finished on" in listing
@@ -279,13 +356,18 @@ def test_parse_show():
     assert cal.show_param(cal.DEFAULT_SHOW) is None and cal.show_param(frozenset()) == "none"
 
 
-def test_past_quota_resets_are_not_month_chips(client, db, monkeypatch):
+def test_five_hour_quota_resets_require_5h_flag(client, db, monkeypatch):
     now = datetime.now(UTC)
     past = {"at": now - timedelta(minutes=1), "provider": "Claude Max", "window": "5h", "used_pct": None}
     soon = {"at": now + timedelta(minutes=5), "provider": "Gemini (Antigravity)", "window": "5h", "used_pct": 4.0}
-    monkeypatch.setattr(quota, "quota_events", lambda *a, **k: {"stale": False, "events": [past, soon]})
-    html = page(client, "/calendar")
-    assert "Claude Max 5h reset" not in html and "Gemini (Antigravity) 5h reset" in html
+    future = {"at": now + timedelta(days=1, hours=2), "provider": "Gemini (Antigravity)",
+              "window": "5h", "used_pct": 4.0}
+    monkeypatch.setattr(quota, "quota_events", lambda *a, **k: {"stale": False, "events": [past, soon, future]})
+    default = page(client, "/calendar")
+    assert "5h reset" not in default
+    enabled = page(client, "/calendar?show=done,running,plan,due,notable,quota,5h")
+    assert "Claude Max 5h reset" not in enabled  # past 5h reset is not shown on month
+    assert "Gemini (Antigravity) 5h reset" in enabled
 
 
 # ---- Week and Day (tasks 1565, 1566) ----------------------------------------------------------------------------
@@ -539,37 +621,16 @@ def test_month_grid_runs_sunday_to_saturday(client):
         dates = re.findall(r'<div class="mc [^"]*" data-date="([\d-]+)">', html)
         assert (dates[0], dates[-1]) == (first, last) and len(dates) % 7 == 0
         assert all(date.fromisoformat(d).weekday() == 6 for d in dates[::7])  # every row starts on a Sunday
-        assert re.findall(r'<a class="wk [^"]*" href="/calendar/week/([\d-]+)"', html) == dates[::7]
 
 
-def test_month_week_groups_markup(client, db):
-    # the phone layout (CSS @media) relies on: one .mweek per week holding 7 day cells and its total, a weekday
-    # name in every cell (.dw), and an empty .wk (hidden by .wk:empty) when Done is off and nothing is dated
-    d = past_day()
-    done(db, d, assignee="beta", project="ops")
-    html = page(client, f"/calendar/month/{ym(d)}")
-    weeks = re.findall(r'<div class="mweek">(.*?)<a class="wk', html, re.S)
-    assert 4 <= len(weeks) <= 6 and all(w.count('class="mc ') == 7 for w in weeks)
-    assert f'<span class="dw">{d:%a} </span>' in cell(html, d)
-    off = page(client, f"/calendar/month/{ym(past_day() - timedelta(days=62))}?show=running")
-    assert re.search(r'<a class="wk [^"]*" href="[^"]*" title="Open the week"></a>', off)
-
-
-def test_lane_menu_sits_in_the_filter_row_not_the_top_bar(client, db):
-    # the Lane label and the range change width; in the top bar they pushed the buttons and the switcher around
-    for url in ("/calendar", f"/calendar/week/{today().isoformat()}", f"/calendar/day/{today().isoformat()}"):
-        html = page(client, url + "?lane=alpha-main")
-        top = re.search(r'<header class="topbar">(.*?)</header>', html, re.S).group(1)
-        row = re.search(r'<nav class="filters" aria-label="Show">(.*?)</nav>', html, re.S).group(1)
-        assert "lanemenu" not in top and "lanemenu" in row and 'class="range"' in top
-
-
-def test_month_loads_calendar_js_for_phone_scroll(client, db):
+def test_phone_next_seven_days_and_no_calendar_js(client, db):
+    d1 = today() + timedelta(days=1)
+    task(db, title="Tomorrow due", due_at=at(d1, 16))
     html = page(client, "/calendar")
-    assert '<script src="/static/js/calendar.js" defer></script>' in html
-    js = client.get("/static/js/calendar.js")
-    assert js.status_code == 200
-    assert "location.hash" in js.text
-    assert "719.98px" in js.text
-    assert ".mc.today:not(.out)" in js.text
-    assert "offsetTop" in js.text  # the drawn box is 12 px off while the cells rise into place
+    assert "calendar.js" not in html
+    assert client.get("/static/js/calendar.js").status_code == 404
+    assert html.index('class="ctoday"') < html.index('class="cal-next7"') < html.index('class="mwrap"')
+    cards = re.findall(r'<section class="cal-daycard">(.*?)</section>', html, re.S)
+    assert len(cards) == 7
+    assert f"{d1:%a %b} {d1.day}" in cards[0] and "Tomorrow due" in cards[0]
+    assert "Nothing planned" in cards[1]
