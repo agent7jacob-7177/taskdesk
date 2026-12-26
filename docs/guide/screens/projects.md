@@ -136,11 +136,14 @@ Route `/wiki` · template `taskdesk/templates/wiki/page.html` · view
 
 **What you see.**
 
-- A header bar with the title "Wiki", the subtitle "notes · read only", and a
-  search box that opens `/wiki/search`.
-- A breadcrumb trail showing the current folder path.
-- When a wiki folder is configured (`TASKDESK_WIKI_DIR`), `/wiki` shows its
-  `index.md`; without one it shows the top folder. A folder page shows the
+- The front page `/wiki` (`taskdesk/templates/wiki/home.html`): a large search
+  field that opens `/wiki/search`, **What changed** (one entry per commit with
+  its pages, or the newest files when the folder is not a git clone), **Pinned**
+  (setting `wiki_pins`, absent without it), **Folders** with one line each, and
+  "About this wiki" (the `README.md`). `index.md` stays at `/wiki/index.md`.
+- On the other pages, a header bar with the title "Wiki", a search box and a
+  breadcrumb trail showing the current folder path.
+- A folder page shows the
   folder's `README.md`, a listing of markdown pages and subfolders, and a chip to
   show or hide the archive and raw source folders.
 - When a wiki page is open, its rendered markdown content with a metadata line

@@ -245,13 +245,6 @@ Each piece adds what it did differently, and why.
 - `tests/e2e/live_motion.py` selects newer visible facts (`#104`, `#102`) for the fact-follow checks because older
   facts fall under `+N more` at `1440x900` after the L2 font-size and board-height changes.
 
-### A2 (task 2713): navigation
-
-- **More** has a fourth group, Tasks (List, Projects), because nothing else links to those two pages until B6 puts them
-  in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
-- Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
-- `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.
-
 ### B7 (task 2727): Wiki
 
 - "About this wiki" opens `/wiki/README.md` and is left out when the wiki folder has no `README.md`. On desktop and
@@ -263,3 +256,10 @@ Each piece adds what it did differently, and why.
   unsafe paths.
 - `What changed` shows up to 7 commits (or newest files when `git log` is unavailable or times out); commits touching
   only `README.md`, `index.md`, `log.md` or hidden folders are skipped.
+
+### A2 (task 2713): navigation
+
+- **More** has a fourth group, Tasks (List, Projects), because nothing else links to those two pages until B6 puts them
+  in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
+- Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
+- `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.

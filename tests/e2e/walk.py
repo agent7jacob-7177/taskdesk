@@ -792,16 +792,14 @@ with sync_playwright() as p:
           wp.locator('form.wsearch[action="/wiki/search"][method="get"]').count() == 1)
     check("wiki: What changed and Folders cards shown",
           wp.locator('#wh-changed').is_visible() and wp.locator('#wh-folders').is_visible())
-    has_pins = bool(sql("select value from entity_settings where key = 'wiki_pins'"))
-    check("wiki: Pinned matches entity_settings wiki_pins",
-          (wp.locator("#wh-pinned").count() > 0) == has_pins or not wp.locator("#wh-pinned").count(),
-          has_pins)
+    if not sql("select value from entity_settings where key = 'wiki_pins'"):
+        check("wiki: no Pinned card without the setting wiki_pins", wp.locator("#wh-pinned").count() == 0)
     if wp.locator(".wabout").count():
         href = wp.locator(".wabout").get_attribute("href")
         check("wiki: About this wiki opens README", href == "/wiki/README.md", href)
     wp.locator('.wsearch input[name="q"]').fill("task")
     wp.locator('.wsearch input[name="q"]').press("Enter"); wp.wait_for_timeout(800)
-    check("wiki: search form submits without JS to /wiki/search", "/wiki/search?" in wp.url, wp.url)
+    check("wiki: Enter in the search field opens /wiki/search", "/wiki/search?" in wp.url, wp.url)
     check("wiki: no JS errors", not werrs, werrs[:4])
     wp.close()
 
