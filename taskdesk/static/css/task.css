@@ -1,7 +1,7 @@
-/* Task panel (task 3.4, read-only since task 973): panel body, fields grid, timeline, dependency chips,
-   full page and phone layout. Uses only custom properties from tokens.css. */
+/* Task panel (task 3.4, D6): panel body, facts row, folded details/brief/history, timeline,
+   dependency chips, full page and phone layout. Uses only custom properties from tokens.css. */
 
-.tpanel { gap: 0; }
+.tpanel { gap: 0; min-width: 0; }
 .tpanel .ph1 { flex-wrap: wrap; }
 .tpanel .ph1 .proj { margin-left: 0; }
 .tpanel .ptitle:focus, .tpanel .ptitle:focus-visible { outline: none; }  /* focus target on open, not a control */
@@ -9,13 +9,40 @@
 .tpanel .mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
 .tpanel .wrap { overflow-wrap: anywhere; }
 .tpanel .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.tpanel .f > div { min-width: 0; }
+.tpanel .pbody { min-width: 0; }
+.tpanel .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tpanel .fields.t-facts { margin-bottom: 6px; }
+.tpanel .fields.t-facts:has(> :nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.tpanel .f { min-width: 0; }
+.tpanel .f > div { min-width: 0; overflow-wrap: anywhere; }
 .tpanel .lockmsg { margin: -4px 0 12px; }
+.tpanel .sec { min-width: 0; }
+.tpanel .md pre { max-width: 100%; }
+
+/* folded sections (<details>: N more details, Brief, History) */
+.tfold { min-width: 0; }
+.tfold > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px;
+  padding: 4px 0; color: var(--tx); font-size: var(--fs-md); border-radius: var(--r-xs);
+}
+.tfold > summary::-webkit-details-marker { display: none; }
+.tfold > summary:hover .tfold-ch { color: var(--tx); }
+.tfold-ch {
+  flex: none; width: 10px; text-align: center; color: var(--mut);
+  transition: transform var(--t-fast); transform-origin: center;
+}
+.tfold[open] > summary .tfold-ch { transform: rotate(90deg); }
+.tfold-meta { color: var(--mut); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+.tfold > :not(summary) { margin-top: 8px; }
+.tmore { margin: 0 0 14px; }
+.tmore > summary { color: var(--mut); padding: 2px 0; }
+.tmore > summary:hover { color: var(--tx); }
+.tmore > .fields { margin: 10px 0 2px; }
 
 /* time prediction */
 .predbox {
-  margin: 0 0 12px; padding: 9px 12px; border-radius: var(--r-card); font-size: var(--fs-md);
-  background: var(--surf2); border: 1px solid var(--bd); color: var(--tx);
+  margin: 0 0 16px; padding: 9px 12px; border-radius: var(--r-card); font-size: var(--fs-md);
+  background: var(--surf2); color: var(--tx);
 }
 .predbox p { margin: 0; overflow-wrap: anywhere; }
 .predbox.thin { color: var(--mut); }
@@ -24,27 +51,34 @@
 /* result / error */
 .resbox, .errbox {
   border-radius: var(--r-card); padding: 10px 14px; font-size: var(--fs-md);
-  background: color-mix(in srgb, var(--done) 9%, var(--surf)); border: 1px solid color-mix(in srgb, var(--done) 35%, var(--bd));
+  background: color-mix(in srgb, var(--done) 9%, var(--surf));
 }
 .resbox p + p { margin-top: 6px; }
-.reslink { display: flex; align-items: center; gap: 6px; color: var(--mut); overflow-wrap: anywhere; }
-.errbox { background: color-mix(in srgb, var(--prob) 12%, var(--surf)); border-color: color-mix(in srgb, var(--prob) 40%, var(--bd)); color: var(--prob); }
+.reslink { display: flex; align-items: center; gap: 6px; color: var(--mut); min-width: 0; }
+.reslink a, .reslink span { min-width: 0; overflow-wrap: anywhere; }
+.errbox {
+  background: color-mix(in srgb, var(--prob) 12%, var(--surf));
+  border: 1px solid color-mix(in srgb, var(--prob) 40%, var(--bd));
+  color: var(--prob);
+}
 
 /* dependencies */
 .deps .dep { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 7px; }
-.deps .dl { width: 62px; flex: none; color: var(--mut); font-size: 12px; line-height: 30px; }
+.deps .dl { width: 62px; flex: none; color: var(--mut); font-size: var(--fs-xs); line-height: 30px; }
 .dv { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; align-items: center; min-height: 30px; }
 .dv.col { flex-direction: column; align-items: flex-start; }
+.dv li { max-width: 100%; overflow-wrap: anywhere; }
 .dchip {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0;
-  background: var(--surf2); border: 1px solid var(--bd); border-radius: var(--r-md);
-  padding: 5px 10px; font-size: 12.3px; color: var(--tx);
+  background: var(--surf2); border-radius: var(--r-md);
+  padding: 5px 10px; font-size: var(--fs-sm); color: var(--tx);
 }
-.dchip:hover { border-color: color-mix(in srgb, var(--acc) 45%, var(--bd)); text-decoration: none; }
+.dchip:hover { background: var(--surf3); text-decoration: none; }
 .dchip .dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* history timeline */
-.tl { list-style: none; margin: 0 0 0 5px; padding: 0 0 0 16px; border-left: 2px solid var(--bd); }
-.ev { position: relative; font-size: 12.3px; padding: 4px 0; }
+.tl { list-style: none; margin: 10px 0 0 5px; padding: 0 0 0 16px; border-left: 2px solid var(--bd); }
+.ev { position: relative; font-size: var(--fs-sm); padding: 4px 0; }
 .ev > i {
   position: absolute; left: -22px; top: 8px; width: 10px; height: 10px; border-radius: 50%;
   background: var(--surf); border: 2px solid var(--hold);
@@ -65,10 +99,10 @@
 .evnote { font-family: var(--font-sans); color: var(--mut); }
 
 /* full page (GET /task/{id} without htmx) */
-.tpage { width: 100%; max-width: 820px; margin: 0 auto; }
+.tpage { width: 100%; max-width: 820px; min-width: 0; margin: 0 auto; }
 .tpanel.in-page {
-  position: static; width: auto; min-height: calc(100vh - 18px); box-shadow: none; animation: none;
-  border: 1px solid var(--bd); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
+  position: static; width: auto; min-width: 0; min-height: calc(100vh - 18px); box-shadow: var(--shadow-card); animation: none;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
 }
 .tpanel.in-page .pbody { overflow: visible; }
 .tpanel.in-page .back { margin-right: 2px; }
@@ -76,7 +110,8 @@
 /* phone: full-page panel */
 @media (max-width: 719.98px) {
   .tpanel .ptitle { font-size: var(--fs-2xl); }
-  .tpanel .fields { grid-template-columns: 1fr 1fr; }
+  .tpanel .fields,
+  .tpanel .fields.t-facts:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tpanel .pbody { order: 2; }
   .deps .dep { flex-direction: column; gap: 4px; }
   .deps .dl { line-height: 1.4; }
@@ -84,7 +119,7 @@
   .dchip .dt { white-space: normal; }
 
   .tpage { width: auto; margin: 0 -16px; }
-  .tpanel.in-page { border: 0; border-radius: 0; min-height: 0; padding: 4px 18px 0; }
+  .tpanel.in-page { box-shadow: none; border-radius: 0; min-height: 0; padding: 4px 18px 0; }
 }
 
 /* Project pill links to the project page (task 348) */

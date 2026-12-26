@@ -256,7 +256,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /board` | board | page; query: `project, phase, assignee, kind, q` |
 | `GET /board/columns` | board | partial with all columns (polled every 10 s) |
 | `GET /list` | list | page; query: filters plus `state, sort, page` |
-| `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise. Shows the expected time (migration 050): for the suggested model until the task is done, then the real time and what was expected of the model that ran it; pale under 20 similar tasks; changes are made by comment, not here |
+| `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise. Shows the top facts row (assignee, size, worker, cost, planned start, due) and folds the remaining fields under `N more details`. Shows Error/Result first below the facts, Expected time while open (absent when done or cancelled; pale under 20 similar tasks), visible Attachments, Brief (open while open, folded when done or cancelled), Comments (right after Result and Attachments when done, after Brief when open), Dependencies/Parent/Children/Scheduled jobs, and folded History; changes are made by comment, not here |
 | `GET /projects` | projects | page |
 | `GET /graph` | flow | 303 redirect to `/live` ("Tasks this week" removed in task 2776) |
 | `GET /graph/now`, `GET /graph/now/live` | flow | page "<main agent> now"; the live block (polled every 60 s) |

@@ -96,7 +96,28 @@ with sync_playwright() as p:
     btns = pg.evaluate("[...document.querySelectorAll('#panel button')].filter(e => !e.closest('.sec[id^=comments-]'))"
                        ".map(e => e.textContent.trim()).filter(Boolean)")
     check("panel: no state buttons outside Comments", not set(btns) & {"Edit", "Hold", "Release", "Done", "Reopen", "Start", "Stop", "Cancel", "Retry"}, btns)
+    check("panel: open task starts with Brief open and Details/History folded",
+          pg.evaluate(f"document.getElementById('tbrief-{T}').open && !document.getElementById('details-{T}').open && !document.getElementById('thistory-{T}').open"))
+    panel.locator(f"#details-{T} > summary").click()
+    panel.locator(f"#thistory-{T} > summary").click()
+    panel.locator(f"#comments-{T} .nwrite textarea[name=body]").fill("walk draft")
+    pg.evaluate(f"htmx.ajax('GET', '/task/{T}', {{target: '#panel', swap: 'innerHTML'}})")
+    pg.wait_for_timeout(1200)
+    check("panel refresh keeps opened details and half-written comment",
+          pg.evaluate(f"document.getElementById('details-{T}').open && document.getElementById('thistory-{T}').open")
+          and panel.locator(f"#comments-{T} .nwrite textarea[name=body]").input_value() == "walk draft")
     pg.screenshot(path=OUT + "/walk_2_panel.png")
+
+    # a link to a folded part opens it once; the reader may close it again, also when the page refreshes itself
+    pt = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    pt.goto(f"{BASE}/task/{T}#history-{T}", wait_until="networkidle")
+    is_open = f"document.getElementById('thistory-{T}').open"
+    check("task page: #history-N opens the history", pt.evaluate(is_open))
+    pt.locator(f"#thistory-{T} > summary").click()
+    pt.evaluate(f"htmx.ajax('GET', '/task/{T}', {{target: '#task-page', swap: 'innerHTML'}})")
+    pt.wait_for_timeout(1200)
+    check("task page: a part the reader closed stays closed after a refresh", not pt.evaluate(is_open))
+    pt.close()
 
     # 3. comment in the task panel (Ctrl+Enter)
     box = panel.locator(f"#comments-{T} .nwrite textarea[name=body]")
