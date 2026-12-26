@@ -15,6 +15,7 @@
 #                        service journal for tracebacks instead). Run it on the Task Desk host: open LAN mode signs
 #                        loopback requests in; with TASKDESK_OPEN_LAN=0 these redirect to /login and fail.
 #   /tasks               303 to /board (until the Needs you page is built, then 200), or 404 on an older build
+#   /find?q=             200 with JSON (pages, tasks, projects, wiki); 404 = not in this build
 #   /api/summary         200 with JSON (needs_you, questions, build, server_time); 404 = not in this build
 # Exit 0 when every check passed, 1 otherwise; prints one line per check.
 set -uo pipefail
@@ -94,7 +95,7 @@ case "$code:$loc" in
   *) check /wall 0 "HTTP $code ${loc}" ;;
 esac
 
-for api in "/live/data" "/live/version"; do
+for api in "/live/data" "/live/version" "/find?q="; do
   get "$api"
   if [ "$code" = 404 ]; then
     check "$api" 1 "404: not in this build, skipped"

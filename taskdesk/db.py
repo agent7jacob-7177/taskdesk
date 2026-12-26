@@ -631,13 +631,54 @@ class Database:
         return self._read(work)
 
     def search_tasks(self, text: str, limit: int = 10) -> list[dict]:
-        """Rows for the pickers, matched like the ``q`` filter; an exact id comes first."""
-        where, params = self._where(Filters(q=text))
-        by_id = _ID_QUERY.fullmatch(text.strip())
+        """Rows for the search box: exact #id first, then open tasks, then newest updated.
+
+        Empty text returns the most recently updated tasks regardless of state.
+        """
+        q = (text or "").replace("\x00", "").strip()
+        state_sql = sql.SQL(
+            "CASE"
+            " WHEN t.status = 'done' THEN 'done'"
+            " WHEN t.status = 'cancelled' THEN 'cancelled'"
+            " WHEN t.status IN ('failed', 'blocked') THEN 'problem'"
+            " WHEN t.status IN ('claimed', 'running')"
+            "   OR (t.status = 'queued' AND t.started_at IS NOT NULL) THEN 'in progress'"
+            " WHEN t.status = 'queued' AND t.assignee = pe.key THEN 'needs owner'"
+            " WHEN t.status = 'queued' AND t.kind = 'gate' THEN 'waiting'"
+            " WHEN t.status = 'queued' THEN 'todo'"
+            " ELSE 'waiting'"
+            " END"
+        )
+        base = sql.SQL(
+            "SELECT t.id, t.title, {} AS state, COALESCE(t.project, '(none)') AS project"
+            " FROM agent_tasks t LEFT JOIN entity_people pe ON pe.role = 'owner'"
+        ).format(state_sql)
+        if not q:
+            query = sql.SQL("{} ORDER BY t.updated_at DESC, t.id DESC LIMIT %s").format(base)
+            return self._all(query, [limit])
+
+        by_id = _ID_QUERY.fullmatch(q)
+        if by_id:
+            escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            where = sql.SQL(" WHERE (t.title ILIKE %s OR t.id = %s)")
+            params: list[Any] = [f"%{escaped}%", int(by_id.group(1))]
+            exact_id: int | None = int(by_id.group(1))
+        else:
+            words = q.split()
+            parts = []
+            params = []
+            for word in words:
+                escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                parts.append(sql.SQL("t.title ILIKE %s"))
+                params.append(f"%{escaped}%")
+            where = sql.SQL(" WHERE {}").format(sql.SQL(" AND ").join(parts))
+            exact_id = None
+
         query = sql.SQL(
-            "SELECT d.id, d.title, d.state, d.project FROM agent_task_dash d{}"
-            " ORDER BY (d.id = %s::bigint) DESC NULLS LAST, d.updated_at DESC, d.id DESC LIMIT %s").format(where)
-        return self._all(query, [*params, int(by_id.group(1)) if by_id else None, limit])
+            "{}{} ORDER BY (t.id = %s::bigint) DESC NULLS LAST,"
+            " (t.status NOT IN ('done', 'cancelled')) DESC, t.updated_at DESC, t.id DESC LIMIT %s"
+        ).format(base, where)
+        return self._all(query, [*params, exact_id, limit])
 
     def release_preview(self, task_id: int) -> list[dict]:
         rows = self._all(

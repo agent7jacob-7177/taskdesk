@@ -251,3 +251,14 @@ Each piece adds what it did differently, and why.
   in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
 - Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
 - `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.
+
+### A3 (task 2715): search box
+
+- Touches `taskdesk/app.py` (`ROUTER_MODULES`), `taskdesk/templates/base.html` (`find.css`, `find.js`, `.mbar` search
+  icon, `#find` dialog), `taskdesk/static/css/base.css` (`.mbar-find`), `taskdesk/static/js/app.js` (drops the old `/`
+  shortcut) and `taskdesk/db.py` (`search_tasks` updated for multi-word search, open-first ordering and direct
+  `agent_tasks` lookup under 100 ms on 3,000 tasks).
+- In `GET /find?q=`, each entry uses `{text, sub, href}`; empty `q` returns the five primary navigation pages and the
+  five most recently changed tasks.
+- The last line of `#find` in `find.js` offers `"Search the wiki for ..."` (`/wiki/search` or `/wiki/search?q=...`)
+  whether or not `q` is empty.

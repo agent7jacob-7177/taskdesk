@@ -46,6 +46,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `taskdesk/flow.py`, `taskdesk/views/flow.py`, `templates/graph/_views.html`, `now.html`, `_now_live.html`, `inout.html`, `lanes.html`, `_lanes_live.html`, `clock.html`, `_clock_live.html`, `_clock_dial.html`, `clock_wall.html`, `_clock_wall_live.html`, `static/css/flow.css`, `static/css/wall.css`, `static/css/wall_tokens.css`, `static/css/wall_clock.css`, `static/js/clock.js`, `static/js/wall.js`, `static/js/flowpick.js`, `tests/test_flow_layout.py`, `tests/test_view_flow.py`, the design archive | 1030, 1031, 1033, 1034, 1099, 1114, 1251, 1286, 1304, 1312 flow views | see Main-agent flow views. Adding `taskdesk.views.flow` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | `taskdesk/scheduled_db.py`, `taskdesk/views/scheduled.py`, `templates/scheduled/`, `static/css/scheduled.css`, `tests/test_view_scheduled.py` | 1517 scheduled page | see Scheduled page. Adding `taskdesk.views.scheduled` to `ROUTER_MODULES` in `app.py` was the one line outside these files (plus the nav entry in `base.html` and the task panel's dates and jobs block in `views/task.py`, `templates/task/_panel.html`). |
 | `taskdesk/live.py`, `live_db.py`, `views/live.py`, `tests/test_live.py`, `docs/LIVE.md` | 2455 live flow read layer | see `docs/LIVE.md` (state rules, JSON shape, files of the later pieces). Adding `taskdesk.views.live` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
+| `taskdesk/views/find.py`, `static/js/find.js`, `static/css/find.css`, `tests/test_find.py` | 2715 search box | Global search box (`GET /find?q=`, `Cmd+K`/`Ctrl+K`/`/`, keys `1`–`5`, phone `.mbar` search button). Adding `taskdesk.views.find` to `ROUTER_MODULES` in `app.py` was the one line outside these files. |
 | `docs/PAGES.md` | phase 19 contract | What each page and element is for, navigation, names, the look, the wall rule, and which files each piece of phase 19 owns. Read it before changing any page |
 | Finance tab: `taskdesk/finance*.py`, `fin_db.py`, `views/finance.py`, `templates/finance/`, `static/css/finance*.css`, `db/migrations/027_*finance.sql`, the design archive | 1586 contract, 1587-1600 | see `docs/FINANCE.md` (definitions, files per task, routes). |
 | `taskdesk/registry.py`, the registry tables and SQL switch (in `db/migrations/000_baseline.sql`), `db/seed/example/` | 1655, 1656a | Entity registry: people, agents, hosts, lanes and worker labels live in the database, loaded by `registry.py` (after tasks 1655 and 1656). Design: `docs/ENTITIES.md`. |
@@ -211,7 +212,7 @@ class Database:
     def task(self, task_id: int) -> dict | None       # row + waits_on[], blocks[], parent, children[], events[]
     def projects(self) -> list[dict]                   # key, name, repo, phases[{phase,total,done,in_progress,...}]
     def options(self) -> dict                          # projects, phases per project, assignees, labels in use
-    def search_tasks(self, text: str, limit: int = 10) -> list[dict]   # no longer used by the UI (task 973)
+    def search_tasks(self, text: str, limit: int = 10) -> list[dict]   # used by GET /find?q= (task 2715)
     def release_preview(self, task_id: int) -> list[dict]
         # rows waiting on task_id: {id, title, assignee, kind, will_release, still_waiting_on[], dispatcher_starts}
 

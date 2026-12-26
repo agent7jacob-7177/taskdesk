@@ -781,7 +781,32 @@ with sync_playwright() as p:
     check("finance paths: comments panel loads (#1584's thread; the walk never types in it)",
           dp.locator(".comments textarea[name=body]").count() >= 1 and
           dp.locator(".comments textarea[name=body]").first.is_visible())
+
+    # 13. Search box (piece A3): Ctrl+K / / opens, Esc closes, keys 1-5 open the 5 pages, phone search icon
+    dp.goto(BASE + "/board"); dp.wait_for_timeout(800)
+    check("sidebar has no search button", dp.locator(".sidebar [data-find]").count() == 0)
+    dp.keyboard.press("Control+k"); dp.wait_for_timeout(300)
+    check("Ctrl+K opens the search dialog and focuses input",
+          dp.locator("#find .find-box[role='dialog']").is_visible()
+          and dp.evaluate("document.activeElement.id") == "find-in")
+    dp.locator("#find-in").fill("task"); dp.wait_for_timeout(400)
+    check("search box lists results and ends with Search the wiki for ...",
+          dp.locator("#find-list .find-item").count() >= 2
+          and "Search the wiki for" in dp.locator("#find-list .find-item").last.inner_text()
+          and "/wiki/search?q=task" in (dp.locator("#find-list .find-item").last.get_attribute("href") or ""))
+    dp.keyboard.press("Escape"); dp.wait_for_timeout(200)
+    check("Escape closes the search dialog", dp.locator("#find").is_hidden())
+    dp.keyboard.press("2"); dp.wait_for_load_state(); dp.wait_for_timeout(500)
+    check("key 2 opens Usage", dp.url.endswith("/finance/usage"), dp.url)
     dp.close()
+
+    ph_find = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    ph_find.goto(BASE + "/live"); ph_find.wait_for_timeout(800)
+    check("phone top bar has search button", ph_find.locator(".mbar [data-find]").is_visible())
+    ph_find.locator(".mbar [data-find]").click(); ph_find.wait_for_timeout(300)
+    check("phone search button opens the search dialog",
+          ph_find.locator("#find .find-box[role='dialog']").is_visible() and no_overflow(ph_find))
+    ph_find.close()
     b.close()
 
 finish()
