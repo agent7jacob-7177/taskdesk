@@ -9,7 +9,8 @@ Read only: links, no forms. All times in Eastern time.
 """
 import calendar as pycal
 import datetime as dt
-from collections import defaultdict
+import re
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated
@@ -18,7 +19,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from taskdesk import deps, quota
+from taskdesk import deps, live_db, quota
 from taskdesk.calendar_db import CalendarStore
 from taskdesk.db import Database
 from taskdesk.registry import Agent, Registry
@@ -58,14 +59,12 @@ def lanes_of(agents: Sequence[Agent], name: Callable[[str], str] = str) -> Lanes
 
 # (key, label, on by default)
 FLAGS = (("done", "Done", True), ("running", "Running", True), ("plan", "Planned start", True), ("due", "Due", True),
-         ("notable", "Jobs: notable", True), ("every", "Jobs: every run", False), ("quota", "Quota resets", True))
+         ("notable", "Jobs: notable", True), ("every", "Jobs: every run", False), ("quota", "Quota resets", True),
+         ("5h", "5-hour quota resets", False))
 DEFAULT_SHOW = frozenset(key for key, _, on in FLAGS if on)
 MAX_CHIPS = 3
 MAX_DAYS = {"day": 100, "hour": 8}
 ONE_DAY = dt.timedelta(days=1)
-# chip kind -> (css class, glyph)
-CHIPS = {"due": ("due", "⚑"), "plan": ("plan", "▷"), "once": ("once", "◆"), "weekly": ("rec", "↻"),
-         "quota": ("quota", "⟳")}
 
 
 def week_start(day: dt.date) -> dt.date:
@@ -230,22 +229,37 @@ def day_url(day: dt.date, show: frozenset[str], lane: str | None) -> str:
 
 
 def chrome(current: str, anchor: dt.date, show: frozenset[str], lane: str | None, url, lanes: Lanes) -> dict:
-    """What the three views share above their content: the Month | Week | Day switcher, the filter toggles and the
-    Lane menu. *url(show, lane)* is this view's own address; *anchor* is the date the other views open on."""
+    """What the three views share above their content: the Month | Week | Day switcher and the Show menu.
+    *url(show, lane)* is this view's own address; *anchor* is the date the other views open on."""
     views = [{"key": "month", "label": "Month", "href": month_url(anchor.year, anchor.month, show, lane)},
              {"key": "week", "label": "Week", "href": week_url(anchor, show, lane)},
              {"key": "day", "label": "Day", "href": day_url(anchor, show, lane)}]
     for v in views:
         v["current"] = v["key"] == current
-    toggles = [{"key": key, "label": label, "on": key in show, "href": url(show ^ {key}, lane)}
-               for key, label, _ in FLAGS]
+    both_pd = "plan" in show and "due" in show
+    show_items = [
+        {"key": "plan_due", "label": "Planned starts and due dates", "on": both_pd,
+         "href": url(show - {"plan", "due"} if both_pd else show | {"plan", "due"}, lane)},
+        {"key": "quota", "label": "Weekly quota resets", "on": "quota" in show, "href": url(show ^ {"quota"}, lane)},
+        {"key": "every", "label": "Routine jobs, every run", "on": "every" in show,
+         "href": url(show ^ {"every"}, lane)},
+        {"key": "5h", "label": "5-hour quota resets", "on": "5h" in show, "href": url(show ^ {"5h"}, lane)},
+    ]
+    show_diffs = (
+        int(not both_pd)
+        + int("quota" not in show)
+        + int("every" in show)
+        + int("5h" in show)
+        + int(lane is not None)
+        + int(bool((show ^ DEFAULT_SHOW) & {"done", "running", "notable"}))
+    )
     menu = [{"key": k, "label": label, "colour": c, "on": k == lane, "href": url(show, k)}
             for k, label, c in lanes.order]
     if lane and lane not in lanes:
         menu.append({"key": lane, "label": lanes.label(lane), "colour": OTHER_COLOUR, "on": True,
                      "href": url(show, lane)})
-    return {"views": views, "toggles": toggles, "lanes": menu, "lane": lane, "lane_label": lanes.label(lane),
-            "all_lanes_href": url(show, None)}
+    return {"views": views, "show_items": show_items, "show_diffs": show_diffs, "lanes": menu, "lane": lane,
+            "lane_label": lanes.label(lane), "all_lanes_href": url(show, None)}
 
 
 def _shift(year: int, month: int, by: int) -> tuple[int, int]:
@@ -267,24 +281,125 @@ def _count(n: int) -> str:
     return f"{n / 1000:.1f}k".replace(".0k", "k") if n >= 1000 else str(n)
 
 
-def _chip(e: dict) -> dict:
-    css, glyph = CHIPS[e["kind"]]
-    href = f"/task/{e['task_id']}" if e["task_id"] else f"/scheduled/{e['job_id']}" if e["job_id"] else None
-    return {"css": css, "glyph": glyph, "time": _hm(e["at"]), "text": e["label"], "href": href}
+def _is_5h_quota(event: dict) -> bool:
+    return event["kind"] == "quota" and "5h reset" in event["label"]
+
+
+def _wanted_event(event: dict, show: frozenset[str], now: dt.datetime | None = None) -> bool:
+    """Whether *event* belongs in month/strip/phone-card entries for *show* (and at or after *now* when set)."""
+    kind = event["kind"]
+    if kind == "quota":
+        ok = ("5h" in show) if _is_5h_quota(event) else ("quota" in show)
+        return ok and (now is None or _when(event["at"]) >= now)
+    wanted = {"due": "due" in show, "plan": "plan" in show, "once": "notable" in show}
+    if not wanted.get(kind):
+        return False
+    return now is None or _when(event["at"]) >= now
+
+
+def _merge_day_entries(day_events: list[dict], show: frozenset[str], now: dt.datetime | None = None) -> list[dict]:
+    """Build display entries for one day, merging a task's start and due on the same day into one entry."""
+    grouped: OrderedDict[tuple, list[dict]] = OrderedDict()
+    for idx, e in enumerate(day_events):
+        if not _wanted_event(e, show, now):
+            continue
+        key = ("task", e["task_id"]) if e["task_id"] else ("ev", idx)
+        grouped.setdefault(key, []).append(e)
+    out = []
+    for group in grouped.values():
+        first = group[0]
+        kinds = {e["kind"] for e in group}
+        tid, jid = first["task_id"], first["job_id"]
+        label = re.sub(r"^#\d+\s+", "", first["label"]) if tid else first["label"]
+        href = f"/task/{tid}" if tid else f"/scheduled/{jid}" if jid else None
+        if kinds == {"plan", "due"}:
+            plan_ev = next(e for e in group if e["kind"] == "plan")
+            due_ev = next(e for e in group if e["kind"] == "due")
+            time = _hm(plan_ev["at"])
+            due_hm = _hm(due_ev["at"])
+            cell_time, sub, css = f"{time} (due {due_hm})", f"due {due_hm}", "plan"
+        elif kinds == {"due"}:
+            time = f"due {_hm(first['at'])}"
+            cell_time, sub, css = time, "", "due"
+        else:
+            time = _hm(first["at"])
+            cell_time, sub = time, ""
+            css = "plan" if first["kind"] == "plan" else "once" if first["kind"] == "once" else "quota"
+        out.append({"css": css, "time": time, "cell_time": cell_time, "sub": sub, "text": label, "href": href})
+    return out
+
+
+def _routine_jobs_count(day_events: list[dict], now: dt.datetime | None = None) -> int:
+    """Count daily and weekly routine job occurrences on a day (at or after *now* when set)."""
+    return sum(1 for e in day_events if e["kind"] in ("daily", "weekly")
+               and (now is None or _when(e["at"]) >= now))
+
+
+def _running_now(store: CalendarStore, lane: str | None) -> list[dict]:
+    """Running tasks as Live counts them (excluding quiet ones)."""
+    db = getattr(store, "_db", None)
+    if db is None:
+        return []
+    cards = live_db.store(db).data().get("cards", [])
+    return [{"id": c["id"], "title": c["title"], "href": f"/task/{c['id']}"}
+            for c in cards if c["state"] == "running" and not c["quiet"] and (not lane or c["lane"] == lane)]
+
+
+def _owner_due(store: CalendarStore, owner_key: str | None, now: dt.datetime) -> list[dict]:
+    """The owner's next three due dates from open tasks."""
+    db = getattr(store, "_db", None)
+    if db is None or not owner_key:
+        return []
+    rows = db._all(
+        "SELECT id, title, due_at FROM agent_tasks"
+        " WHERE assignee = %s AND due_at IS NOT NULL AND due_at >= %s AND status NOT IN ('done', 'cancelled')"
+        " ORDER BY due_at, id LIMIT 3", (owner_key, now))
+    out = []
+    for r in rows:
+        due_local = r["due_at"].astimezone(local_tz())
+        out.append({"id": r["id"], "title": r["title"], "date": f"{due_local:%b} {due_local.day}",
+                    "href": f"/task/{r['id']}"})
+    return out
+
+
+def today_strip_context(store: CalendarStore, now: dt.datetime, events: dict[dt.date, list[dict]],
+                        show: frozenset[str], lane: str | None, owner_key: str | None,
+                        done_today: int | None = None) -> dict:
+    """The four-part Today strip shown on Month, Week and Day when the view holds today."""
+    today = now.date()
+    if done_today is None:
+        rows = store.done_daily(_midnight(today), _midnight(today + ONE_DAY))
+        done_today = sum(r["n"] for r in rows if not lane or r["lane"] == lane)
+    params = {"done_on": today.isoformat()}
+    if lane:
+        params["assignee"] = lane
+    day_evs = events.get(today, [])
+    return {
+        "date_label": f"{today:%a, %b} {today.day}",
+        "done": done_today,
+        "done_href": f"/list?{urlencode(params)}",
+        "jobs_left": _routine_jobs_count(day_evs, now),
+        "running": _running_now(store, lane),
+        "starts": _merge_day_entries(day_evs, show, now),
+        "owner_due": _owner_due(store, owner_key, now),
+    }
 
 
 def month_context(store: CalendarStore, year: int, month: int, show: frozenset[str], lane: str | None,
-                  now: dt.datetime | None = None, *, lanes: Lanes) -> dict:
-    now = now or dt.datetime.now(local_tz())
+                  now: dt.datetime | None = None, *, lanes: Lanes, owner_key: str | None = None) -> dict:
+    now = (now or dt.datetime.now(local_tz())).astimezone(local_tz())
     today = now.date()
     first = dt.date(year, month, 1)
     last = dt.date(year, month, pycal.monthrange(year, month)[1])
     grid_start = week_start(first)
     grid_end = week_start(last) + dt.timedelta(days=6)  # a Saturday
-    data = build(store, _midnight(grid_start), _midnight(grid_end + ONE_DAY), "day", lane, now)
+    is_current = (year, month) == (today.year, today.month)
+    fetch_end = max(grid_end, today + dt.timedelta(days=7)) if is_current else grid_end
+    data = build(store, _midnight(grid_start), _midnight(fetch_end + ONE_DAY), "day", lane, now)
 
     done = {dt.date.fromisoformat(d["day"]): d for d in data["days"]}
     top = max((d["done"] for d in done.values()), default=0)
+    in_month_top = max((d["done"] for day, d in done.items() if day.month == month), default=0)
     events: dict[dt.date, list[dict]] = defaultdict(list)
     for e in data["events"]:
         events[_when(e["at"]).date()].append(e)
@@ -297,80 +412,94 @@ def month_context(store: CalendarStore, year: int, month: int, show: frozenset[s
         return f"/list?{urlencode(params)}"
 
     cells = []
+    seen_lanes: set[str] = set()
     day = grid_start
     while day <= grid_end:
         kind = "past" if day < today else "today" if day == today else "future"
         cell = {"date": day, "iso": day.isoformat(), "kind": kind, "out": day.month != month,
                 "dow": f"{day:%a}",
-                "label": f"{day:%b} {day.day}" if day.day == 1 or day == grid_start else str(day.day),
+                "mon": f"{day:%b} " if day.day == 1 or day == grid_start else "",
+                "day_num": str(day.day),
                 "href": day_url(day, show, lane),
-                "n": None, "heat": 0, "segments": [], "top": "", "chips": [], "more": 0, "live": None, "jobline": ""}
+                "n": None, "heat": 0, "is_best": False, "segments": [], "chips": [], "more": 0,
+                "today_summary": "", "jobs_text": "", "jobline": ""}
         d = done.get(day) if "done" in show else None
-        if kind != "future" and "done" in show:
+        if kind == "past" and "done" in show:
             cell["n"] = d["done"] if d else 0
             if d:
-                cell["heat"] = round(20 * d["done"] / top)
+                cell["heat"] = round(20 * d["done"] / top) if top else 0
+                cell["is_best"] = d["done"] == in_month_top and in_month_top > 0 and day.month == month
                 cell["count_href"] = list_link(day)
-                cell["segments"] = [{"n": n, "colour": lanes.colour(k), "href": list_link(day, k),
-                                     "title": f"{_named(lanes, k)} {n}"} for k, n in d["by_lane"].items()]
-                cell["top"] = ", ".join(d["top_projects"])
-        if kind == "today" and "running" in show:
-            cell["live"] = data["live"]
-        if kind != "past":
-            wanted = {"due": "due" in show, "plan": "plan" in show, "once": "notable" in show,
-                      "weekly": "notable" in show, "quota": "quota" in show}
-            # quota resets that already happened belong to the week/day Subscriptions row, not to month chips
-            now_dt = dt.datetime.fromisoformat(data["now"])
-            chips = [_chip(e) for e in events.get(day, []) if wanted.get(e["kind"])
-                     and not (e["kind"] == "quota" and dt.datetime.fromisoformat(e["at"]) < now_dt)]
-            cell["chips"] = chips[:MAX_CHIPS]
-            cell["more"] = max(len(chips) - MAX_CHIPS, 0)
-            if "every" in show:
-                nightly = sum(e["kind"] == "daily" for e in events.get(day, []))
-                runs = high_runs + sum(e["kind"] == "hourly" for e in events.get(day, []))
-                parts = ([f"{nightly} daily"] if nightly else []) + ([f"~{_count(runs)} timer runs"] if runs else [])
-                cell["jobline"] = "↻ " + " · ".join(parts) if parts else ""
+                for k, n in d["by_lane"].items():
+                    seen_lanes.add(k)
+                    cell["segments"].append({"n": n, "colour": lanes.colour(k), "href": list_link(day, k),
+                                             "title": f"{_named(lanes, k)} {n}"})
+        if kind == "today":
+            starts_n = len(_merge_day_entries(events.get(day, []), show, now))
+            jobs_n = _routine_jobs_count(events.get(day, []), now)
+            parts = ([f"{starts_n} start"] if starts_n else []) + (
+                [f"{jobs_n} job{'s' if jobs_n != 1 else ''}"] if jobs_n else [])
+            cell["today_summary"] = ", ".join(parts)
+        if kind == "future":
+            entries = _merge_day_entries(events.get(day, []), show, now)
+            cell["chips"] = entries[:MAX_CHIPS]
+            cell["more"] = max(len(entries) - MAX_CHIPS, 0)
+            jobs_n = _routine_jobs_count(events.get(day, []))
+            cell["jobs_text"] = f"{jobs_n} job{'s' if jobs_n != 1 else ''}" if jobs_n else ""
+        if kind != "past" and "every" in show:
+            nightly = sum(e["kind"] == "daily" for e in events.get(day, []))
+            runs = high_runs + sum(e["kind"] == "hourly" for e in events.get(day, []))
+            parts = ([f"{nightly} daily"] if nightly else []) + ([f"~{_count(runs)} timer runs"] if runs else [])
+            cell["jobline"] = "↻ " + " · ".join(parts) if parts else ""
         cells.append(cell)
         day += ONE_DAY
 
-    weeks = []
-    for i in range(0, len(cells), 7):
-        row = cells[i:i + 7]
-        sunday = row[0]["date"]
-        if sunday + dt.timedelta(days=6) < today:
-            wk = {"kind": "past", "big": sum(c["n"] or 0 for c in row), "text": "done"}
-        else:
-            dated = sum(1 for c in row if c["date"] >= today
-                        for e in events.get(c["date"], []) if e["kind"] in ("due", "plan", "once"))
-            weekly = any(e["kind"] == "weekly" for c in row if c["date"] >= today for e in events.get(c["date"], []))
-            if sunday <= today:
-                wk = {"kind": "now", "big": sum(c["n"] or 0 for c in row), "text": "done so far",
-                      "extra": f"+ {dated} dated ahead" if dated else ""}
-            else:
-                wk = {"kind": "future", "big": dated, "text": "dated", "extra": "+ weekly jobs" if weekly else ""}
-        wk["href"] = week_url(sunday, show, lane)
-        wk["show"] = wk["kind"] != "past" or "done" in show
-        weeks.append({"cells": row, **wk})
+    weeks = [cells[i:i + 7] for i in range(0, len(cells), 7)]
+    legend_lanes = [{"key": k, "label": lbl, "colour": c} for k, lbl, c in lanes.order if k in seen_lanes]
+    for k in sorted(seen_lanes):
+        if k not in lanes:
+            legend_lanes.append({"key": k, "label": lanes.label(k), "colour": OTHER_COLOUR})
+
+    next_days = []
+    if is_current:
+        for offset in range(1, 8):
+            nd = today + dt.timedelta(days=offset)
+            d_evs = events.get(nd, [])
+            jobs_n = _routine_jobs_count(d_evs)
+            next_days.append({
+                "iso": nd.isoformat(),
+                "label": f"{nd:%a %b} {nd.day}",
+                "href": day_url(nd, show, lane),
+                "jobs_text": f"{jobs_n} routine job{'s' if jobs_n != 1 else ''}" if jobs_n else "",
+                "entries": _merge_day_entries(d_evs, show, now),
+            })
+
+    today_done = done[today]["done"] if today in done else 0
+    today_strip = (
+        today_strip_context(store, now, events, show, lane, owner_key, done_today=today_done) if is_current else None
+    )
 
     prev, nxt = _shift(year, month, -1), _shift(year, month, 1)
-    anchor = today if (year, month) == (today.year, today.month) else first
+    anchor = today if is_current else first
     chrome_ = chrome("month", anchor, show, lane, lambda sh, ln: month_url(year, month, sh, ln), lanes)
-    return {"weeks": weeks, "weekdays": [c["dow"] for c in weeks[0]["cells"]], **chrome_, "show": show,
+    return {"weeks": weeks, "weekdays": [c["dow"] for c in weeks[0]], **chrome_, "show": show,
             "stale": data["quota"]["stale"],
-            "range": f"{first:%B %Y}", "sub": "finished work, what is running now, and what is planned · Eastern time",
+            "range": f"{first:%B %Y}",
+            "best_label": f"a {first:%B} high",
             "prev_href": month_url(*prev, show, lane),
             "next_href": month_url(*nxt, show, lane), "prev_label": "Previous month", "next_label": "Next month",
-            "today_href": f"/calendar{_query(show, lane)}", "is_current": (year, month) == (today.year, today.month),
-            "legend_lanes": [{"key": k, "label": lbl, "colour": c} for k, lbl, c in lanes.order],
-            "has_jobs_hidden": "every" not in show, "high_runs": _count(high_runs),
-            "now_text": f"{now:%H:%M}"}
+            "is_current": is_current,
+            "today_strip": today_strip,
+            "next_days": next_days,
+            "legend_lanes": legend_lanes}
 
 
 def _render(request: Request, db: Database, reg: Registry, year: int, month: int):
     show = parse_show(request.query_params.get("show"))
     lane = request.query_params.get("lane", "").strip() or None
     ctx = {**page_context(request, "calendar"),
-           **month_context(CalendarStore(db), year, month, show, lane, lanes=lanes_of(reg.calendar_lanes, reg.label))}
+           **month_context(CalendarStore(db), year, month, show, lane,
+                            lanes=lanes_of(reg.calendar_lanes, reg.label), owner_key=reg.owner_key)}
     return templates.TemplateResponse(request, "calendar/month.html", ctx)
 
 
@@ -626,9 +755,11 @@ def job_rows(data: dict, jobs: list[dict], start, end, now, show, mode, to_pct, 
                      "height": n * 20 + 6, "stacked": len(placed) - len(items)})
 
     subs = None
-    if "quota" in show:
+    if "quota" in show or "5h" in show:
         marks = []
         for e in sorted((e for e in data["events"] if e["kind"] == "quota"), key=lambda e: e["at"]):
+            if "quota" not in show and not _is_5h_quota(e):
+                continue
             t = _when(e["at"])
             if not start <= t < end:
                 continue
@@ -661,7 +792,7 @@ def _median(values: list[float]) -> float:
 
 
 def week_context(store: CalendarStore, day: dt.date, show: frozenset[str], lane: str | None,
-                 now: dt.datetime | None = None, *, lanes: Lanes) -> dict:
+                 now: dt.datetime | None = None, *, lanes: Lanes, owner_key: str | None = None) -> dict:
     now = (now or dt.datetime.now(local_tz())).astimezone(local_tz())
     sunday = week_start(day)
     start, end = _midnight(sunday), _midnight(sunday + dt.timedelta(days=7))
@@ -681,13 +812,23 @@ def week_context(store: CalendarStore, day: dt.date, show: frozenset[str], lane:
     saturday = sunday + dt.timedelta(days=6)
     text = f"{sunday:%b} {sunday.day} – {saturday.day}, {saturday.year}" if sunday.month == saturday.month else \
         f"{sunday:%b} {sunday.day} – {saturday:%b} {saturday.day}, {saturday.year}"
+    is_current = sunday == week_start(now.date())
+    today_strip = None
+    if is_current:
+        events_by_day: dict[dt.date, list[dict]] = defaultdict(list)
+        for e in data["events"]:
+            events_by_day[_when(e["at"]).date()].append(e)
+        today_iso = now.date().isoformat()
+        done_today = next((d["done"] for d in data["days"] if d["day"] == today_iso), 0)
+        today_strip = today_strip_context(store, now, events_by_day, show, lane, owner_key, done_today=done_today)
     url = lambda sh, ln: week_url(sunday, sh, ln)  # noqa: E731
     return {"tl": tl, "cards": cards, **chrome("week", sunday, show, lane, url, lanes), "show": show,
             "range": text, "sub": "each bar is one task run, one row per lane · Eastern time",
             "prev_href": week_url(sunday - dt.timedelta(days=7), show, lane),
             "next_href": week_url(sunday + dt.timedelta(days=7), show, lane), "prev_label": "Previous week",
-            "next_label": "Next week", "today_href": week_url(now.date(), show, lane),
-            "is_current": sunday == week_start(now.date()),
+            "next_label": "Next week",
+            "is_current": is_current,
+            "today_strip": today_strip,
             "stale": data["quota"]["stale"], "agenda": None}
 
 
@@ -700,11 +841,13 @@ def agenda_context(events: list[dict], start: dt.datetime, show: frozenset[str],
     quota resets (the same events list the timeline reads)."""
     end = _midnight(start.date() + dt.timedelta(days=AGENDA_DAYS))
     wanted = {"plan": "plan" in show, "due": "due" in show, "once": "notable" in show, "weekly": "notable" in show,
-              "quota": "quota" in show}
+              "quota": "quota" in show or "5h" in show}
     days: dict[dt.date, list[dict]] = defaultdict(list)
     for e in events:
         t = _when(e["at"])
         if not (start <= t < end and wanted.get(e["kind"])):
+            continue
+        if e["kind"] == "quota" and "quota" not in show and not _is_5h_quota(e):
             continue
         href = f"/task/{e['task_id']}" if e["task_id"] else f"/scheduled/{e['job_id']}" if e["job_id"] else None
         glyph = GLYPH.get(e["kind"], "⟳")
@@ -724,7 +867,7 @@ def day_window(day: dt.date, now: dt.datetime) -> tuple[dt.datetime, dt.datetime
 
 
 def day_context(store: CalendarStore, day: dt.date, show: frozenset[str], lane: str | None,
-                now: dt.datetime | None = None, *, lanes: Lanes) -> dict:
+                now: dt.datetime | None = None, *, lanes: Lanes, owner_key: str | None = None) -> dict:
     now = (now or dt.datetime.now(local_tz())).astimezone(local_tz())
     start, end = day_window(day, now)
     a_start = max(now, start)
@@ -738,6 +881,13 @@ def day_context(store: CalendarStore, day: dt.date, show: frozenset[str], lane: 
     tl = timeline_context(data, store.jobs(), start, end, now, show, lane, "day", lanes=lanes)
     agenda = agenda_context(events, a_start, show, now)
     today = now.date()
+    is_current = day == today
+    today_strip = None
+    if is_current:
+        events_by_day: dict[dt.date, list[dict]] = defaultdict(list)
+        for e in events:
+            events_by_day[_when(e["at"]).date()].append(e)
+        today_strip = today_strip_context(store, now, events_by_day, show, lane, owner_key)
     url = lambda sh, ln: day_url(day, sh, ln)  # noqa: E731
     if day == today:
         sub = "the last 12 hours and the next 24 · bars labelled when wide enough · Eastern time"
@@ -746,8 +896,9 @@ def day_context(store: CalendarStore, day: dt.date, show: frozenset[str], lane: 
     return {"tl": tl, "cards": None, **chrome("day", day, show, lane, url, lanes), "show": show,
             "range": f"{day:%a %b} {day.day}, {day.year}", "sub": sub,
             "prev_href": day_url(day - ONE_DAY, show, lane), "next_href": day_url(day + ONE_DAY, show, lane),
-            "prev_label": "Previous day", "next_label": "Next day", "today_href": day_url(today, show, lane),
-            "is_current": day == today, "stale": data["quota"]["stale"], "agenda": agenda,
+            "prev_label": "Previous day", "next_label": "Next day",
+            "is_current": is_current, "today_strip": today_strip,
+            "stale": data["quota"]["stale"], "agenda": agenda,
             "window": f"{start:%a %H:%M} → {end:%a %H:%M}"}
 
 
@@ -765,7 +916,8 @@ def _view(request: Request, name: str, ctx_fn, day: dt.date, db: Database, reg: 
     show = parse_show(request.query_params.get("show"))
     lane = request.query_params.get("lane", "").strip() or None
     ctx = {**page_context(request, "calendar"),
-           **ctx_fn(CalendarStore(db), day, show, lane, lanes=lanes_of(reg.calendar_lanes, reg.label)), "view": name}
+           **ctx_fn(CalendarStore(db), day, show, lane, lanes=lanes_of(reg.calendar_lanes, reg.label),
+                    owner_key=reg.owner_key), "view": name}
     return templates.TemplateResponse(request, "calendar/timeline.html", ctx)
 
 

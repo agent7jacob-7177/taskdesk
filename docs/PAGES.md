@@ -251,3 +251,15 @@ Each piece adds what it did differently, and why.
   in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
 - Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
 - `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.
+
+### B3 (task 2719): Calendar
+
+- `Agenda` in the view switcher waits for task B4.
+- `Show` menu pairs `Planned starts and due dates` into one menu toggle, adds `5-hour quota resets` (`5h`, off by
+  default on Month), and keeps all existing `show=` and `lane=` query parameters working; the button reads `Show · N`
+  when N menu choices differ from default.
+- Week and Day keep their existing content (including 5-hour resets in Subscriptions when `quota` is on) and gain the
+  Today strip when they hold today.
+- Month lane-split bars and legend swatches use `--g-*` (no text sits on them); Week/Day timeline bars keep `--pcs-*`.
+- `static/js/calendar.js` is removed (`tests/e2e/walk.py` updated for the new phone and month layout, `deploy/smoke.sh`
+  adds `/calendar`).

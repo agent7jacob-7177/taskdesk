@@ -23,16 +23,24 @@ spec for layout, sizes and encodings. Data in them is a snapshot from 2026-12-17
 ## Views
 
 ### Month (default, `/calendar`, `/calendar/month/2026-12`)
-- Grid Sun-Sat (weeks run Sunday to Saturday, task 1622), 5 or 6 weeks, plus a **Week** column with that week's total done
-  (past) or count of dated items (future).
-- **Past day:** done count (large), cell shaded by `n / max(n)` of the visible month (`color-mix` of `--pcs-0`, 0-50 %), a
-  6 px bar split by lane (widths = counts, lane colours), the top 2 projects by done count.
-- **Today:** outlined with `--acc-bg`; "N done so far", "N running · N queued", then today's chips.
-- **Future day:** chips sorted by time, at most 3 plus "+N more" (links to the day view): ⚑ due, ▷ planned start,
-  ◆ one-off job, ↻ weekly job, quota reset (see Quota). Chips wrap to 2 lines max (`-webkit-line-clamp: 2`).
-- Jobs with `freq` `high`, `hourly` or `daily` never get chips; the legend line says they are hidden and the
-  "Jobs: every run" filter shows them as a per-day count line ("↻ 9 nightly · ~1.2k timer runs").
-- Clicking a cell opens the day view for that date.
+- **Today strip** on top (when the month holds today; also on Week and Day when they hold today): four parts — the date
+  with done count and routine jobs left, running tasks (as Live counts them, excluding quiet tasks), what starts today,
+  and the owner's next three due dates from open tasks.
+- Grid Sun-Sat (weeks run Sunday to Saturday, task 1622), 5 or 6 weeks (no Week column: its totals sit on the Week view).
+- **Past day:** day number, done count (`N done`, or `N done, a <Month> high` on the month's highest day) linking to
+  `/list?done_on=...`, cell shaded by `n / max(n)` of the visible month (`color-mix` of `--pcs-0`, 0-20 %), and a 5 px
+  bar split by lane (`--g-*`, widths = counts, each segment linking to `/list?done_on=...&assignee=...`).
+- **Today:** outlined with `--acc`; only `N start, M jobs` (when non-zero), because the Today strip has the rest.
+- **Coming day:** routine jobs (`daily` + `weekly`) as a count (`N jobs`); planned starts, due dates, one-off jobs and
+  weekly quota resets sorted by time (at most 3, then `+N more` linking to the day view; a task starting and due on one
+  day is one entry).
+- **Show menu** (`<details>` with links, no JS required): Planned starts and due dates (on), Weekly quota resets (on),
+  Routine jobs, every run (off), 5-hour quota resets (off), and Lane (all). Marks non-default choices as `Show · N`.
+  Query parameters (`show=`, `lane=`) stay unchanged.
+- **Key under the grid:** only the lanes that appear in the month (`--g-*`), "Stronger colour = more finished", and the
+  colours for starts, due and quota resets.
+- **Phone (< 720 px):** Today strip, then the next seven days as cards, then the month as a compact 7-column grid with
+  day numbers only. Clicking a cell opens the day view for that date.
 
 ### Week (`/calendar/week/2026-12-13`, Sunday to Saturday)
 - One row per lane. Each task run is a bar from start to end; overlapping runs pack greedily into tracks, at most 7 tracks
@@ -183,14 +191,20 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
 | '+N more' link | `--tx` | 14.3 | 15.6 |
 | '+N more' link on busiest cell | `--tx` | 12.2 | 11.6 |
 | Month \| Week \| Day, current | `--tx` | 11.6 | 13.0 |
-| filter chip, on | `--tx` | 13.0 | 14.5 |
-| due chip, ⚑ | `--pc-6` | 7.9 | 4.8 |
-| one-off chip, ◆ | `--pc-4` | 9.9 | 4.9 |
-| planned chip, ▷ | `--pc-1` | 8.3 | 6.1 |
-| planned chip on busiest cell | `--pc-1` | 7.1 | 4.5 |
-| weekly-job chip, ↻ | `--mut` | 6.0 | 5.5 |
-| quota chip, ⟳ | `--mut` | 6.0 | 5.5 |
+| Show button | `--tx` | 14.3 | 15.6 |
+| Show button, active | `--tx` | 10.0 | 11.9 |
+| Show menu item | `--tx` | 14.3 | 15.6 |
+| Today strip, muted | `--mut` | 7.3 | 6.7 |
+| Today strip, text | `--tx` | 14.3 | 15.6 |
+| Today strip, link | `--acc` | 8.0 | 6.4 |
+| planned chip | `--tx` | 10.7 | 12.5 |
+| due chip | `--tx` | 10.9 | 12.3 |
+| one-off chip | `--tx` | 10.3 | 12.5 |
+| quota chip | `--tx` | 11.0 | 12.6 |
+| planned chip on busiest cell | `--tx` | 9.0 | 9.5 |
+| due chip on busiest cell | `--tx` | 9.3 | 9.3 |
 | out-of-month day | `--mut` | 7.7 | 6.3 |
+| legend on bg | `--mut` | 8.0 | 6.0 |
 | timeline bar label, lane colour pcs-0 | `--on-acc` | 6.0 | 6.0 |
 | timeline bar label, lane colour pcs-1 | `--on-acc` | 5.8 | 5.8 |
 | timeline bar label, lane colour pcs-2 | `--on-acc` | 5.9 | 5.9 |
@@ -230,3 +244,13 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
   the last day, and the month header row is built from the first grid row's weekday names, so it cannot disagree with the
   cells. The mockups and the as-built screenshots still show Monday-start weeks. Out of scope: the Graph's
   "Tasks this week" and the list's "Worked on in the last 7 days" are rolling 7-day windows, not calendar weeks.
+
+## Built differently / gaps (B3, task 2719 / 2720)
+- `calendar.js` is removed: on a phone, the Today strip sits at the top of the page, followed by the next seven days as
+  cards and the compact numbers-only month grid.
+- Month lane-split bars and legend swatches use `--g-*` (no text on them), while Week/Day timeline bars keep `--pcs-*`
+  under `--on-acc` text.
+- 5-hour quota resets are off by default on Month (`?show=...,5h` turns them on); Week and Day still show all quota
+  resets in the Subscriptions row when `quota` is on.
+- Month header omits the `Today` button and subtitle (`Calendar` + `Month | Week | Day` + `‹ range ›` + `Show`); the
+  `Agenda` switcher entry waits for task B4.

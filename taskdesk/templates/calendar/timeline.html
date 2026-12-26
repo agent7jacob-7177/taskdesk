@@ -5,6 +5,7 @@
 {% block content %}
 <div class="cal cal-{{ view }}">
 {% include "calendar/_head.html" %}
+{% include "calendar/_today.html" %}
 
 {% if cards %}
 <div class="cstats" aria-label="This week in numbers">
