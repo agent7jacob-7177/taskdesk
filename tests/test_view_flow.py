@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from taskdesk import deps
 from taskdesk.app import create_app
 from taskdesk.config import Settings
-from taskdesk.db import Database
+from taskdesk.db import Database, Filters
 from taskdesk.flow import _arc, _pt
 from taskdesk.flow_db import FlowStore
 
@@ -124,6 +124,15 @@ def test_stale_collector_is_flagged(client, db):
     assert 'class="ffresh stale"' in html and "the view is not live" in html
     db.execute("TRUNCATE agent_heartbeats")
     assert "has not reported yet" in client.get("/graph/now").text
+
+
+def test_handoff_filter_lists_the_lanes_tasks(client, db, data):
+    seed(db)
+    # beta: tasks 1 and 2 in the window (3 is older); the chat message has no task.
+    assert "Handed to beta in the last 7 days" in client.get("/list?handoff=beta&week=7").text
+    assert sorted(t["id"] for t in data.tasks(Filters(handoff="beta", week=7))) == [1, 2]
+    assert data.counts(Filters(handoff="beta", week=7))["all"] == 2
+    assert data.counts(Filters(handoff="qwen", week=7))["all"] == 1
 
 
 def test_unknown_handoff_is_ignored_by_the_list(client, db):
@@ -381,13 +390,35 @@ def test_dropped_graph_views_redirect(client, db):
 
 
 def test_no_links_to_dropped_graph_views():
+    # ARCHITECTURE.md's route table names both addresses, as redirects; nothing else may.
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent
+    seen = 0
     for folder in ("taskdesk/templates", "taskdesk/static/js", "docs"):
         for path in (root / folder).rglob("*"):
             if path.is_file() and path.suffix in (".html", ".js", ".md", ".toml"):
-                text = path.read_text(errors="ignore")
-                assert '"/graph/lanes"' not in text and '"/graph/inout"' not in text, path
+                seen += 1
+                for line in path.read_text(errors="ignore").splitlines():
+                    if "303 redirect" not in line:
+                        assert "/graph/lanes" not in line and "/graph/inout" not in line, path
+    assert seen > 50
+
+
+def test_clock_and_now_classes_have_a_style_rule():
+    # The dial is shared with the wall view: a rule deleted with another view leaves black shapes there, and no
+    # request test notices.
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "taskdesk"
+    css = "".join((root / "static/css" / name).read_text() for name in ("flow.css", "graph.css"))
+    unstyled = {"fnow"}  # a hook for flowpick.js and the tests
+    checked = set()
+    for name in ("_clock_dial", "_clock_live", "_now_live"):
+        html = re.sub(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", " ", (root / f"templates/graph/{name}.html").read_text(),
+                      flags=re.S)
+        for value in re.findall(r'class="([^"]*)"', html):
+            checked |= {c for c in value.split() if re.fullmatch(r"f[a-z][a-z0-9-]*", c)}
+    missing = {c for c in checked - unstyled if not re.search(rf"\.{re.escape(c)}(?![\w-])", css)}
+    assert len(checked) > 20 and not missing, missing
 
 
 def test_overlapping_includes_work_that_began_before_the_window(data, db):

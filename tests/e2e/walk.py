@@ -342,20 +342,6 @@ with sync_playwright() as p:
         first.click(); pg.wait_for_load_state(); pg.wait_for_timeout(600)
         check("main agent now: a row opens its task", pg.url.endswith(rows[0][0]), pg.url)
     # task 1034: <main agent> clock
-    overlaps = pg.evaluate("""(() => { let n = 0;
-      for (const g of document.querySelectorAll('svg.flanes > g')) {
-        const rows = {};
-        for (const r of g.querySelectorAll('.fb rect')) {
-          const y = r.getAttribute('y'); (rows[y] = rows[y] || []).push([+r.getAttribute('x'), +r.getAttribute('width')]);
-        }
-        for (const bars of Object.values(rows)) {
-          bars.sort((a, b) => a[0] - b[0]);
-          for (let i = 1; i < bars.length; i++) if (bars[i - 1][0] + bars[i - 1][1] > bars[i][0]) n++;
-        }
-      }
-      return n; })()""")
-    check("main agent lanes: no two bars overlap", overlaps == 0, overlaps)
-    pg.screenshot(path=OUT + "/walk_6d_flow_lanes.png")
     pg.goto(BASE + "/graph/clock"); pg.wait_for_timeout(1500)
     check("main agent clock: renders and refreshes on the minute (clock.js fires clocktick)",
           pg.locator("svg.fclock").count() == 1 and pg.get_attribute("#flow-clock", "hx-trigger") == "clocktick")

@@ -1,4 +1,4 @@
-"""Geometry for the Graph tab views of the main agent's work (tasks 1026, 1030, 1031, 1033, 1034): pure functions,
+"""Geometry for the Graph tab views of the main agent's work (tasks 1026, 1030, 1034): pure functions,
 no I/O.
 
 "<main agent> now" (Heartbeat rail): the last 24 hours on one time axis, now near the right edge. What came in
@@ -6,12 +6,8 @@ no I/O.
 tick along it, and every hand-off leaves below as an arc that lands when the answer comes back (deeper = longer
 away). Hand-offs still out hang at "now".
 
-"<main agent> week" (bow-tie): seven days of volume. Sources on the left flow into the main agent, destinations
-leave on the right, each split into came back vs still out, with the median round trip.
-
-"<main agent> lanes" (task 1033): the last 18 hours as swimlanes, one per destination, every hand-off a bar from
-out to back (still out: dashed, ending in a ring at now). "<main agent> clock" (task 1034): the last 24 hours on a
-24-hour dial, inputs on the outer rings, hand-offs on one track per destination, quiet hours hatched.
+"<main agent> clock" (task 1034): the last 24 hours on a 24-hour dial, inputs on the outer rings, hand-offs on one
+track per destination, quiet hours hatched.
 
 Rows come from agent_flow_events / agent_flow_items (db/migrations/018), written by the flow collector on the main
 agent. The lanes are the entity registry's flow lanes (``Registry.flow_lanes``, docs/ENTITIES.md b), passed in as
@@ -256,17 +252,8 @@ def lane_bars(rail_chart: dict) -> list[dict]:
     return [b for b in bars if b["n"]]
 
 
-# ── lanes (task 1033) ────────────────────────────────────────────────────────────
+# ── hand-off texts and window ────────────────────────────────────────────────────
 NO_END = ("lost",)  # the collector closed the run without knowing when it ended (code7 agent-flow, sweep)
-CHAR_W = 6.2  # average width of one character of an 11 px bar label, viewBox units
-
-
-def fit(text: str, width: float, char_w: float = CHAR_W) -> str:
-    """*text* cut to fit *width* with an ellipsis; '' when not even four characters fit."""
-    n = int((width - 8) // char_w)
-    if n < 4:
-        return ""
-    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
 
 
 def _when(t: dt.datetime, now: dt.datetime) -> str:

@@ -1,13 +1,11 @@
-"""Graph tab views of the main agent's work (tasks 1026, 1030, 1031, 1033, 1034): "<main agent> now",
-"<main agent> lanes", "<main agent> clock" and "<main agent> week" (the main agent is the entity registry's).
+"""Graph tab views of the main agent's work (tasks 1026, 1030, 1034): "<main agent> now" and "<main agent> clock" (the
+main agent is the entity registry's). Two older views, lanes and week, were dropped (task 2684);
+their addresses redirect.
 
-The owner picked now and week first, then asked for lanes and clock too
-(all four concepts in the private design archive (flow/)).
-All read agent_flow_events, which the flow collector on the main agent fills every minute. Now, lanes and
-clock refresh every 60 s through htmx (GET /graph/<view>/live returns the block alone; the now block comes back
-without entrance animations, so nothing replays). Task arcs and bars link to the task; the week view's task lanes
-link to /list?handoff=<lane>&week=7, which lists exactly the number shown. The clock and its wall view show the last
-24 hours, or the last hour with ?window=1h (task 1312); the switch, the poll and the wall link keep the window.
+Both read agent_flow_events, which the flow collector on the main agent fills every minute, and refresh every 60 s
+through htmx (GET /graph/<view>/live returns the block alone; the now block comes back without entrance animations, so
+nothing replays). Task arcs and bands link to the task. The clock and its wall view show the last 24 hours, or the last
+hour with ?window=1h (task 1312); the switch, the poll and the wall link keep the window.
 """
 import datetime as dt
 import os
@@ -36,7 +34,6 @@ from taskdesk.views.walls import switch_context, turn_context
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 Db = Annotated[Database, Depends(deps.get_db)]
 Reg = Annotated[Registry, Depends(deps.get_registry)]
-DAYS = 7
 REFRESH_S = 60
 OPEN_SINCE = dt.timedelta(days=35)  # hand-offs still out are looked for this far back
 

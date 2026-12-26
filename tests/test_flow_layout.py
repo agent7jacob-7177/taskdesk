@@ -16,7 +16,6 @@ from taskdesk.flow import (
     _fade,
     clock,
     duration,
-    fit,
     heartbeat_path,
     lane_bars,
     rail,
@@ -103,12 +102,7 @@ def test_lane_bars():
     assert bars[0]["w"] == 100.0
 
 
-def test_fit_cuts_with_an_ellipsis_or_not_at_all():
-    assert fit("#1003 UPS: confirm low-battery limits", 400) == "#1003 UPS: confirm low-battery limits"
-    cut = fit("#1003 UPS: confirm low-battery limits", 90)
-    assert cut.endswith("…") and len(cut) <= 13
-    assert fit("subagent", 20) == ""  # never a bare 2-3 letter stub
-
+# ── 24-hour clock (task 1034) ──────────────────────────────────────────────────
 
 def test_clock_quiet_hours_are_local_time_and_match_the_inputs():
     now = dt.datetime(2026, 12, 12, 23, 45, tzinfo=NY)

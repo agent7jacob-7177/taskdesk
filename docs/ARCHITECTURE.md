@@ -490,18 +490,18 @@ work. The chart spans the full width.
 
 ### Main-agent flow views (`taskdesk/views/flow.py`, `flow.py`, `flow_db.py`, tasks 1026-1034)
 
-Four more views in the Graph tab, built from four concepts (design archive): **<main agent> now**
-(`GET /graph/now`, the Heartbeat rail), **<main agent> lanes** (`GET /graph/lanes`), **<main agent> clock** (`GET /graph/clock`)
-and **<main agent> week** (`GET /graph/inout`, the bow-tie). The owner picked now and week first (tasks 1030, 1031), then lanes
-and clock (1033, 1034). A segmented switcher in the top bar (`graph/_views.html`, styles in `graph.css`) links the
-five views: Tasks this week | <main agent> now | <main agent> lanes | <main agent> clock | <main agent> week (a 3 + 2 grid on phones).
+Two more views in the Graph tab: **<main agent> now** (`GET /graph/now`, the Heartbeat rail, task 1030) and
+**<main agent> clock** (`GET /graph/clock`, task 1034). A segmented switcher in the top bar (`graph/_views.html`,
+styles in `graph.css`) links the four views: Live flow | Tasks this week | <main agent> now | <main agent> clock.
+Two older views, <main agent> lanes and <main agent> week, showed the same hand-offs in another form and were dropped
+(task 2684, the owner's decision); their addresses redirect.
 
 - **Data.** Both read only `agent_flow_events` and `agent_flow_items` (in `db/migrations/000_baseline.sql`;
   `taskdesk_app` has SELECT through the baseline's grants) plus the collector heartbeat in `agent_heartbeats`.
   The rows are written every minute by the flow collector on the main agent (a separate component, not in this repository). It reads the main agent's session store, its scheduled runs and the task database, and stores no chat text or shell
   commands, because the app may be open to the home network. Task Desk never writes these tables.
-- **Geometry** is pure (`taskdesk/flow.py`: `rail()`, `bowtie()`, `lane_bars()`, `bow_bars()`, tested in
-  `tests/test_flow_layout.py`). Reads are in `flow_db.FlowStore` (`events`, `items`, `task_counts`,
+- **Geometry** is pure (`taskdesk/flow.py`: `rail()`, `lane_bars()`, `clock()`, tested in
+  `tests/test_flow_layout.py`). Reads are in `flow_db.FlowStore` (`events`, `items`, `overlapping`,
   `collector`, `strip`, `script_runs`). Lane colours are token classes in `static/css/flow.css`: `l-you` (`--pc-1`,
   the owner: messages, Task Desk, asks to the owner), `l-peer` (`--pc-4`), `l-cli` (`--pc-5`), `l-cc` (`--pc-6`), `l-qwen`
   (`--pc-3`), `l-sub` (`--pc-0`), `l-sched` (`--hold`).
@@ -537,29 +537,11 @@ five views: Tasks this week | <main agent> now | <main agent> lanes | <main agen
   transparent hit stroke (`.farc-hit`) for browsers without JS. Task Desk comment dots (`task_id` set) link to their
   task; their 11-unit hit circle is `.fin .fin-hit` (a plain `.fin-hit` lost to `.fin circle` and drew blue blobs).
   `FlowStore.items` joins `agent_tasks` for the title.
-- **<main agent> week** covers the 7 days up to tonight's midnight. Sources on the left (chat, desktop + terminal,
-  Task Desk, peer agents, scheduled agent runs) each have a per-day mini bar chart. Destinations on the right are
-  split into came back (solid) and still out (hatched), with the median round trip (runs closed as `lost` are left
-  out of the median) and per-day bars. A bar above 120 units is cut to fit and marked with a zig-zag.
-- **Click-through rule.** Task lanes (the Claude Code and local-model lanes, the peer-agent lanes, asks to you) count
-  distinct tasks and link to `/list?handoff=<lane>&week=7`. `Filters.handoff` is handled in `db._where` with
-  `db.HANDOFF_TASKS`, and `FlowStore.task_counts` uses the same fragment. So the list shows exactly the number on
-  the chart (`tests/test_view_flow.py` and the e2e walk check it). When `handoff` is set it replaces the generic
-  week rule. The list shows it as the chip "Handed to beta in the last 7 days ×". Chat messages to peers and
-  agent questions on projects have no task; they appear as "+N messages/questions" under the lane. CLI runs and
-  subagents count runs and are not links.
-- Phones (below 720 px) get bars instead of the SVGs: today's lanes on "<main agent> now", sources and destinations on
-  "<main agent> week" (task lanes link to the list), per-lane out/back/still out on "<main agent> lanes", your inputs per
-  hour on "<main agent> clock" (its Rhythm stats stay).
-- **<main agent> lanes** (`GET /graph/lanes`, task 1033) covers the last 18 hours (`LANES_HOURS`) plus half an hour right
-  of now. On top: your arrivals by surface, peer messages and scheduled agent runs; then the main agent's heartbeat line;
-  then one swimlane per destination. Every hand-off is a bar from out to back, packed into rows that never overlap
-  (`MAX_ROWS` = 10; a bar that fits nowhere is counted as "N not drawn"). Still out: dashed, ending in a ring at
-  now. Back before the window: not drawn; out before it and back inside: drawn from the left edge and marked "‹".
-  Out before it and still out: one striped bar per lane ("N carried over, still out · oldest …"). Labels are cut to
-  fit with an ellipsis (`flow.fit`) or left to the tooltip; task bars link to the task. Reads
-  `FlowStore.overlapping(start, end, since)`: hand-offs that went out before the end and came back after the start
-  (or not at all).
+- **Hand-off filter of the list.** `/list?handoff=<lane>&week=7` lists the tasks handed to a lane in the last 7 days.
+  `Filters.handoff` is handled in `db._where` with `db.HANDOFF_TASKS`; when set it replaces the generic week rule. The
+  list shows it as the chip "Handed to beta in the last 7 days ×". No page links to it any more; old links keep working.
+- Phones (below 720 px) get bars instead of the SVGs: today's lanes on "<main agent> now", your inputs per hour on
+  "<main agent> clock" (its Rhythm stats stay).
 - **<main agent> clock** (`GET /graph/clock`, task 1034) puts the last 24 hours on a 24-hour dial, 00:00 at the top,
   the hand at now. The window starts 24 hours ago at the hand's own angle, so nothing is drawn past it; marks fade
   with age (`flow._fade`), and "← 24 h ago" marks the seam. Outer rings: your inputs (all surfaces) and peer
@@ -611,8 +593,7 @@ five views: Tasks this week | <main agent> now | <main agent> lanes | <main agen
   where an agent ran: the collector skips the scheduler ticks a job's monitor suppressed (task 1310).
 - **Runs without a known end.** The collector closes a CLI run that never sent a completion notice: "ended" when
   it saw the process die (accurate to a minute), "lost" when the run was already dead the first time it was
-  checked. A "lost" run is drawn as a minimal mark with "end not recorded" in its tooltip on every view,
-  and the week view leaves it out of the median round trip.
+  checked. A "lost" run is drawn as a minimal mark with "end not recorded" in its tooltip.
 
 
 ## Scheduled page (epic 1510, task 1517)

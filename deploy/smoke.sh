@@ -7,6 +7,7 @@
 #   /board /list /projects /wiki /graph /graph/now /graph/inout /graph/lanes /graph/clock /graph/clock/wall /scheduled
 #   /live /live/wall /finance/usage /finance/efficiency
 #                        (/scheduled and the /graph/* views may 404 on an older build)
+#                        (/graph/inout and /graph/lanes are pages on an older build and redirect since task 2684)
 #                        200 for a signed-in session and the page's own title (the Graph views are titled
 #                        "<main agent> now" and so on, after the registry's main agent: any name matches; page bodies are not
 #                        searched for error words: task texts may contain them; install.sh checks the
