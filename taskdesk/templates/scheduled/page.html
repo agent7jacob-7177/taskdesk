@@ -58,7 +58,7 @@
         {% if m.failed_count %}<span class="sfail">{{ m.failed_count }} failed</span>{% endif %}
         {% if m.paused_count %}<span class="sbadge">{{ m.paused_count }} paused</span>{% endif %}
         {% if m.as_of %}<span class="smut">as of {{ m.as_of }}</span>{% endif %}
-        {% if m.soonest %}<span class="smach-next">next {{ m.soonest }}</span>{% endif %}
+        {% if m.soonest %}<span class="smach-next">{{ "due now" if m.soonest == "now" else "next " ~ m.soonest }}</span>{% endif %}
       </summary>
       <div class="smach-jobs">
         {% for j in m.jobs %}
