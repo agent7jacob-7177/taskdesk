@@ -120,6 +120,9 @@ def test_even_and_recent_projections():
     resets_new = now + timedelta(days=6)  # started 24h ago
     pts_reset = [(now - timedelta(hours=48), 90.0), (now - timedelta(hours=24), 0.0), (now, 20.0)]
     assert finance_usage.recent_projection(20.0, resets_new, period, pts_reset, now) == pytest.approx(140.0)
+    # The first sample after the reset can still show the old window's 82.6 %: it must not flatten the rate to 0
+    pts_lag = [(now - timedelta(hours=24), 82.6), (now - timedelta(hours=23, minutes=45), 0.2), (now, 20.0)]
+    assert finance_usage.recent_projection(20.0, resets_new, period, pts_lag, now) == pytest.approx(140.0, abs=1)
     # Empty history -> None
     assert finance_usage.recent_projection(55.0, resets, period, [], now) is None
 
@@ -280,6 +283,17 @@ def test_prometheus_down_and_empty_reading(client, db, monkeypatch):
     use(monkeypatch, EmptyFetch())
     empty_html = client.get("/finance/usage").text
     assert "No reading" in empty_html
+
+
+def test_timed_window_without_reset_time_is_not_a_level(data, monkeypatch):
+    card = usage.Allowance(key="claude_gpt", name="Antigravity Claude/GPT", read_at=NOW, windows=[
+        usage.Window("5 h", None), usage.Window("Weekly", 96.0)])
+    monkeypatch.setattr(usage, "usage", lambda now=None: usage.Usage(True, [card], {}, NOW))
+    monkeypatch.setattr(usage, "history", lambda now=None: {})
+    rows = {r["label"]: r for r in finance_usage.context(fin_db.FinanceStore(data), None, NOW, lanes=())["rows"]}
+    assert [r["sub"] for r in rows.values()] == ["reset time not known"] * 2
+    assert [r["verdict"] for r in rows.values()] == [None, None]
+    assert rows["5 h"]["meaning"] == "no reading" and rows["Weekly"]["meaning"] == ""
 
 
 def test_stale_reading_shows_no_verdict_and_no_reading_since(client, db, monkeypatch):

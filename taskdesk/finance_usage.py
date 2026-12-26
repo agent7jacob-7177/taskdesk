@@ -21,6 +21,7 @@ CATEGORIES = ("subscription", "account")
 HARDLY_USED_PCT = 5.0
 RECENT_WINDOW = timedelta(hours=48)
 RECENT_MIN_SPAN = timedelta(hours=1)
+RESET_DROP = 2.0  # points: % used only falls this far when the window starts again
 SPARK_W, SPARK_H = 150, 38
 SPARK_PX, SPARK_PY = 2.0, 3.0
 WEEK_SLOTS = (0, 1, 3, 4, 5, 6)  # --g-0..6 (skipping 2 or 7 for others) matching design kit
@@ -135,6 +136,11 @@ def recent_projection(
     window_start = resets_at - period
     lookback = max(window_start, now - RECENT_WINDOW)
     in_win = sorted(((t, v) for t, v in history_pts if window_start <= t <= now), key=lambda p: p[0])
+    # The reading lags a reset by some minutes: a sample taken just after it can still show the old window's value.
+    for i in range(len(in_win) - 1, 0, -1):
+        if in_win[i - 1][1] - in_win[i][1] > RESET_DROP:
+            in_win = in_win[i:]
+            break
     if not in_win:
         return None
     after = [p for p in in_win if p[0] >= lookback]
@@ -290,14 +296,14 @@ def _hardly_label(row: dict) -> str:
     return f"{row['name']} {row['acc']}" if row.get("acc") else row["name"]
 
 
-def _meaning_text(verdict: str | None, proj: float | None, detail: str, *, stale: bool, note: str,
+def _meaning_text(verdict: str | None, proj: float | None, detail: str, *, has_reading: bool, stale: bool, note: str,
                   read_at: datetime | None, now: datetime, tz) -> str:
     if stale:
         if note == STALE_NOTE:
             return STALE_NOTE
         return f"stale since {fmt_since(read_at, now, tz)}" if read_at else "no reading"
     if verdict is None:
-        return "no reading"
+        return detail if has_reading else "no reading"
     if verdict == "Just reset":
         return detail
     if verdict in ("Nearly full", "Fine"):
@@ -436,9 +442,13 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
             even = even_projection(w.used_pct, elapsed)
             h_pts = hist.get(_history_key(a.key, w.label, a.account))
             recent = recent_projection(w.used_pct, resets_at, period, h_pts, now)
-            verdict, colour, proj = window_verdict(w.used_pct, elapsed, even, recent, stale=a.stale)
+            if period is not None and resets_at is None:  # a timed window without its reset time is not a level
+                verdict, colour, proj = None, "stale", None
+            else:
+                verdict, colour, proj = window_verdict(w.used_pct, elapsed, even, recent, stale=a.stale)
             name = _window_display(a.key, w.label, a.account)
-            when = f"resets {fmt_reset(resets_at, now, tz)}" if resets_at else "does not reset"
+            when = (f"resets {fmt_reset(resets_at, now, tz)}" if resets_at
+                    else "does not reset" if period is None else "reset time not known")
             sub = f"{a.account} · {when}" if a.account else when
             gid = "sp-" + re.sub(r"[^a-z0-9]+", "-", f"{a.key}-{w.label}".lower()).strip("-")
             row = {
@@ -457,8 +467,8 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
                 "colour": colour,
                 "state_cls": _COLOUR_CLASS[colour],
                 "bar_fill": _BAR_FILL[colour],
-                "meaning": _meaning_text(verdict, proj, w.detail, stale=a.stale, note=a.note,
-                                         read_at=a.read_at, now=now, tz=tz),
+                "meaning": _meaning_text(verdict, proj, w.detail, has_reading=w.used_pct is not None,
+                                         stale=a.stale, note=a.note, read_at=a.read_at, now=now, tz=tz),
                 "spark": sparkline(h_pts, now, gid),
                 "stale": a.stale,
                 "read_at": a.read_at,

@@ -210,7 +210,7 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
   `100 * used / quota` in the range query itself (`usage.HISTORY_SERIES`), so the series line up on Prometheus'
   own 15-minute steps. One query per series; a failing one is left out.
 - The chart geometry (x by time over the 7 days, Eastern day ticks, end labels pushed 14 px apart) is computed in
-  `finance_usage.history_chart`; the template only draws it.
+  `finance_usage.history_chart`; the template only draws it. (Chart removed by task 2717.)
 
 ### Task 1800
 - The subscriptions rows and total come from one helper, `finance_usage.subscriptions(store, today)`, used by the
