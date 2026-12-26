@@ -366,6 +366,6 @@ def test_next_run_a_few_minutes_old_is_now(client, db):
     stuck = re.search(r"stuck timer.*?<span class=\"srow-next\">[^<]+</span>", section, re.S).group(0)
     assert '<span class="srow-next">now</span>' in minutely
     assert re.search(r'<span class="srow-next">3h \d\dm ago</span>', stuck), "a long-missed run still shows"
-    assert '<span class="smach-next">next now</span>' in section
+    assert '<span class="smach-next">due now</span>' in section
     jid = db.execute("SELECT id FROM agent_schedules WHERE job_key = 'm.timer'").fetchone()["id"]
     assert "(now)" in page(client, f"/scheduled/{jid}")
