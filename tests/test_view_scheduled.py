@@ -269,6 +269,7 @@ def test_removed_jobs_hidden_unless_asked(client, db):
     html = page(client)
     assert "goes" not in html and 'href="/scheduled?removed=1"' in html
     shown = page(client, "/scheduled?removed=1")
+    assert re.search(r"<b>1 job</b> on 1 machine\.", " ".join(shown.split()))  # the removed one is listed, not counted
     assert "goes" in shown and re.search(r"removed [A-Z][a-z]{2} \d+", shown)
 
 
