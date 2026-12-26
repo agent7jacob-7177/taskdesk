@@ -31,6 +31,7 @@ class RevalidatedStatic(StaticFiles):
 ROUTER_MODULES = (
     "taskdesk.auth",
     "taskdesk.views.board",
+    "taskdesk.views.tasks",
     "taskdesk.views.list",
     "taskdesk.views.task",
     "taskdesk.views.projects",

@@ -71,7 +71,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   padding: 16px 0; gap: 6px;
   z-index: 5;
 }
-.sidebar .nav { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sidebar .nav { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .navlink {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   width: 60px; padding: 9px 0; border-radius: 14px;
@@ -80,19 +80,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 }
 .navlink:hover { color: var(--tx); background: var(--surf2); text-decoration: none; }
 .navlink[aria-current="page"] { background: color-mix(in srgb, var(--acc) 16%, var(--surf)); color: var(--acc); }
-/* Needs you count on the Board item (task 975): agent questions plus tasks waiting on the owner */
+/* Needs you count on the Tasks item (task 975): agent questions plus tasks waiting on the owner. It sits beside the
+   icon's box, not on it. */
 .nbic { position: relative; display: inline-flex; }
 .nbadge {
-  position: absolute; top: -6px; left: calc(100% - 7px);
+  position: absolute; top: -7px; left: calc(100% + 2px);
   min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill);
   display: inline-flex; align-items: center; justify-content: center;
   font: 700 var(--fs-2xs) / 1 var(--font-sans); color: var(--bg); background: var(--needs);
   box-shadow: 0 0 0 2px var(--surf);
 }
-.sidebar .grow { flex: 1; }
-.sidebar .logout { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 6px; }
-.sidebar .logout button { font-size: var(--fs-xs); color: var(--mut); padding: 2px 6px; border-radius: var(--r-xs); }
-.sidebar .logout button:hover { color: var(--tx); }
 
 .logo {
   width: 36px; height: 36px; border-radius: 11px; flex: none;
@@ -131,13 +128,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
     border-top: 1px solid var(--bd); background: var(--surf);
     padding: 8px 0 calc(12px + env(safe-area-inset-bottom));
   }
-  /* Content width plus an equal share of the rest: with nine items (Finance, task 1592) equal 42 px slots made
-     "Calendar" and "Scheduled" touch at 390 px. */
-  .bnav .navlink { flex: 1 1 auto; width: auto; padding: 4px 0; background: none; }
+  /* The six items share the width equally (65 px at 390 px, never under 60 px). */
+  .bnav .navlink { flex: 1 1 0; min-width: 60px; width: auto; padding: 4px 0; background: none; }
   .bnav .navlink[aria-current="page"] { background: none; color: var(--acc); }
+  .bnav .navmore { flex: 1 1 0; min-width: 60px; position: static; }
+  .bnav .navmore > summary { width: 100%; }
+  .bnav .navmore[open] > summary.navlink { background: none; }
 }
 
-/* phone menu (theme switch and sign out) */
+/* menus: a <details> with .menu-pop (Graph, List, Calendar and Finance filters) */
 .menu { position: relative; }
 .menu > summary { list-style: none; cursor: pointer; border-radius: 50%; }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -147,6 +146,46 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   background: var(--surf); border-radius: var(--r-lg);
   box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 10px;
+}
+
+/* More (docs/PAGES.md, "Navigation"): one <details> in the sidebar (opens to the right, from the bottom) and one in the
+   phone's bottom bar (opens upward). Money and System side by side, Appearance across the width. */
+.sidebar .navmore { margin-top: auto; }
+.navmore > summary.navlink { list-style: none; cursor: pointer; border-radius: 14px; }
+.navmore > summary.navlink::-webkit-details-marker { display: none; }
+.navmore[open] > summary.navlink { background: var(--surf2); color: var(--tx); }
+.navmore[open] > summary.navlink[aria-current="page"] { color: var(--acc); }
+.more-pop {
+  position: absolute; z-index: 20; left: calc(100% + (var(--sidebar-w) - 60px) / 2 + 8px); bottom: 0;
+  width: max-content; min-width: 440px; max-width: calc(100vw - var(--sidebar-w) - 24px);
+  max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px 16px; background: var(--surf2); border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; align-items: start;
+}
+.more-g { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.more-g .more-h { font-size: var(--fs-xs); font-weight: 600; color: var(--mut); padding: 0 8px 4px; }
+.more-g > a, .more-out {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 8px; border-radius: var(--r-md);
+  color: var(--tx); font-size: var(--fs-base); text-align: left;
+}
+.more-g > a:hover, .more-out:hover { background: var(--surf3); text-decoration: none; }
+.more-g > a[aria-current="page"] { color: var(--acc); font-weight: 600; }
+.more-g .ic { color: var(--mut); vertical-align: 0; }
+.more-look { grid-column: 1 / -1; align-items: stretch; }
+.more-look .seg { align-self: flex-start; margin: 0 8px; }
+.more-look form { align-self: flex-start; margin-top: 6px; }
+.more-out { color: var(--mut); }
+.more-out:hover { color: var(--tx); }
+.more-out .ic { color: inherit; }
+@media (max-width: 719.98px) {
+  /* above the bar, as wide as the window, scrolling when the window is short (landscape phones) */
+  .more-pop {
+    left: 8px; right: 8px; bottom: calc(100% + 8px);
+    width: auto; min-width: 0; max-width: none;
+    max-height: calc(100vh - 110px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 110px - env(safe-area-inset-bottom));
+  }
 }
 
 body.has-overlay { overflow: hidden; }

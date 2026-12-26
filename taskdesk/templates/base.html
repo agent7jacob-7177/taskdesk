@@ -1,15 +1,45 @@
-{# App shell. Context: section ("board" | "list" | "projects" | "graph" | "calendar" | "finance" | "wiki"), csrf_token, grafana_url, user,
-   needs_count (Board badge: everything in Needs you, hidden at 0), reg (the entity registry; empty: a banner) (ui.page_context).
+{# App shell. Context: section (the key of what the page is: "graph" | "usage" | "calendar" | "tasks" | "board" | "list" |
+   "projects" | "wiki" | "finance" | "scheduled", mapped to one of the six items by ui.NAV_ITEMS), csrf_token, grafana_url, user,
+   needs_count (Tasks badge: everything in Needs you, hidden at 0), reg (the entity registry; empty: a banner) (ui.page_context).
    Blocks: title, head (per-screen CSS/JS), content. #}
 {% from "components/icons.html" import icon %}
 {% from "components/macros.html" import avatar, theme_switch %}
-{% macro navitem(key, href, label, ic, size) -%}
-{% set badge = key == "board" and needs_count %}
-<a class="navlink" href="{{ href }}"{% if section == key %} aria-current="page"{% endif %}>
-  {%- if badge %}<span class="nbic">{{ icon(ic, size) }}<b class="nbadge" aria-hidden="true">{{ needs_count if needs_count < 100 else "99+" }}</b></span>{% else %}{{ icon(ic, size) }}{% endif %}<span>{{ label }}</span>
+{% set nav_here = nav_key(section) %}
+{% set nav_path = request.url.path if request is defined else "" %}
+{% macro navitem(item, size) -%}
+{% set badge = item.key == "tasks" and needs_count %}
+<a class="navlink" href="{{ item.href }}"{% if nav_here == item.key %} aria-current="page"{% endif %}>
+  {%- if badge %}<span class="nbic">{{ icon(item.icon, size) }}<b class="nbadge" aria-hidden="true">{{ needs_count if needs_count < 100 else "99+" }}</b></span>{% else %}{{ icon(item.icon, size) }}{% endif %}<span>{{ item.label }}</span>
   {%- if badge %}<span class="sr-only">, {{ needs_count }} need{{ "s" if needs_count == 1 }} you</span>{% endif %}</a>
 {%- endmacro %}
-{% set nav = [("board", "/board", "Board", "board"), ("list", "/list", "List", "list"), ("projects", "/projects", "Projects", "folder"), ("graph", "/live", "Graph", "flow"), ("calendar", "/calendar", "Calendar", "calendar"), ("scheduled", "/scheduled", "Scheduled", "clock"), ("finance", "/finance", "Finance", "finance"), ("wiki", "/wiki", "Wiki", "link")] %}
+{% macro morelink(label, href) -%}
+<a href="{{ href }}"{% if nav_path == href %} aria-current="page"{% endif %}>{{ label }}</a>
+{%- endmacro %}
+{# The More menu: one <details> in each bar (only one bar shows at a time). It works without JavaScript; app.js closes it on Escape and on a click outside. #}
+{% macro more_menu(item, size) -%}
+<details class="menu navmore">
+  <summary class="navlink"{% if nav_here == item.key %} aria-current="page"{% endif %}>{{ icon(item.icon, size) }}<span>{{ item.label }}</span></summary>
+  <div class="more-pop">
+    {% for group, links in MORE_GROUPS %}
+    <div class="more-g" role="group" aria-label="{{ group }}">
+      <span class="more-h">{{ group }}</span>
+      {% for label, href in links %}{{ morelink(label, href) }}{% endfor %}
+      {% if group == "System" and grafana_url %}<a href="{{ grafana_url }}" rel="noopener noreferrer" target="_blank">Grafana{{ icon("external", 12) }}</a>{% endif %}
+    </div>
+    {% endfor %}
+    <div class="more-g more-look" role="group" aria-label="Appearance">
+      <span class="more-h">Appearance</span>
+      {{ theme_switch() }}
+      {% if user and not open_lan %}
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="more-out">{{ icon("logout", 15) }}Sign out</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</details>
+{%- endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -40,41 +70,15 @@
     <aside class="sidebar" aria-label="Main">
       <a class="logo" href="/" title="Task Desk"><i aria-hidden="true"></i><span class="sr-only">Task Desk</span></a>
       <nav class="nav" aria-label="Sections">
-        {% for key, href, label, ic in nav %}
-        {{ navitem(key, href, label, ic, 20) }}
+        {% for item in NAV_ITEMS %}
+        {% if item.href %}{{ navitem(item, 20) }}{% else %}{{ more_menu(item, 20) }}{% endif %}
         {% endfor %}
       </nav>
-      <div class="grow"></div>
-      {% if grafana_url %}
-      <a class="navlink" href="{{ grafana_url }}" rel="noopener noreferrer" target="_blank">{{ icon("chart", 20) }}<span>Grafana</span></a>
-      {% endif %}
-      {{ theme_switch(compact=True) }}
-      {% if user and not open_lan %}
-      <form class="logout" method="post" action="/logout">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        {{ avatar(user) }}
-        <button type="submit">Sign out</button>
-      </form>
-      {% endif %}
     </aside>
 
     <header class="mbar">
       <a class="logo" href="/" title="Task Desk"><i aria-hidden="true"></i><span class="sr-only">Task Desk</span></a>
       <h1>{{ self.title() }}</h1>
-      <span class="grow"></span>
-      <details class="menu">
-        <summary aria-label="Menu">{% if user %}{{ avatar(user, large=True) }}{% else %}<span class="ib">{{ icon("filter", 16) }}</span>{% endif %}</summary>
-        <div class="menu-pop">
-          <span class="lbl">Theme</span>
-          {{ theme_switch() }}
-          {% if user and not open_lan %}
-          <form method="post" action="/logout">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="btn full">{{ icon("logout", 15) }}Sign out</button>
-          </form>
-          {% endif %}
-        </div>
-      </details>
     </header>
 
     <main class="main" id="main" tabindex="-1">
@@ -85,12 +89,9 @@
     </main>
 
     <nav class="bnav" aria-label="Sections">
-      {% for key, href, label, ic in nav %}
-      {{ navitem(key, href, label, ic, 21) }}
+      {% for item in NAV_ITEMS %}
+      {% if item.href %}{{ navitem(item, 21) }}{% else %}{{ more_menu(item, 21) }}{% endif %}
       {% endfor %}
-      {% if grafana_url %}
-      <a class="navlink" href="{{ grafana_url }}" rel="noopener noreferrer" target="_blank">{{ icon("chart", 21) }}<span>Grafana</span></a>
-      {% endif %}
     </nav>
   </div>
 

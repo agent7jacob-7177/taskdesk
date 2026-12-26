@@ -76,7 +76,7 @@ def _page(request: Request, db: Database, reg: Registry, view: str):
     elif module is finance_efficiency:
         extra["kind"] = request.query_params.get("kind")
     context = {
-        **page_context(request, "finance"),
+        **page_context(request, "usage" if view == "usage" else "finance"),
         **module.context(store, sel, lanes=finance.lanes_of(reg), **extra),  # the lanes are the registry's
         "view": view, "path": path, "task": task,
         "projects": menu, "filtered": filtered, "n_selected": len(selected), "sel": sel,

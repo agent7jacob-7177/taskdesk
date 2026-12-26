@@ -300,7 +300,7 @@ def test_page_shell_assets_and_no_external_urls(client, data, db):
     assert '<link rel="stylesheet" href="/static/css/board.css?v=2">' in html
     assert '<script src="/static/js/board.js?v=2" defer></script>' in html
     assert "/new" not in html and "Sortable" not in html
-    assert re.search(r'<a class="navlink" href="/board" aria-current="page">', html)
+    assert re.search(r'<a class="navlink" href="/tasks" aria-current="page">', html)
     # The only absolute URL allowed in the shell is the Grafana link from settings.
     grafana = client.app.state.settings.grafana_url
     urls = [u for u in re.findall(r'(?:src|href|action|hx-get)="((?:https?:)?//[^"]*)"', html) if u != grafana]

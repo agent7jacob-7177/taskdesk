@@ -1,13 +1,13 @@
 # Finance
 
-The Finance tab shows the project's cost, quota usage, and the cheapest way to route
-work. It has five views: Spend (a financial statement), Risk (how likely work finishes
-on time and within budget), Paths (numbered suggestions to save money) and Usage (quota
-windows, subscriptions and metered use) and Efficiency (time to an accepted result per
-model and size). The owner opens Spend to track spending, Risk to
+The Finance views (in the More menu under Money) show the project's cost, quota usage, and the cheapest way to route
+work: Spend (a financial statement), Risk (how likely work finishes
+on time and within budget), Paths (numbered suggestions to save money), and Efficiency (time to an accepted result per
+model and size). Usage (`/finance/usage`) has its own item in the navigation and no switcher.
+The owner opens Spend to track spending, Risk to
 plan capacity, Paths to act on suggestions, and Usage to see how much of each allowance is
-left. A projects dropdown left of the Spend | Risk | Paths | Usage | Efficiency switcher
-filters the first three views; Usage and Efficiency are fleet-wide.
+left. A projects dropdown left of the Spend | Risk | Paths | Efficiency switcher
+filters the first three views; Efficiency and Usage are fleet-wide.
 The figures are computed when the page loads; no model calls are made.
 
 ## Spend
@@ -200,7 +200,7 @@ keys are stable across the page and the CLI.
 
 ## Usage
 
-The Usage view is at route `/finance/usage`. It shows the quota windows of the
+The Usage page is at route `/finance/usage` (its own item in the navigation, titled "Usage" with no switcher). It shows the quota windows of the
 subscriptions the agents run on, what the subscriptions cost, and today's metered use, in
 one page. The same numbers are on the Grafana dashboard; this view needs no second tab.
 

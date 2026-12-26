@@ -6,13 +6,15 @@
 #                        loopback in, task 947)
 #   /board /list /projects /wiki /graph /graph/now /graph/inout /graph/lanes /graph/clock /graph/clock/wall /scheduled
 #   /live /live/wall /finance/usage /finance/efficiency
-#                        (/scheduled and the /graph/* views may 404 on an older build)
+#                        (/scheduled and the /graph/* views may 404 on an older build; /finance/usage is titled
+#                        "Finance" on a build before task 2713)
 #                        (/graph/inout and /graph/lanes are pages on an older build and redirect since task 2684)
 #                        200 for a signed-in session and the page's own title (the Graph views are titled
 #                        "<main agent> now" and so on, after the registry's main agent: any name matches; page bodies are not
 #                        searched for error words: task texts may contain them; install.sh checks the
 #                        service journal for tracebacks instead). Run it on the Task Desk host: open LAN mode signs
 #                        loopback requests in; with TASKDESK_OPEN_LAN=0 these redirect to /login and fail.
+#   /tasks               303 to /board (until the Needs you page is built, then 200), or 404 on an older build
 #   /api/summary         200 with JSON (needs_you, questions, build, server_time); 404 = not in this build
 # Exit 0 when every check passed, 1 otherwise; prints one line per check.
 set -uo pipefail
@@ -53,7 +55,7 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/scheduled:Scheduled" "/finance/usage:Finance" "/finance/efficiency:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/scheduled:Scheduled" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
             "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
   path=${page%%:*}
@@ -76,6 +78,14 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
     check "$path" 1 "HTTP 200, $(wc -c < "$BODY") bytes"
   fi
 done
+
+get /tasks
+case "$code:$loc" in
+  303:*/board) check /tasks 1 "303 to /board" ;;
+  200:*) check /tasks 1 "HTTP 200, $(wc -c < "$BODY") bytes" ;;
+  404:*) check /tasks 1 "404: not in this build, skipped" ;;
+  *) check /tasks 0 "HTTP $code ${loc}" ;;
+esac
 
 get /wall
 case "$code:$loc" in

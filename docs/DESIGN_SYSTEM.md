@@ -31,7 +31,7 @@ Three settings, Auto (default), Dark, Light. Dark tokens sit on `:root`. Light t
 the two light blocks are identical (a test checks it). `theme.js` reads `localStorage["taskdesk-theme"]`
 (`auto` | `dark` | `light`) and sets `data-theme` on `<html>` for dark/light or removes it for auto. The switch is
 `theme_switch()`: buttons with `data-theme-set="auto|dark|light"`; `app.js` stores the choice, sets the attribute and
-`aria-pressed`. It is in the sidebar on desktop and in the avatar menu on a phone. The login page loads `theme.js`
+`aria-pressed`. It lives inside the More menu in both the sidebar and the phone bottom bar. The login page loads `theme.js`
 so it follows the same setting.
 
 ## Tokens
@@ -278,11 +278,12 @@ A box is a tone and, where it lifts off the page, `--shadow-card`. An outline me
 
 ## Layout
 
-- Desktop (720px and wider): `.shell` = 76px `.sidebar` (logo, Board, List, Projects, grow, Grafana, theme switch,
-  avatar and Sign out) + `.main` (padding 18px 20px 0). The current section has `aria-current="page"` from `section`.
-- Phone (below 720px): the sidebar is hidden; `.mbar` (logo, page title from the `title` block, avatar menu with the
-  theme switch and Sign out) on top and `.bnav` (Board, List, Projects, Grafana) fixed at the bottom. `.topbar .ttl`
-  is hidden because `.mbar` shows the title.
+- Desktop (720px and wider): `.shell` = 76px `.sidebar` (logo, Live, Usage, Calendar, Tasks, Wiki, and the More
+  `<details>` menu holding Money, System, and Appearance with the theme switch and Sign out) + `.main` (padding
+  18px 20px 0). The current section has `aria-current="page"` via `ui.nav_key(section)`.
+- Phone (below 720px): the sidebar is hidden; `.mbar` (logo, page title from the `title` block) on top and `.bnav`
+  (Live, Usage, Calendar, Tasks, Wiki, and More) fixed at the bottom. `.topbar .ttl` is hidden because `.mbar` shows
+  the title.
 - Overlays: `#panel` and `#dialog` (class `overlay`, hidden while empty) sit after the shell; `#toasts`
   (`role="status"`, `aria-live="polite"`) at the bottom centre.
 - Motion: the page eases in once (.28 s), bars grow once (.6 s), cards rise (`--t-rise`, staggered by `--i` × 38ms,

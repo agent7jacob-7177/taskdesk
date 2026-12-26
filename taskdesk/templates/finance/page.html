@@ -2,7 +2,7 @@
 {# Finance (task 1592): one page for Spend, Risk and Paths. Context: view ("spend" | "risk" | "paths"), ready, subtitle,
    task (the task that builds the view), plus what finance/_header.html needs. When ready, finance/{{ view }}.html and
    /static/css/finance_{{ view }}.css belong to the view's own task (1593-1595); this file does not change. #}
-{% block title %}Finance{% endblock %}
+{% block title %}{{ "Usage" if view == "usage" else "Finance" }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/graph.css"><link rel="stylesheet" href="/static/css/finance.css">
 {% if ready %}<link rel="stylesheet" href="/static/css/finance_{{ view }}.css">{% endif %}
 <script src="/static/js/graph.js" defer></script>{% endblock %}

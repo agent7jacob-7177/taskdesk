@@ -43,13 +43,20 @@ def test_base_renders_the_shell():
     assert "Sortable" not in head  # no drag and drop since task 973
     for src in ("/static/vendor/htmx.min.js", "/static/js/app.js"):
         assert f'<script src="{src}" defer></script>' in head
-    assert re.search(r'<a class="navlink" href="/list" aria-current="page">', html)
-    assert not re.search(r'href="/board" aria-current', html)
+    assert re.search(r'<a class="navlink" href="/tasks" aria-current="page">', html)
+    assert not re.search(r'href="/live" aria-current', html)
+    assert re.findall(r'<a class="navlink" href="([^"]+)"', html) == [
+        "/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
+    assert html.count('<details class="menu navmore">') == 2
+    for label in ("Money", "Spend", "Risk", "Paths", "Efficiency", "System", "Scheduled jobs", "Grafana", "Appearance"):
+        assert label in html
     assert 'href="http://192.0.2.9:3000/d/projects"' in html
     assert 'action="/logout"' in html and '<input type="hidden" name="csrf_token" value="tok-123">' in html
     assert re.search(r'id="toasts"[^>]*aria-live="polite"', html)
     assert '<div id="panel" class="overlay"' in html and '<div id="dialog" class="overlay"></div>' in html
-    assert html.count('data-theme-set="auto"') == 2  # sidebar and phone menu
+    assert html.count('data-theme-set="auto"') == 2  # sidebar More and phone More
+    mbar = re.search(r'<header class="mbar">(.*?)</header>', html, re.S).group(1)
+    assert "<h1>" in mbar and "data-theme-set" not in mbar and "/logout" not in mbar
 
 
 def test_the_text_face_is_preloaded_and_both_fonts_ship_with_their_licence():
@@ -66,6 +73,36 @@ def test_base_without_user_or_grafana_has_no_logout_or_link():
     html = render("base.html", section="board", csrf_token="", grafana_url=None, user=None)
     assert 'action="/logout"' not in html
     assert "Grafana" not in html
+    open_lan = render("base.html", **{**SHELL, "open_lan": True})
+    assert 'action="/logout"' not in open_lan
+
+
+def test_nav_items_and_section_mapping():
+    assert [i["label"] for i in ui.NAV_ITEMS] == ["Live", "Usage", "Calendar", "Tasks", "Wiki", "More"]
+    assert [i["href"] for i in ui.NAV_ITEMS] == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki", None]
+    expected = {
+        "graph": "live", "usage": "usage", "calendar": "calendar",
+        "tasks": "tasks", "board": "tasks", "list": "tasks", "projects": "tasks",
+        "wiki": "wiki", "finance": "more", "scheduled": "more", None: None, "other": None,
+    }
+    for sec, key in expected.items():
+        assert ui.nav_key(sec) == key
+    for sec in ("finance", "scheduled"):
+        html = render("base.html", **{**SHELL, "section": sec})
+        assert re.search(r'<summary class="navlink" aria-current="page">.*?<span>More</span>', html, re.S)
+    usage_html = render("base.html", **{**SHELL, "section": "usage"})
+    assert re.search(r'<a class="navlink" href="/finance/usage" aria-current="page">', usage_html)
+    assert not re.search(r'<summary class="navlink" aria-current="page">', usage_html)
+
+
+def test_base_tasks_badge_and_screen_reader_text():
+    html = render("base.html", **{**SHELL, "needs_count": 7})
+    assert html.count('<b class="nbadge" aria-hidden="true">7</b>') == 2
+    assert html.count('<span class="sr-only">, 7 need you</span>') == 2
+    one = render("base.html", **{**SHELL, "needs_count": 1})
+    assert one.count('<span class="sr-only">, 1 needs you</span>') == 2
+    zero = render("base.html", **{**SHELL, "needs_count": 0})
+    assert "nbadge" not in zero
 
 
 def test_styleguide_renders_every_macro():
@@ -394,6 +431,7 @@ def test_app_js_wires_csrf_toast_and_theme():
     assert "htmx:configRequest" in text and '"X-CSRF-Token"' in text and 'meta[name="csrf-token"]' in text
     assert re.search(r"409,\s*422,\s*423", text) and ".textContent = text" in text
     assert '"taskdesk-theme"' in text and "aria-pressed" in text
+    assert "details.menu[open]" in text and "Escape" in text and "m.contains(ev.target)" in text
     theme = (JS / "theme.js").read_text()
     assert '"taskdesk-theme"' in theme and 'removeAttribute("data-theme")' in theme
 
