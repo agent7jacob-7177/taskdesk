@@ -562,3 +562,14 @@ def test_lane_menu_sits_in_the_filter_row_not_the_top_bar(client, db):
         top = re.search(r'<header class="topbar">(.*?)</header>', html, re.S).group(1)
         row = re.search(r'<nav class="filters" aria-label="Show">(.*?)</nav>', html, re.S).group(1)
         assert "lanemenu" not in top and "lanemenu" in row and 'class="range"' in top
+
+
+def test_month_loads_calendar_js_for_phone_scroll(client, db):
+    html = page(client, "/calendar")
+    assert '<script src="/static/js/calendar.js" defer></script>' in html
+    js = client.get("/static/js/calendar.js")
+    assert js.status_code == 200
+    assert "location.hash" in js.text
+    assert "719.98px" in js.text
+    assert ".mc.today:not(.out)" in js.text
+

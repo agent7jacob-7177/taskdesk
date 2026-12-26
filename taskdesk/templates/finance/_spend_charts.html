@@ -1,15 +1,15 @@
 {% from "finance/_macros.html" import sec, legend, stacked_svg, pbars %}
 {% if charts %}
 {% set first = charts.first.strftime("%b %-d") %}{% set last = charts.last.strftime("%b %-d") %}
-{% call sec("Metered dollars by day and project", "Bars: metered dollars a day (left axis), " ~ first ~ " to " ~ last ~ ". Line: Claude Max 7-day quota, own right axis. Bands: quota windows, reset to reset.") %}
-{{ legend(charts.project_legend, "quota used, 7-day window (right axis, %)") }}
+{% call sec("Metered dollars by day and project", "Bars: metered dollars a day (left axis), " ~ first ~ " to " ~ last ~ ". Line: Claude Max 7-day quota, own right axis. Bands: quota windows, reset to reset.", phone_sub="Metered dollars to date by project and per quota window, " ~ first ~ " to " ~ last ~ ".") %}
+{{ legend(charts.project_legend, "quota used, 7-day window (right axis, %)", cls="desk-only") }}
 {{ stacked_svg(charts.project) }}
 <div class="phone-only"><h3 class="mini">To date, by project</h3>{{ pbars(phone.projects) }}<h3 class="mini">Per quota window</h3>{{ pbars(phone.windows) }}</div>
 {% if charts.clipped %}<p class="foot">The charts show the last four weeks; the totals and tables count every day since {{ charts.since.strftime("%b %-d") }}.</p>{% endif %}
 {% if charts.undated %}<p class="foot">{{ charts.undated }} done row{{ "" if charts.undated == 1 else "s" }} with a cost {{ "has" if charts.undated == 1 else "have" }} no done time and {{ "is" if charts.undated == 1 else "are" }} in the totals but not on the days.</p>{% endif %}
 {% endcall %}
-{% call sec("The same dollars by lane", "Which way of working used the quota. The main-agent lanes (" ~ reg.main_name ~ " main and subagent) record cost on few rows, so their bars are a floor.") %}
-{{ legend(charts.lane_legend, "quota used, 7-day window (right axis, %)") }}
+{% call sec("The same dollars by lane", "Which way of working used the quota. The main-agent lanes (" ~ reg.main_name ~ " main and subagent) record cost on few rows, so their bars are a floor.", phone_sub="Metered dollars by lane. The main-agent lanes (" ~ reg.main_name ~ " main and subagent) record cost on few rows, so their bars are a floor.") %}
+{{ legend(charts.lane_legend, "quota used, 7-day window (right axis, %)", cls="desk-only") }}
 {{ stacked_svg(charts.lane) }}
 <div class="phone-only">{{ pbars(phone.lanes) }}</div>
 {% endcall %}
