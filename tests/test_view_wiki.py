@@ -1,16 +1,21 @@
 """The Wiki section (task 841), against a made-up wiki in tmp_path and a fake QMD server. No database."""
 import json
+import os
 import re
+import subprocess
 import threading
 import time
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from taskdesk import auth, deps, qmd
 from taskdesk.app import create_app
+from taskdesk.registry import Registry
 from taskdesk.views import wiki as view
 
 CSS = Path(__file__).parent.parent / "taskdesk" / "static" / "css" / "wiki.css"
@@ -126,17 +131,25 @@ def test_signed_in_session_gets_the_page(app, tmp_path):
     auth.set_password(tmp_path / "config", "pw")
     browser = TestClient(app)
     browser.post("/login", data={"password": "pw"})
-    assert "Wiki Index" in get(browser, "/wiki")
+    assert "What changed" in get(browser, "/wiki")
+    assert "Wiki Index" in get(browser, "/wiki/index.md")
 
 
 # -- pages -------------------------------------------------------------------------------------
 
-def test_index_and_nav(client):
-    page = get(client, "/wiki")
+def test_home_index_and_nav(client):
+    home = get(client, "/wiki")
+    assert 'action="/wiki/search"' in home
+    assert "What changed" in home and "Folders" in home
+    assert "Pinned" not in home  # absent without wiki_pins
+    assert "About this wiki" not in home  # no README.md at root in this fixture
+
+    page = get(client, "/wiki/index.md")
     assert 'href="/wiki/guides/guide.md"' in article(page)
-    nav = re.findall(r'class="navlink" href="(/[\w/]+)"', page)
+    nav = re.findall(r'class="navlink" href="(/[\w/]+)"', home)
     assert nav == ["/live", "/finance/usage", "/calendar", "/tasks", "/wiki"] * 2
-    assert 'href="/wiki" aria-current="page"' in page
+    assert 'href="/wiki" aria-current="page"' in home
+    assert nav == re.findall(r'class="navlink" href="(/[\w/]+)"', page)
 
 
 def test_metadata_block_becomes_a_header_line(client):
@@ -573,3 +586,229 @@ def test_scan_count_says_first_only_at_its_own_limit(client, root):
     page = get(client, "/wiki/search?q=quorum")
     assert "20 results for" in page and "first 20" not in page  # all there are, not a cut list
     assert "first 50 results for" in get(client, "/wiki/search?q=zebra")
+
+
+# --- home page: git changes, fallback, pins, folders (task 2727) --------------------------------------------------
+
+def _init_git_repo(root: Path):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+               GIT_AUTHOR_NAME="Alex", GIT_AUTHOR_EMAIL="alex@example.com",
+               GIT_COMMITTER_NAME="Alex", GIT_COMMITTER_EMAIL="alex@example.com")
+
+    def git(*args, extra_env=None):
+        subprocess.run(["git", *args], env={**env, **(extra_env or {})}, check=True)  # noqa: S603, S607
+
+    git("init", "--quiet", "--initial-branch=main", str(root))
+
+    def commit(msg: str, ts: int, files: dict[str, str]):
+        for rel, text in files.items():
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+        git("-C", str(root), "add", "--all")
+        date = f"{ts} +0000"
+        git("-C", str(root), "commit", "--quiet", "-m", msg,
+            extra_env={"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date})
+
+    return commit
+
+
+def test_home_with_git_repo_hostile_text_and_odd_names(tmp_path, monkeypatch):
+    from taskdesk import wiki as wiki_mod
+
+    wiki_mod.clear_changes_cache()
+    base = tmp_path / "wiki_git"
+    base.mkdir()
+    commit = _init_git_repo(base)
+    now = int(datetime.now(UTC).timestamp())
+
+    commit("Initial docs (task 10) (#1)", now - 7200, {
+        "README.md": "# Team Wiki\n\nOverview.\n",
+        "index.md": "# Index\n",
+        "log.md": "# Log\n",
+        "_Archive/old.md": "# Archived\n",
+    })
+    # Commit touching 6 pages + README.md + log.md: excluded files dropped, 4 shown + "+2 pages"
+    commit("Add guide pages (task 101) (#12)", now - 3600, {
+        "guides/README.md": "# Guides\n\nGoal: step by step setup for hosts, services, backups and more.\n",
+        "guides/p1.md": "# Page One\n",
+        "guides/p2.md": "# Page Two\n",
+        "guides/p3.md": "# Page Three\n",
+        "guides/p4.md": "# Page Four\n",
+        "guides/p5.md": "# Page Five\n",
+        "guides/p6.md": "# Page Six\n",
+        "log.md": "# Log\n\nUpdated.\n",
+    })
+    # Commit with hostile commit subject, multi-line body, and odd filenames
+    commit("task 42: fix <script>alert(1)</script> & \"quotes\" (#99)\n\nSecond line ignored.", now - 1800, {
+        "notes/-dash name.md": "# -Dash & <tag>\n",
+        "notes/a & b #1 ?q.md": "# Odd chars\n",
+    })
+    # Commit whose message only has task/PR numbers: original text is kept
+    commit("(task 77) (#8)", now - 600, {
+        "notes/only-nums.md": "# Only numbers\n",
+    })
+    # Commit touching only excluded files: skipped from What changed
+    commit("Update index only", now - 300, {
+        "index.md": "# Index v2\n",
+    })
+
+    monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("TASKDESK_WIKI_DIR", str(base))
+    app = create_app()
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    app.state.db = SimpleNamespace(
+        reg=Registry(settings={
+            "wiki_pins": "notes/only-nums.md\nnotes/-dash name.md | <script>Pin</script>\nmissing.md\n../secret.md",
+        }),
+        projects=lambda: [],
+        needs_count=lambda: 0,
+    )
+    client = TestClient(app)
+    page = get(client, "/wiki")
+
+    # Search form + About this wiki
+    assert 'action="/wiki/search"' in page and 'method="get"' in page
+    assert 'href="/wiki/README.md">About this wiki</a>' in page
+    assert get(client, "/wiki/README.md") and "Team Wiki" in get(client, "/wiki/README.md")
+
+    # What changed: grouped by commit, task/PR cleaned, hostile text escaped, odd filenames clickable
+    assert "Update index only" not in page
+    assert "(task 77) (#8)" in page  # kept when nothing left after cleaning
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "<script>alert(1)</script>" not in page
+    assert "Fix &lt;script&gt;alert(1)&lt;/script&gt; &amp; &#34;quotes&#34;" in page
+    assert "Second line ignored." not in page
+    assert "Add guide pages" in page and "(task 101)" not in page and "(#12)" not in page
+    assert "+2 pages" in page
+    assert ">Page One</a>" in page and ">Page Four</a>" in page and ">Page Five</a>" not in page
+    for odd in ("/wiki/notes/-dash%20name.md", "/wiki/notes/a%20%26%20b%20%231%20%3Fq.md"):
+        assert odd in page
+        assert client.get(odd).status_code == 200
+
+    # Pinned: valid pins shown, custom label escaped, missing/unsafe left out
+    assert "Pinned" in page
+    assert "&lt;script&gt;Pin&lt;/script&gt;" in page
+    assert "missing.md" not in page and "secret.md" not in page
+
+    # Folders: Goal: line used for guides, no README for notes
+    assert "step by step setup for hosts, services, backups and more." in page
+    assert 'href="/wiki/notes"' in page
+
+
+def test_what_changed_caches_60s_per_folder_and_uses_fixed_git_args(tmp_path, monkeypatch):
+    from taskdesk import wiki as wiki_mod
+
+    wiki_mod.clear_changes_cache()
+    base = tmp_path / "wiki_cache"
+    base.mkdir()
+    commit = _init_git_repo(base)
+    commit("First page (task 1)", int(datetime.now(UTC).timestamp()) - 100, {"notes/a.md": "# A\n"})
+
+    calls = []
+    real_run = subprocess.run
+
+    def spy_run(args, **kwargs):
+        if len(args) >= 4 and args[3] == "log":
+            calls.append((args, kwargs))
+        return real_run(args, **kwargs)
+
+    now = [1000.0]
+    monkeypatch.setattr(wiki_mod.subprocess, "run", spy_run)
+
+    first = wiki_mod.recent_changes(base, clock=lambda: now[0])
+    second = wiki_mod.recent_changes(base, clock=lambda: now[0] + 59.0)
+    assert first == second and len(calls) == 1
+
+    args, kwargs = calls[0]
+    assert args[0] == "git" and args[1] == "-C" and "log" in args and "--" in args
+    assert args.index("--") < len(args) - 1
+    assert kwargs.get("shell") is not True
+    assert kwargs["timeout"] == 3.0
+
+    # After 60 s it runs git log again
+    commit("Second page (task 2)", int(datetime.now(UTC).timestamp()), {"notes/b.md": "# B\n"})
+    third = wiki_mod.recent_changes(base, clock=lambda: now[0] + 61.0)
+    assert len(calls) == 2
+    assert third["items"][0]["summary"] == "Second page"
+
+
+@pytest.mark.parametrize("mode", ["nongit", "missing", "timeout"])
+def test_what_changed_falls_back_to_newest_files(tmp_path, monkeypatch, mode):
+    from taskdesk import wiki as wiki_mod
+
+    wiki_mod.clear_changes_cache()
+    base = tmp_path / f"wiki_{mode}"
+    base.mkdir()
+    if mode != "nongit":
+        commit = _init_git_repo(base)
+        commit("Old commit", 1700000000, {"notes/older.md": "# Older\n", "notes/newer.md": "# Newer\n"})
+    else:
+        (base / "notes").mkdir()
+        (base / "notes/older.md").write_text("# Older\n")
+        (base / "notes/newer.md").write_text("# Newer\n")
+    (base / "README.md").write_text("# Readme\n")
+    (base / "index.md").write_text("# Index\n")
+    (base / "log.md").write_text("# Log\n")
+    (base / "_Archive").mkdir()
+    (base / "_Archive/arch.md").write_text("# Archived\n")
+
+    os.utime(base / "notes/older.md", (1700000100, 1700000100))
+    os.utime(base / "notes/newer.md", (1700000500, 1700000500))
+    os.utime(base / "README.md", (1700000900, 1700000900))
+    os.utime(base / "_Archive/arch.md", (1700000900, 1700000900))
+
+    if mode == "missing":
+        monkeypatch.setattr(wiki_mod.subprocess, "run",
+                            lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("no git")))
+    elif mode == "timeout":
+        monkeypatch.setattr(wiki_mod.subprocess, "run",
+                            lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("git", 3.0)))
+
+    res = wiki_mod.recent_changes(base)
+    assert res["source"] == "files"
+    assert [it["path"] for it in res["items"]] == ["notes/newer.md", "notes/older.md"]
+
+
+def test_folder_summary_goal_sentence_and_90_char_word_cut():
+    from taskdesk import wiki as wiki_mod
+
+    assert wiki_mod.folder_summary("# Title\n\nGoal: keep hosts clean.\n\nOther prose.\n") == "keep hosts clean."
+    assert wiki_mod.folder_summary("# Title\n\nFirst sentence here. Second sentence.\n") == "First sentence here."
+    long_goal = "Goal: " + " ".join(["word"] * 25)
+    summary = wiki_mod.folder_summary(long_goal)
+    assert len(summary) <= 90 and summary.endswith("…")
+    assert not summary[:-1].endswith("wor")  # cut at a word boundary
+    assert wiki_mod.folder_summary("# Only heading\n\n- [Page](p.md)\n") == ""
+
+
+def test_clean_commit_subject_cases():
+    from taskdesk import wiki as wiki_mod
+
+    assert wiki_mod.clean_commit_subject("Navigation: Live, Usage (task 2713) (#79)") == "Navigation: Live, Usage"
+    assert wiki_mod.clean_commit_subject("task 1471: mission-control docs (#20)") == "Mission-control docs"
+    assert wiki_mod.clean_commit_subject("(task 2678) Browsers revalidate (#64)") == "Browsers revalidate"
+    assert wiki_mod.clean_commit_subject("Plan (epic 2499) and wall (epic 2494)") == "Plan and wall"
+    assert wiki_mod.clean_commit_subject("(task 123) (#45)") == "(task 123) (#45)"
+    assert wiki_mod.clean_commit_subject("First line (task 9)\n\nSecond line") == "First line"
+
+
+def test_wiki_pins_absent_when_all_missing(tmp_path, monkeypatch):
+    from taskdesk import wiki as wiki_mod
+
+    wiki_mod.clear_changes_cache()
+    base = tmp_path / "wiki_nopins"
+    base.mkdir()
+    (base / "README.md").write_text("# Root\n")
+    monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("TASKDESK_WIKI_DIR", str(base))
+    app = create_app()
+    app.dependency_overrides[deps.require_login] = lambda: "owner"
+    app.state.db = SimpleNamespace(
+        reg=Registry(settings={"wiki_pins": "missing.md\n.hidden.md"}),
+        projects=lambda: [],
+        needs_count=lambda: 0,
+    )
+    html = get(TestClient(app), "/wiki")
+    assert "Pinned" not in html and 'href="/wiki/README.md">About this wiki</a>' in html

@@ -245,6 +245,18 @@ Each piece adds what it did differently, and why.
 - `tests/e2e/live_motion.py` selects newer visible facts (`#104`, `#102`) for the fact-follow checks because older
   facts fall under `+N more` at `1440x900` after the L2 font-size and board-height changes.
 
+### B7 (task 2727): Wiki
+
+- "About this wiki" opens `/wiki/README.md` and is left out when the wiki folder has no `README.md`. On desktop and
+  tablet it sits at the top right; on a phone it moves below Folders so search, what changed, pinned and folders stack
+  at the top.
+- Each top folder shows the `# ` heading of its `README.md`, falling back to its directory name when none is present.
+  Its summary is cut at a word boundary to at most 90 characters.
+- `Pinned` supports an optional `"path | name"` label per line in `entity_settings` (`wiki_pins`) and drops missing or
+  unsafe paths.
+- `What changed` shows up to 7 commits (or newest files when `git log` is unavailable or times out); commits touching
+  only `README.md`, `index.md`, `log.md` or hidden folders are skipped.
+
 ### A2 (task 2713): navigation
 
 - **More** has a fourth group, Tasks (List, Projects), because nothing else links to those two pages until B6 puts them
@@ -265,3 +277,18 @@ Each piece adds what it did differently, and why.
 - The "/" hint is gone from the search fields of Board, List, Projects and Wiki: the key opens the search box now, not
   the field it stood in.
 - Enter pressed before the results of the typed words are there waits for them and opens the first one.
+
+### B2 (task 2717): Usage
+
+- Changed beyond the named files for the contract: `views/finance.py` and `templates/finance/_header.html` drop the
+  non-working projects dropdown on `/finance/usage` and put the **Spend** button in the header; `finance_spend.py`
+  and `static/css/finance_spend.css` load and style Subscriptions on Spend; `db.py` (`Filters.done_since`),
+  `views/list.py` and `templates/list/_table.html` filter finished tasks since the main allowance's last reset;
+  `tests/test_usage.py`, `tests/test_usage_accounts.py`, `tests/test_finance_usage.py` and `tests/fixtures/usage/`
+  cover the new rules.
+- `Just reset` windows have no projection, so ordering sorts them by `used` rather than their unprojected `even` ratio
+  (otherwise a window at 12% just after reset would sort above steady 70% windows).
+- The key adds an "over 90%" red swatch whenever any window is red, so red bars are explained beside where they appear.
+- Contract vs brief: `docs/PAGES.md` names the verdicts (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
+  `Nearly full`, `Fine`), the `"Spend"` button, and `"Where the week went"` (over the design mockup's `"Ahead of pace"`
+  and `"Spend and finance"`), and was followed.

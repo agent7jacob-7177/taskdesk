@@ -426,7 +426,7 @@ RANGE_CLAUDE = _load_fixture("range_claude")
 # Responses per HISTORY_SERIES query. The computed series come back without a metric name, as from Prometheus.
 RANGE_BY_QUERY = dict(zip([q for _, q in usage.HISTORY_SERIES],
                           ["range_claude5h", "range_claude7d", "range_gemini_used", "range_claudegpt_used",
-                           "range_actions_pct"], strict=True))
+                           "range_actions_pct", "range_actions_storage_pct"], strict=True))
 
 
 class HistoryFetch:
@@ -456,13 +456,50 @@ class HistoryPrometheusDown:
 
 
 def test_history_returns_series():
-    """history() returns a dict with expected series keys."""
+    """history() returns a dict with expected series keys including storage."""
     result = usage.history(now=NOW, fetch=HistoryFetch())
     assert "Claude 5 h" in result
     assert "Claude weekly" in result
     assert "Gemini weekly" in result
     assert "Claude/GPT weekly" in result
     assert "Actions minutes" in result
+    assert "Actions storage" in result
+
+
+def test_history_storage_series():
+    """Actions storage % is returned in history()."""
+    def storage_fetch(url: str) -> dict:
+        query = parse_qs(urlparse(url).query)["query"][0]
+        if "storage" in query:
+            return {"status": "success", "data": {"resultType": "matrix", "result": [
+                {"metric": {}, "values": [[NOW.timestamp() - 3600, "84.0"], [NOW.timestamp(), "86.0"]]}
+            ]}}
+        return {"status": "success", "data": {"resultType": "matrix", "result": []}}
+
+    result = usage.history(now=NOW, fetch=storage_fetch)
+    assert [v for _, v in result["Actions storage"]] == [84.0, 86.0]
+
+
+def test_history_malformed_series_isolated():
+    """A malformed or NaN series fails inside its own try without hiding other series."""
+    def broken_fetch(url: str) -> dict:
+        query = parse_qs(urlparse(url).query)["query"][0]
+        if 'window="5h"' in query:
+            return {"status": "success", "data": {"resultType": "matrix", "result": [
+                {"metric": {}, "values": [[NOW.timestamp(), "not-a-number"]]}
+            ]}}
+        if "storage" in query:
+            return {"status": "success", "data": {"resultType": "matrix", "result": [
+                {"metric": {}, "values": [[NOW.timestamp(), "NaN"], [NOW.timestamp(), "42.0"]]}
+            ]}}
+        if query in RANGE_BY_QUERY:
+            return _load_fixture(RANGE_BY_QUERY[query])
+        return {"status": "success", "data": {"resultType": "matrix", "result": []}}
+
+    result = usage.history(now=NOW, fetch=broken_fetch)
+    assert "Claude 5 h" not in result
+    assert "Claude weekly" in result
+    assert [v for _, v in result["Actions storage"]] == [42.0]
 
 
 def test_history_claude_values():

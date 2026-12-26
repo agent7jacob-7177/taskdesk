@@ -1,5 +1,7 @@
-"""Read-only access to the agent-notes clone (task 841): safe path resolution, page rendering, listings
-and the file-scan search. Nothing here writes, pulls or runs git in the wiki directory.
+"""Read-only access to the agent-notes clone (task 841, updated task 2727): safe path resolution, page
+rendering, listings, file-scan search and home-page summaries (git log / newest files, pins, folders).
+Nothing here writes or pulls in the wiki directory; ``recent_changes`` runs ``git log`` with fixed arguments,
+``--`` before paths, no shell and a 3 s timeout (cached 60 s per folder).
 
 Every path goes through ``resolve``: it refuses dot components (``.``, ``..``, ``.git``, dotfiles), NUL and
 anything, symlinks included, that ends up outside the root.
@@ -9,6 +11,10 @@ markdown-it runs with html=False, so a page cannot inject HTML.
 import os
 import posixpath
 import re
+import subprocess
+import threading
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -477,3 +483,329 @@ def scan(root: Path, query: str, show_all: bool = False, limit: int = 50) -> lis
         if len(found) >= limit:
             break
     return found
+
+
+# -- home page: recent changes, pinned pages, top folders (task 2727) -------------------------
+
+CHANGES_TTL_S = 60.0
+GIT_TIMEOUT_S = 3.0
+GIT_LOG_LIMIT = 50
+MAX_CHANGES = 7
+MAX_CHANGE_PAGES = 4
+FOLDER_DESC_MAX = 90
+EXCLUDED_CHANGE_FILES = frozenset({"readme.md", "index.md", "log.md"})
+
+_PREFIX_TASK_RE = re.compile(
+    r"^\s*(?:\(\s*(?:tasks?|epics?)\b[^)]*\)\s*|tasks?\s+#?\d+(?:\s*,\s*#?\d+)*\s*:\s*"
+    r"|epics?\s+#?\d+(?:\s*,\s*#?\d+)*\s*:\s*)",
+    re.IGNORECASE,
+)
+_PAREN_NUM_RE = re.compile(
+    r"\s*\(\s*(?:(?:tasks?|epics?)\b[^)]*|PR\s*#\d+|#\d+)\s*\)",
+    re.IGNORECASE,
+)
+_TRAILING_PR_RE = re.compile(r"(?:\s*,)?\s*\bPR\s*#\d+\b\s*$", re.IGNORECASE)
+_GOAL_LINE_RE = re.compile(r"^\s*(?:[-*>]\s+)?(?:\*\*)?Goal(?:\*\*)?\s*:\s*(.+)$", re.IGNORECASE)
+_FENCE_RE = re.compile(r"^\s{0,3}(```|~~~)")
+_HR_RE = re.compile(r"^\s*(?:[-*_]\s*){3,}$")
+
+_changes_lock = threading.Lock()
+_changes_cache: dict[str, tuple[float, dict]] = {}
+
+
+def clear_changes_cache() -> None:
+    """Drop the cached recent-changes entries (used by tests)."""
+    with _changes_lock:
+        _changes_cache.clear()
+
+
+def _inline_plain(text: str) -> str:
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)?", r"\1", text)
+    text = text.replace("`", "").replace("**", "").replace("__", "")
+    return " ".join(text.split())
+
+
+def _truncate_words(text: str, max_len: int = FOLDER_DESC_MAX) -> str:
+    text = " ".join(text.split())
+    if len(text) <= max_len:
+        return text
+    cut = text[: max_len - 1]
+    if not text[max_len - 1].isspace():
+        ws = cut.rfind(" ")
+        if ws > 0:
+            cut = cut[:ws]
+    trimmed = cut.rstrip(" ,;:") or cut
+    return trimmed + "…"
+
+
+def folder_summary(text: str, max_len: int = FOLDER_DESC_MAX) -> str:
+    """One-line description of a folder from its README: the Goal: line, else its first sentence (<= 90 chars)."""
+    fence = None
+    for line in text.splitlines():
+        mark = _FENCE_RE.match(line)
+        if mark:
+            fence = None if fence == mark.group(1) else fence or mark.group(1)
+            continue
+        if fence is not None:
+            continue
+        match = _GOAL_LINE_RE.match(line)
+        if match:
+            val = _inline_plain(match.group(1).strip().strip("*"))
+            if val:
+                return _truncate_words(val, max_len)
+
+    _, body = split_metadata(text)
+    para_lines: list[str] = []
+    fence = None
+    for line in body.splitlines():
+        mark = _FENCE_RE.match(line)
+        if mark:
+            if para_lines:
+                break
+            fence = None if fence == mark.group(1) else fence or mark.group(1)
+            continue
+        if fence is not None:
+            continue
+        stripped = line.strip()
+        if not stripped:
+            if para_lines:
+                break
+            continue
+        if (stripped.startswith("#") or _HR_RE.match(stripped) or _META_RE.match(stripped)
+                or stripped.startswith("|") or re.match(r"^(?:[-*+]|\d+[.)])\s+", stripped)):
+            if para_lines:
+                break
+            continue
+        para_lines.append(stripped)
+    if not para_lines:
+        return ""
+    cleaned = _inline_plain(" ".join(para_lines))
+    if not cleaned:
+        return ""
+    sentence = re.split(r"(?<=[.!?])\s+", cleaned, maxsplit=1)[0]
+    return _truncate_words(sentence, max_len)
+
+
+def top_folders(root: Path) -> list[dict]:
+    """Visible top-level folders with their README title and one-line summary."""
+    base = resolve(root, "")
+    if base is None:
+        return []
+    try:
+        names = sorted(os.listdir(base), key=str.casefold)
+    except OSError:
+        return []
+    folders = []
+    for name in names:
+        if not visible(name, show_all=False):
+            continue
+        real = resolve(root, name)
+        if real is None or not real.is_dir():
+            continue
+        readme = resolve(root, f"{name}/README.md")
+        text = read_text(readme) if readme is not None and readme.is_file() else None
+        title = title_of(text, name) if text is not None else name
+        desc = folder_summary(text) if text is not None else ""
+        folders.append({"name": title, "dir_name": name, "desc": desc, "href": wiki_url(name)})
+    return folders
+
+
+def pinned_pages(root: Path, raw_pins: str | None) -> list[dict]:
+    """Resolve entity_settings wiki_pins ('path' or 'path | name' per line); missing or unsafe pages are left out."""
+    if not raw_pins:
+        return []
+    pins = []
+    seen: set[str] = set()
+    for line in raw_pins.splitlines():
+        if not line.strip():
+            continue
+        path_part, sep, label_part = line.partition("|")
+        rel = "/".join(p for p in path_part.strip().split("/") if p)
+        if not rel or rel in seen:
+            continue
+        real = resolve(root, rel)
+        if real is None:
+            continue
+        custom = label_part.strip() if sep else ""
+        if real.is_file() and rel.lower().endswith(".md") and real.suffix.lower() == ".md":
+            text = read_text(real)
+            if text is None:
+                continue
+            title = custom or title_of(text, posixpath.basename(rel))
+        elif real.is_dir():
+            readme = resolve(root, f"{rel}/README.md")
+            text = read_text(readme) if readme is not None and readme.is_file() else None
+            title = custom or (title_of(text, real.name) if text is not None else real.name)
+        else:
+            continue
+        seen.add(rel)
+        pins.append({"path": rel, "title": title, "href": wiki_url(rel)})
+    return pins
+
+
+def clean_commit_subject(raw: str) -> str:
+    """First line of a commit message without task and pull-request numbers; keep original when nothing is left."""
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    first = lines[0]
+    cleaned = _PREFIX_TASK_RE.sub("", first)
+    cleaned = _PAREN_NUM_RE.sub("", cleaned)
+    cleaned = _TRAILING_PR_RE.sub("", cleaned)
+    cleaned = " ".join(cleaned.split())
+    if not cleaned:
+        return first
+    return cleaned[0].upper() + cleaned[1:]
+
+
+def _git_log_raw(root: Path) -> bytes | None:
+    """Run git log with fixed arguments, -- before paths, no shell and a 3 s timeout."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    cmd = [
+        "git", "-C", str(root), "log",
+        "-n", str(GIT_LOG_LIMIT),
+        "--relative", "--no-renames", "--name-only", "-z",
+        "--format=%x00%H%x00%ct%x00%s",
+        "--", ".",
+    ]
+    try:
+        done = subprocess.run(  # noqa: S603
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=GIT_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout
+
+
+def _parse_git_log(raw: bytes) -> list[dict]:
+    """Parse NUL-delimited ``git log -z --name-only --format=%x00%H%x00%ct%x00%s`` output."""
+    if not raw or not raw.startswith(b"\x00"):
+        return []
+    parts = raw.split(b"\x00")
+    commits = []
+    i = 0
+    n = len(parts)
+    while i < n:
+        if parts[i] != b"":
+            i += 1
+            continue
+        if i + 3 >= n:
+            break
+        ts_raw = parts[i + 2].decode("ascii", errors="replace")
+        subj = parts[i + 3].decode("utf-8", errors="replace")
+        i += 4
+        paths: list[str] = []
+        first_file = True
+        while i < n and parts[i] != b"":
+            p_bytes = parts[i]
+            if first_file and p_bytes.startswith(b"\n"):
+                p_bytes = p_bytes[1:]
+            first_file = False
+            path = p_bytes.decode("utf-8", errors="replace")
+            if path:
+                paths.append(path)
+            i += 1
+        try:
+            ts = int(ts_raw)
+        except ValueError:
+            ts = 0
+        commits.append({"ts": ts, "subject": subj, "paths": paths})
+    return commits
+
+
+def _is_change_page(rel: str) -> bool:
+    return (rel.lower().endswith(".md")
+            and posixpath.basename(rel).lower() not in EXCLUDED_CHANGE_FILES
+            and visible(rel, show_all=False))
+
+
+def _newest_files(root: Path, limit: int = MAX_CHANGES) -> list[dict]:
+    """Newest visible .md files by modification time, leaving out README.md, index.md and log.md."""
+    candidates: list[tuple[float, str, Path]] = []
+    for rel, real in _markdown_files(root, show_all=False):
+        if posixpath.basename(rel).lower() in EXCLUDED_CHANGE_FILES:
+            continue
+        try:
+            mtime = real.stat().st_mtime
+        except OSError:
+            continue
+        candidates.append((mtime, rel, real))
+    candidates.sort(key=lambda item: (-item[0], item[1].casefold()))
+    items = []
+    for mtime, rel, real in candidates[:limit]:
+        text = read_text(real)
+        title = title_of(text, posixpath.basename(rel)) if text is not None else posixpath.basename(rel)
+        items.append({"ts": int(mtime), "path": rel, "title": title, "href": wiki_url(rel)})
+    return items
+
+
+def _load_recent_changes(root: Path) -> dict:
+    raw = _git_log_raw(root)
+    if raw is None:
+        return {"source": "files", "items": _newest_files(root)}
+    items = []
+    for commit in _parse_git_log(raw):
+        pages = []
+        seen_paths: set[str] = set()
+        for rel in commit["paths"]:
+            if rel in seen_paths or not _is_change_page(rel):
+                continue
+            real = resolve(root, rel)
+            if real is None or not real.is_file() or real.suffix.lower() != ".md":
+                continue
+            seen_paths.add(rel)
+            text = read_text(real)
+            title = title_of(text, posixpath.basename(rel)) if text is not None else posixpath.basename(rel)
+            pages.append({"path": rel, "title": title, "href": wiki_url(rel)})
+        if not pages:
+            continue
+        more = max(0, len(pages) - MAX_CHANGE_PAGES)
+        items.append({
+            "ts": commit["ts"],
+            "summary": clean_commit_subject(commit["subject"]) or "Updated wiki pages",
+            "pages": pages[:MAX_CHANGE_PAGES],
+            "more": more,
+            "more_titles": [p["title"] for p in pages[MAX_CHANGE_PAGES:]],
+        })
+        if len(items) >= MAX_CHANGES:
+            break
+    return {"source": "git", "items": items}
+
+
+def recent_changes(root: Path, *, ttl: float = CHANGES_TTL_S, clock=time.monotonic) -> dict:
+    """Recent changes from git log (cached 60 s per folder), falling back to newest files by date."""
+    try:
+        key = str(root.resolve(strict=True))
+    except OSError:
+        return {"source": "files", "items": []}
+    now = clock()
+    with _changes_lock:
+        hit = _changes_cache.get(key)
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+    data = _load_recent_changes(root)
+    with _changes_lock:
+        _changes_cache[key] = (clock(), data)
+    return data
+
+
+def format_when(ts: int, now: datetime) -> dict[str, str]:
+    """Human timestamp in *now*'s time zone: '14:05', 'Yesterday 23:53', 'Dec 21, 14:30', or 'Nov 3, 2025'."""
+    at = datetime.fromtimestamp(ts, tz=UTC).astimezone(now.tzinfo)
+    today = now.date()
+    if at.date() == today:
+        short = f"{at:%H:%M}"
+    elif at.date() == today - timedelta(days=1):
+        short = f"Yesterday {at:%H:%M}"
+    elif at.year == today.year:
+        short = f"{at:%b} {at.day}, {at:%H:%M}"
+    else:
+        short = f"{at:%b} {at.day}, {at:%Y}"
+    return {"short": short, "iso": at.isoformat(), "full": f"{at:%Y-%m-%d %H:%M}"}

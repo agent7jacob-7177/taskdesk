@@ -210,7 +210,7 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
   `100 * used / quota` in the range query itself (`usage.HISTORY_SERIES`), so the series line up on Prometheus'
   own 15-minute steps. One query per series; a failing one is left out.
 - The chart geometry (x by time over the 7 days, Eastern day ticks, end labels pushed 14 px apart) is computed in
-  `finance_usage.history_chart`; the template only draws it.
+  `finance_usage.history_chart`; the template only draws it. (Chart removed by task 2717.)
 
 ### Task 1800
 - The subscriptions rows and total come from one helper, `finance_usage.subscriptions(store, today)`, used by the
@@ -221,3 +221,13 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
   `actions:<owner>`) and history line (`Actions, <owner>`), in name order. Without the label there is one card with
   key `actions`, as before; an unlabelled series next to labelled ones is a leftover and is ignored.
 - The two Actions tiles show the account closest to its limit and name it.
+
+### Task 2717 (B2 Usage)
+- Replaced `/finance/usage` with the verdict-first layout (`docs/PAGES.md` "Usage"): headline sentence, one-line key,
+  one row per window ordered riskiest first (red, amber, then by higher of `even` and `used`, with `Just reset`
+  without projection sorted by `used`), 7-day sparklines (including GitHub Actions storage), "Hardly used" under 5%,
+  and "Where the week went" since the main allowance's last reset with `/list` drill-downs (`Filters.done_since`).
+- Removed "At a glance", the large 7-day history chart (`_usage_history.html`), and "Activity" from `/finance/usage`.
+- Moved Subscriptions unchanged to `templates/finance/spend.html` (below Cash ledger) with styles in `finance_spend.css`.
+- `usage.history` now includes `"Actions storage"` and wraps each series in its own `try`.
+- `GET /api/usage` keeps its response unchanged.

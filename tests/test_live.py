@@ -469,6 +469,15 @@ def named(*tasks, **kw):
     return live.build(live.Snapshot(now=NOW, tasks=list(tasks), entities=NAMED, **kw))
 
 
+def test_worker_shows_the_label_of_its_finance_lane():
+    """A worker of the main lane is a Finance lane with a label of its own; other workers keep their wording."""
+    entities = replace(ENTITIES, fin_lanes=[{"key": "alpha main (Opus)", "label": "Headquarters (Opus)"}])
+    doc = live.build(live.Snapshot(now=NOW, entities=entities, tasks=[
+        row(1, status="running", worker="alpha main (Opus)", started_at=ago(minutes=5)),
+        row(2, "beta", "running", worker="local Qwen on beta", started_at=ago(minutes=5))]))
+    assert names(doc)["Worker"] == ["Headquarters (Opus)", "local Qwen on beta"]
+
+
 def test_person_names_how_long_the_oldest_item_has_waited():
     def waiting(id, **kw):
         return row(id, "owner", updated_at=NOW - dt.timedelta(**kw))
