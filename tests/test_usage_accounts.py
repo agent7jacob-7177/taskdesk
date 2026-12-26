@@ -1,6 +1,6 @@
-"""GitHub Actions quota per account (task 2143): the exporter labels its series with owner."""
+"""GitHub Actions quota per account (task 2143) and multi-account Usage rows (task 2717)."""
 import copy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -48,7 +48,7 @@ def test_one_card_per_account(leftover):
     assert not any(a.stale for a in cards)
 
 
-def test_tiles_show_the_account_closest_to_its_limit(monkeypatch):
+def test_multi_account_rows_and_disambiguated_sentence(monkeypatch):
     real = usage.usage
     monkeypatch.setattr(usage, "usage", lambda now=None: real(NOW, fetcher(two_accounts())))
     monkeypatch.setattr(usage, "history", lambda now=None: {})
@@ -61,11 +61,11 @@ def test_tiles_show_the_account_closest_to_its_limit(monkeypatch):
             return []
 
     ctx = finance_usage.context(Store(), None, NOW, lanes=())
-    tiles = {t["label"]: t for t in ctx["tiles"]}
-    assert tiles["Actions minutes"]["text"] == "69%" and tiles["Actions minutes"]["sub"].endswith(" · user-a")
-    assert tiles["Actions storage"]["sub"] == "0.51 of 0.50 GB · user-a"
-    cards = [c for c in ctx["allowances"] if c["key"].startswith("actions")]
-    assert all(c["bars"][0]["reset"].startswith("resets ") and c["bars"][1]["reset"] == "" for c in cards)
+    storages = [r for r in ctx["rows"] if r["name"] == "GitHub storage"]
+    assert {r["acc"] for r in storages} == {"org-b", "user-a"}
+    assert all(r["verdict"] == "Nearly full" for r in storages)
+    assert "GitHub storage (user-a)" in ctx["sentence"] and "GitHub storage (org-b)" in ctx["sentence"]
+    assert "GitHub minutes org-b" in ctx["hardly_used"]  # 10/2000 = 0.5% < 5%
 
 
 def test_history_has_a_line_per_account_and_drops_the_unlabelled_leftover():
@@ -80,11 +80,20 @@ def test_history_has_a_line_per_account_and_drops_the_unlabelled_leftover():
         return {"status": "success", "data": {"resultType": "matrix", "result": rows}}
 
     at = datetime.fromtimestamp(t, UTC)
-    assert usage.history(NOW, fetch) == {"Actions, org-b": [(at, 0.5)], "Actions, user-a": [(at, 69.0)]}
+    assert usage.history(NOW, fetch) == {
+        "Actions, org-b": [(at, 0.5)],
+        "Actions, user-a": [(at, 69.0)],
+        "Actions storage, org-b": [(at, 0.5)],
+        "Actions storage, user-a": [(at, 69.0)],
+    }
 
 
-def test_chart_labels_near_zero_stay_inside_the_chart():
-    series = {f"s{i}": [(NOW, float(i % 3))] for i in range(6)}
-    ys = sorted(ln["label_y"] for ln in finance_usage.history_chart(series, NOW, UTC)["lines"])
-    assert ys[-1] <= finance_usage.CHART_H - 4
-    assert all(b - a >= finance_usage.LABEL_GAP - 1e-6 for a, b in zip(ys, ys[1:], strict=False))
+def test_sparkline_starts_where_shorter_series_starts():
+    pts = [(NOW - timedelta(days=2), 20.0), (NOW, 80.0)]
+    sp = finance_usage.sparkline(pts, NOW, "sp-test")
+    assert sp is not None
+    # x starts ~5/7 across the 146 px plot width, not at x=2
+    x0 = float(sp["line"].lstrip("M").split("L")[0].split()[0])
+    assert x0 > 95
+    assert float(sp["cx"]) == pytest.approx(148.0)
+    assert float(sp["cy"]) == pytest.approx(3.0 + 32.0 * 0.2)

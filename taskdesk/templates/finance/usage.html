@@ -1,73 +1,73 @@
-{# Finance, Usage (task 1796; contract docs/USAGE.md). Context: finance_usage.context(). Read-only. #}
-{% from "finance/_macros.html" import sec, kpi %}
+{# Usage (task 2717; contract docs/PAGES.md "Usage"). Context: finance_usage.context(). Read-only. #}
 <div class="fin-main fin-usage">
-{% call sec("At a glance") %}
-{% if ok %}
-<div class="kpis u-tiles">
-  {% for t in tiles + [sub_tile] %}{{ kpi(t.label, t.text, t.sub, "u-" ~ t.tone if t.tone) }}{% endfor %}
-</div>
-{% else %}
-<div class="empty-st"><b>{{ no_reading }}</b></div>
-<div class="kpis u-tiles u-one">{{ kpi(sub_tile.label, sub_tile.text, sub_tile.sub) }}</div>
-{% endif %}
-{% endcall %}
+  <div class="u-head">
+    <h2 class="u-sentence">{{ sentence }}</h2>
+    <p class="u-key">
+      <span><i class="u-kb u-kgreen"></i>used</span>
+      <span><i class="u-kb u-kamber"></i>watch it</span>
+      {% if has_red %}<span><i class="u-kb u-kred"></i>over 90%</span>{% endif %}
+      <span><i class="u-kmark"></i>time gone: a bar past this mark runs out early</span>
+      <span class="desk-only"><i class="u-kline"></i>last 7 days</span>
+    </p>
+  </div>
 
-{% call sec("Allowances") %}
-{% if ok %}
-<div class="u-cards">
-  {% for a in allowances %}
-  <article class="u-card{{ ' u-stale' if a.stale }}" data-key="{{ a.key }}">
-    <h3>{{ a.name }}</h3>
-    {% for b in a.bars %}
-    <div class="u-row">
-      <div class="u-lab"><span>{{ b.label }}</span>{% if b.detail %}<small>{{ b.detail }}</small>{% endif %}</div>
-      <div class="u-barline"><span class="u-bar" role="img" aria-label="{{ b.label }} {{ b.text }} used"><i class="u-{{ b.tone }}" style="width: {{ '%.1f'|format(b.width) }}%"></i></span><b class="u-pct u-{{ b.tone }}">{{ b.text }}</b></div>
-      {% if b.reset %}<small class="u-reset">{{ b.reset }}</small>{% endif %}
+  <section class="u-panel" aria-label="Allowances">
+    {% if ok and (rows or hardly_used) %}
+      {% for r in rows %}
+      <div class="u-row {{ r.state_cls }}">
+        <div class="u-name">
+          <b>{{ r.name }}</b>
+          <small>{{ r.sub }}</small>
+        </div>
+        <div class="u-track" title="{{ r.pct_text }} used">
+          <span class="u-fill" style="width: {{ '%.1f'|format(r.width) }}%; background: {{ r.bar_fill }}"></span>
+          {% if r.elapsed is not none %}<span class="u-mark" style="left: {{ '%.1f'|format(r.elapsed * 100) }}%" title="{{ '%.0f'|format(r.elapsed * 100) }}% of the period gone"></span>{% endif %}
+        </div>
+        {% if r.spark %}
+        <svg class="u-spark" viewBox="0 0 {{ r.spark.w }} {{ r.spark.h }}" role="img" aria-label="{{ r.name }}, last 7 days">
+          <title>Last 7 days, 0 to 100%</title>
+          <defs><linearGradient id="{{ r.spark.gid }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c)" stop-opacity=".35"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient></defs>
+          {% if r.spark.has_line %}
+          <path d="{{ r.spark.area }}" fill="url(#{{ r.spark.gid }})"/>
+          <path d="{{ r.spark.line }}" class="u-spark-line" fill="none" stroke="var(--c)" stroke-linejoin="round"/>
+          {% endif %}
+          <circle cx="{{ r.spark.cx }}" cy="{{ r.spark.cy }}" r="2.8" fill="var(--c)"/>
+        </svg>
+        {% else %}
+        <span class="u-spark" aria-hidden="true"></span>
+        {% endif %}
+        <div class="u-verdict">
+          <b>{{ r.pct_text }}{% if r.verdict %} · {{ r.verdict }}{% endif %}</b>
+          {% if r.meaning %}<small>{{ r.meaning }}</small>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      {% if hardly_used %}
+      <div class="u-row u-hardly"><span class="mut">Hardly used: {{ hardly_used|join(", ") }}.</span></div>
+      {% endif %}
+    {% else %}
+      <div class="u-row u-empty"><span class="mut">{{ no_reading }}</span></div>
+    {% endif %}
+  </section>
+
+  {% if week %}
+  <section class="u-panel u-week" aria-label="Where the week went">
+    <div class="u-week-h">Where the week went, {{ week.total_text }} since {{ week.since_text }}</div>
+    {% if week.parts %}
+    <div class="u-stack">
+      {% for p in week.parts %}
+      <a href="{{ p.href }}" class="u-seg" style="flex: {{ p.usd }} 1 0; background: {{ p.colour }}" title="{{ p.title }}" aria-label="{{ p.title }}"></a>
+      {% endfor %}
     </div>
-    {% endfor %}
-    {% if a.note %}<p class="u-note">{{ a.note }}</p>{% endif %}
-    <p class="u-foot">{{ a.foot }}</p>
-  </article>
-  {% endfor %}
-</div>
-{% else %}
-<div class="empty-st"><b>{{ no_reading }}</b></div>
-{% endif %}
-{% endcall %}
-
-{% include "finance/_usage_history.html" %}
-
-{% call sec("Subscriptions", "From the Finance ledger: accounts and subscriptions that are still running.") %}
-<table class="u-tbl">
-  <thead><tr><th>Vendor</th><th>Item</th><th>Price</th><th>Since</th><th>Next renewal</th><th class="r">Per month</th></tr></thead>
-  <tbody>
-  {% for r in subscriptions.rows %}
-  <tr{% if r.unknown %} class="u-unk"{% endif %}>
-    <td data-l="Vendor"><a href="/finance">{{ r.vendor }}</a></td>
-    <td data-l="Item">{{ r.item }}</td>
-    <td data-l="Price">{% if r.price is none %}<span class="none-v">price unknown</span>{% else %}${{ '%.2f'|format(r.price) }}{% if r.cadence != 'once' %} / {{ r.cadence }}{% elif r.spread %} once, spread over {{ r.spread }} months{% else %} once{% endif %}{% endif %}</td>
-    <td data-l="Since">{{ '%d %s %d'|format(r.since.day, r.since.strftime('%b'), r.since.year) if r.since else '–' }}</td>
-    <td data-l="Next renewal">{{ r.renews or '–' }}</td>
-    <td data-l="Per month" class="r">{% if r.month is none %}–{% else %}${{ '%.2f'|format(r.month) }}{% endif %}</td>
-  </tr>
-  {% else %}
-  <tr><td colspan="6" class="none-v">No subscriptions in the ledger.</td></tr>
-  {% endfor %}
-  </tbody>
-  <tfoot><tr class="u-total"><td colspan="5">Total per month{% if subscriptions.unknown %} <small>+ {{ subscriptions.unknown }} price unknown</small>{% endif %}</td><td class="r">${{ '%.2f'|format(subscriptions.total) }}</td></tr></tfoot>
-</table>
-{% endcall %}
-
-{% if ok and activity %}
-{% call sec("Activity", "Antigravity counts are for today; Claude metered is the API-equivalent value of the current 7-day window.") %}
-<div class="kpis u-act">
-  {{ kpi("Antigravity runs", "{:,}".format(activity.runs), "today") }}
-  {{ kpi("Qwen fallbacks", "{:,}".format(activity.fallbacks), "today") }}
-  {{ kpi("Antigravity tokens", "{:,}".format(activity.tokens), "today") }}
-  {% if activity.claude_usd is not none %}{{ kpi("Claude metered", "$" ~ "%.2f"|format(activity.claude_usd), "in the current 7-day window", href="/finance") }}{% endif %}
-</div>
-{% endcall %}
-{% endif %}
-
-<p class="foot u-links">{% if grafana_url %}<a href="{{ grafana_url }}">Same numbers in Grafana</a> · {% endif %}<a href="/calendar">Resets on the Calendar</a></p>
+    <div class="u-keys">
+      {% for p in week.parts %}
+      <a href="{{ p.href }}" class="u-kpart" title="{{ p.title }}"><i style="background: {{ p.colour }}"></i><span>{{ p.label }}</span> <b>{{ p.usd_text }}</b></a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="mut u-week-empty">No finished tasks with a recorded cost since {{ week.since_text }}.</p>
+    {% endif %}
+    <p class="u-week-note">What the same work would cost on the paid API, not money paid. Work by {{ reg.main_name }} itself is mostly not measured.</p>
+  </section>
+  {% endif %}
 </div>

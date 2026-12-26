@@ -251,3 +251,18 @@ Each piece adds what it did differently, and why.
   in the Tasks switcher. B6 removes the group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`).
 - Appearance spans the width of the menu, so that Auto, Dark and Light fit in one row on a phone.
 - `GET /tasks` redirects to `/board` until B5. The search box and the keys 1 to 5 come with A3.
+
+### B2 (task 2717): Usage
+
+- Changed beyond the named files for the contract: `views/finance.py` and `templates/finance/_header.html` drop the
+  non-working projects dropdown on `/finance/usage` and put the **Spend** button in the header; `finance_spend.py`
+  and `static/css/finance_spend.css` load and style Subscriptions on Spend; `db.py` (`Filters.done_since`),
+  `views/list.py` and `templates/list/_table.html` filter finished tasks since the main allowance's last reset;
+  `tests/test_usage.py`, `tests/test_usage_accounts.py`, `tests/test_finance_usage.py` and `tests/fixtures/usage/`
+  cover the new rules.
+- `Just reset` windows have no projection, so ordering sorts them by `used` rather than their unprojected `even` ratio
+  (otherwise a window at 12% just after reset would sort above steady 70% windows).
+- The key adds an "over 90%" red swatch whenever any window is red, so red bars are explained beside where they appear.
+- Contract vs brief: `docs/PAGES.md` names the verdicts (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
+  `Nearly full`, `Fine`), the `"Spend"` button, and `"Where the week went"` (over the design mockup's `"Ahead of pace"`
+  and `"Spend and finance"`), and was followed.

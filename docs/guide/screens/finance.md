@@ -200,38 +200,27 @@ keys are stable across the page and the CLI.
 
 ## Usage
 
-The Usage page is at route `/finance/usage` (its own item in the navigation, titled "Usage" with no switcher). It shows the quota windows of the
-subscriptions the agents run on, what the subscriptions cost, and today's metered use, in
-one page. The same numbers are on the Grafana dashboard; this view needs no second tab.
+The Usage page is at route `/finance/usage` (its own item in the navigation, titled "Usage" with no switcher and a
+**Spend** button to `/finance`). It answers whether any subscription or quota window is running out early, with pace
+and a 7-day sparkline per window.
 
 Route `/finance/usage` · template `taskdesk/templates/finance/usage.html` · view
 `taskdesk/views/finance.py` · data `taskdesk/usage.py` (Prometheus) and
-`taskdesk/finance_usage.py` · contract `docs/USAGE.md`
-
-**Purpose.** Answer "how much of each allowance is used, when does it reset, and what do
-I pay for" without opening Grafana.
+`taskdesk/finance_usage.py` · contract `docs/PAGES.md`
 
 **What you see.**
 
-- **At a glance**: six tiles: Claude weekly and 5-hour % used, Gemini weekly % used,
-  GitHub Actions minutes and storage % used, and subscriptions per month. Each % is green
-  under 70, amber under 90 and red from 90.
-- **Allowances**: one card per provider (Claude Max, Antigravity Gemini, Antigravity
-  Claude/GPT, GitHub Actions for private repos), two bars each with the reset time, and how
-  old the reading is. A reading older than 15 minutes (4 hours for Actions, whose collector
-  runs every 3 hours) or a signed-out account shows as stale.
-- **Last 7 days**: % used per window every 15 minutes, one line per window. On a phone each
-  window is a bar with its value now and its 7-day maximum.
-- **Subscriptions**: the running subscription and account rows of the Finance ledger with
-  price, start, next renewal and this month's share, plus the monthly total. A provider
-  that has an allowance but no ledger row shows "price unknown".
-- **Activity**: Antigravity runs, local-model fallbacks and tokens today, and Claude's
-  metered (API-equivalent) dollars in the current 7-day window.
+- **Headline sentence and key**: whether the main allowance is fine and which windows to watch (or "No reading since …"
+  when readings are stale), followed by a one-line key for used, watch it, the time-gone mark, and the 7-day line.
+- **Allowance windows (riskiest first)**: name, account and reset time, usage bar with a vertical time-gone mark,
+  7-day sparkline (hidden on phones), % used with verdict (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
+  `Nearly full`, `Fine`), and projected or remaining amount. Windows under 5% appear on the **Hardly used** line.
+- **Where the week went**: finished tasks' recorded API cost since the main allowance's last reset, split into the
+  six largest projects and "others"; each part links to `/list` with the matching count and sum.
 
-**Data.** Prometheus instant and range queries through the cached reader in
-`taskdesk/quota.py` (60 s cache, 2 s timeout), and the `fin_ledger` table. When
-Prometheus does not answer, the tiles and cards say so and the subscriptions still show.
-`GET /api/usage` returns the same numbers as JSON for desktop clients.
+**Data.** Prometheus instant and range queries through the cached reader in `taskdesk/quota.py` (60 s cache, 2 s
+timeout), and `fin_task_facts` for "Where the week went". Subscriptions moved to Spend (`/finance`), below the cash
+ledger. `GET /api/usage` returns the same quota and subscription figures as JSON for desktop clients.
 
 ## Efficiency
 

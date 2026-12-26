@@ -1,41 +1,43 @@
-"""Finance, Usage view (task 1796; contract docs/USAGE.md).
+"""Usage view (task 2717; contract docs/PAGES.md "Usage", docs/USAGE.md).
 
-``context(store, sel, now=None, *, lanes)``: fleet-wide, so *sel* and *lanes* are accepted and ignored. Quotas come
-from ``usage.usage`` (the one Prometheus reader), subscriptions from the Finance ledger. Read-only, Eastern time.
+Pure functions compute per-window elapsed fraction, even and 48-hour recent projections, verdicts, row ordering,
+the headline sentence, 7-day sparkline geometry, and "Where the week went" project splits.
+``subscriptions(store, today)`` stays here because both ``/api/usage`` and Spend call it.
 """
 import calendar
+import re
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
 from taskdesk import fin_db
 from taskdesk import usage as usage_mod
 from taskdesk.views.flow import local_tz
 
-SUBTITLE = "Fleet-wide: the project selection does not change this view."
 NO_READING = "No reading: Prometheus did not answer"
 STALE_NOTE = "signed out"
 AI_PRO = "Google AI Pro (Antigravity)"
 CATEGORIES = ("subscription", "account")
+HARDLY_USED_PCT = 5.0
+RECENT_WINDOW = timedelta(hours=48)
+RECENT_MIN_SPAN = timedelta(hours=1)
+SPARK_W, SPARK_H = 150, 38
+SPARK_PX, SPARK_PY = 2.0, 3.0
+WEEK_SLOTS = (0, 1, 3, 4, 5, 6)  # --g-0..6 (skipping 2 or 7 for others) matching design kit
+OTHER_SLOT = 7
 
-
-def tone(pct: float | None, stale: bool = False) -> str:
-    """Colour class by the Grafana bands: < 70 done, < 90 needs, otherwise prob; stale or unknown is muted."""
-    if pct is None or stale:
-        return "stale"
-    return "done" if pct < 70 else "needs" if pct < 90 else "prob"
-
-
-def fmt_reset(t: datetime | None, now: datetime, tz) -> str | None:
-    """"in 2 h 29 min" under 24 h, "Thu 14:00" within 6 days, else "Fri 1 Jan" (Eastern): a bare weekday further
-    out reads as this week."""
-    if t is None:
-        return None
-    delta = t - now
-    if timedelta(0) <= delta < timedelta(hours=24):
-        return f"in {_dur(int(delta.total_seconds() // 60))}"
-    local = t.astimezone(tz)
-    if delta < timedelta(days=6):
-        return f"{local:%a %H:%M}"
-    return f"{local:%a} {local.day} {local:%b}"
+_COLOUR_CLASS = {
+    "red": "s-prob",
+    "amber": "s-needs",
+    "green": "s-done",
+    "grey": "s-hold",
+    "stale": "s-hold",
+}
+_COLOUR_RANK = {"red": 0, "amber": 1, "green": 2, "grey": 2, "stale": 3}
+_BAR_FILL = {"red": "var(--prob)", "amber": "var(--g-4)", "green": "var(--g-3)", "grey": "var(--g-7)",
+             "stale": "var(--g-7)"}
+_WINDOW_NAMES = {"5 h": "5 hours", "Weekly": "week", "Minutes": "minutes", "Storage": "storage"}
+_PROVIDER_SHORT = {"claude": "Claude Max", "gemini": "Gemini", "claude_gpt": "Claude/GPT"}
 
 
 def _dur(minutes: int) -> str:
@@ -47,28 +49,318 @@ def _ago(t: datetime, now: datetime) -> str:
     return f"{_dur(minutes)} ago" if minutes < 24 * 60 else f"{minutes // 1440} d ago"
 
 
-def _pct(x: float | None) -> str:
-    return "–" if x is None else f"{x:.0f}%"
+def fmt_reset(t: datetime | None, now: datetime, tz) -> str | None:
+    """"in 2 h 29 min" under 24 h, "Thu 14:00" within 6 days, else "Fri 1 Jan" (Eastern)."""
+    if t is None:
+        return None
+    delta = t - now
+    if timedelta(0) <= delta < timedelta(hours=24):
+        return f"in {_dur(int(delta.total_seconds() // 60))}"
+    local = t.astimezone(tz)
+    if delta < timedelta(days=6):
+        return f"{local:%a %H:%M}"
+    return f"{local:%a} {local.day} {local:%b}"
 
 
-def _card(a, now: datetime, tz, month_end: datetime) -> dict:
-    bars = []
-    for w in a.windows:
-        reset = w.resets_at or (month_end if a.key.startswith("actions") and w.label != "Storage" else None)
-        text = fmt_reset(reset, now, tz)
-        bars.append({"label": w.label, "pct": w.used_pct, "text": _pct(w.used_pct),
-                     "width": 0 if w.used_pct is None else max(0, min(100, w.used_pct)),
-                     "tone": tone(w.used_pct, a.stale), "detail": w.detail,
-                     "reset": f"resets {text}" if text else ""})
-    if a.note == STALE_NOTE:
-        foot = STALE_NOTE
-    elif a.stale:
-        foot = f"stale: no reading since {a.read_at.astimezone(tz):%a %H:%M}" if a.read_at else "stale: no reading"
+def fmt_since(t: datetime, now: datetime, tz) -> str:
+    """'14:05' on the same Eastern day, else 'Thu 14:05'."""
+    local = t.astimezone(tz)
+    return f"{local:%H:%M}" if local.date() == now.astimezone(tz).date() else f"{local:%a %H:%M}"
+
+
+def fmt_usd(usd: float) -> str:
+    """Whole dollars for amounts >= $10 or near-integers, else cents (e.g. $479, $12, $2.50)."""
+    if usd >= 10 or abs(usd - round(usd)) < 0.005:
+        return f"${round(usd):,}"
+    return f"${usd:.2f}"
+
+
+# ------------------------------------------------------------------ pure usage math & verdicts
+
+def month_bounds(now: datetime, tz) -> tuple[datetime, datetime]:
+    """(start, end) of the Eastern calendar month holding *now*."""
+    local = now.astimezone(tz)
+    start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    nxt = (start.date() + timedelta(days=32)).replace(day=1)
+    end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
+    return start, end
+
+
+def window_span(key: str, label: str, resets_at: datetime | None, now: datetime,
+                tz) -> tuple[datetime | None, timedelta | None]:
+    """(effective resets_at, period length) for a window: 5 h, 7 days, calendar month, or (None, None) for levels."""
+    if label == "5 h":
+        return resets_at, timedelta(hours=5)
+    if label == "Weekly":
+        return resets_at, timedelta(days=7)
+    if key.startswith("actions") and label == "Minutes":
+        start, end = month_bounds(now, tz)
+        return end, end - start
+    return None, None
+
+
+def window_elapsed(resets_at: datetime | None, period: timedelta | None, now: datetime) -> float | None:
+    """Fraction of *period* that is gone by *now*, clamped to [0, 1], or None when there is no reset."""
+    if resets_at is None or period is None:
+        return None
+    total = period.total_seconds()
+    if total <= 0:
+        return None
+    gone = 1.0 - (resets_at - now).total_seconds() / total
+    return max(0.0, min(1.0, gone))
+
+
+def even_projection(used_pct: float | None, elapsed: float | None) -> float | None:
+    """Projected % at reset at the period's average rate (used / elapsed), or None."""
+    if used_pct is None or elapsed is None or elapsed <= 0:
+        return None
+    return used_pct / elapsed
+
+
+def recent_projection(
+    used_pct: float | None,
+    resets_at: datetime | None,
+    period: timedelta | None,
+    history_pts: Sequence[tuple[datetime, float]] | None,
+    now: datetime,
+) -> float | None:
+    """Used now plus the last 48 hours' rate for the time left. None for windows under 48 h or missing history."""
+    if used_pct is None or resets_at is None or period is None or period < RECENT_WINDOW:
+        return None
+    if not history_pts:
+        return None
+    remaining = (resets_at - now).total_seconds()
+    if remaining <= 0:
+        return used_pct
+    window_start = resets_at - period
+    lookback = max(window_start, now - RECENT_WINDOW)
+    in_win = sorted(((t, v) for t, v in history_pts if window_start <= t <= now), key=lambda p: p[0])
+    if not in_win:
+        return None
+    after = [p for p in in_win if p[0] >= lookback]
+    t0, v0 = after[0] if after else in_win[0]
+    dt = (now - t0).total_seconds()
+    if dt < RECENT_MIN_SPAN.total_seconds():
+        return None
+    rate = max(0.0, (used_pct - v0) / dt)
+    return used_pct + rate * remaining
+
+
+def window_verdict(
+    used_pct: float | None,
+    elapsed: float | None,
+    even: float | None,
+    recent: float | None,
+    *,
+    stale: bool = False,
+) -> tuple[str | None, str, float | None]:
+    """(verdict, colour, projection) per docs/PAGES.md verdict table. An old or missing reading gives no verdict."""
+    if stale or used_pct is None:
+        return None, "stale", None
+    if elapsed is None:  # a level (no reset)
+        if used_pct >= 80:
+            return "Nearly full", ("red" if used_pct >= 95 else "amber"), None
+        return "Fine", "green", None
+    if elapsed < 0.10 and used_pct < 50:
+        return "Just reset", "grey", None
+    even_val = even if even is not None else (float("inf") if used_pct > 0 else 0.0)
+    if even_val <= 100:
+        return "On pace", "green", even_val
+    if recent is None or recent > 100:
+        proj = recent if recent is not None else even
+        return "Runs out early", ("red" if used_pct >= 90 else "amber"), proj
+    return "Slowing down", "green", recent
+
+
+def row_order_key(row: dict) -> tuple:
+    """Sort key: red, amber, then the rest by the higher of even (when projected) and used, descending."""
+    rank = _COLOUR_RANK.get(row["colour"], 3)
+    used = row["used"] if row["used"] is not None else -1.0
+    eff_even = row["even"] if row.get("verdict") != "Just reset" else None
+    score = max(eff_even if eff_even is not None else 0.0, max(used, 0.0))
+    return (rank, -score, -used, row["name"].casefold(), (row.get("acc") or "").casefold())
+
+
+def _join_and(items: Sequence[str]) -> str:
+    if len(items) <= 1:
+        return items[0] if items else ""
+    return ", ".join(items[:-1]) + f" and {items[-1]}"
+
+
+def verdict_sentence(
+    rows: Sequence[dict],
+    *,
+    ok: bool,
+    main_row: dict | None,
+    main_name: str,
+    now: datetime,
+    tz,
+    read_at: datetime | None = None,
+) -> str:
+    """Headline answer: '<main> is fine. Watch A and B.' or 'All fine.' or 'No reading since 14:05'."""
+    if not ok:
+        return "No reading"
+    fresh = [r for r in rows if not r["stale"] and r["used"] is not None]
+    if not fresh:
+        latest = read_at or max((r["read_at"] for r in rows if r.get("read_at")), default=None)
+        return f"No reading since {fmt_since(latest, now, tz)}" if latest else "No reading"
+
+    watch = [r for r in rows if r["colour"] in ("red", "amber")]
+    counts: dict[str, int] = defaultdict(int)
+    for r in watch:
+        counts[r["name"]] += 1
+    watch_names = [f"{r['name']} ({r['acc']})" if counts[r["name"]] > 1 and r.get("acc") else r["name"]
+                   for r in watch]
+
+    if main_row is not None and (main_row["stale"] or main_row["used"] is None):
+        m_read = main_row.get("read_at")
+        since = fmt_since(m_read, now, tz) if m_read else None
+        head = f"No reading for {main_name} since {since}" if since else f"No reading for {main_name}"
+        return f"{head}. Watch {_join_and(watch_names)}." if watch_names else head
+
+    if main_row is not None and main_row["colour"] in ("red", "amber"):
+        return f"Watch {_join_and(watch_names)}."
+
+    if watch_names:
+        if main_row is not None:
+            return f"{main_name} is fine. Watch {_join_and(watch_names)}."
+        return f"Watch {_join_and(watch_names)}."
+
+    return "All fine."
+
+
+def sparkline(pts: Sequence[tuple[datetime, float]] | None, now: datetime, gid: str) -> dict | None:
+    """7-day sparkline geometry: x by time over [now - 7 d, now], y 0-100 %. Shorter series start where they start."""
+    if not pts:
+        return None
+    start = now - timedelta(days=7)
+    span = timedelta(days=7).total_seconds()
+    pw, ph = SPARK_W - 2 * SPARK_PX, SPARK_H - 2 * SPARK_PY
+    bottom = SPARK_PY + ph
+    recent_pts = [(t, v) for t, v in sorted(pts, key=lambda p: p[0]) if t >= start - timedelta(minutes=15)]
+    if not recent_pts:
+        return None
+
+    mapped = [
+        (
+            SPARK_PX + pw * min(1.0, max(0.0, (t - start).total_seconds() / span)),
+            SPARK_PY + ph * (1.0 - min(100.0, max(0.0, v)) / 100.0),
+        )
+        for t, v in recent_pts
+    ]
+    kept = [mapped[0]]
+    for x, y in mapped[1:-1]:
+        lx, ly = kept[-1]
+        if abs(y - ly) > 1.5 or (x - lx) >= 4.0:
+            kept.append((x, y))
+    if len(mapped) > 1:
+        kept.append(mapped[-1])
+
+    d = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in kept)
+    area = f"{d}L{kept[-1][0]:.1f} {bottom:.1f}L{kept[0][0]:.1f} {bottom:.1f}Z" if len(kept) >= 2 else ""
+    return {
+        "w": SPARK_W, "h": SPARK_H, "gid": gid, "line": d, "area": area,
+        "cx": f"{kept[-1][0]:.1f}", "cy": f"{kept[-1][1]:.1f}", "has_line": len(kept) >= 2,
+    }
+
+
+def _history_key(key: str, label: str, account: str) -> str:
+    if key == "claude":
+        return "Claude 5 h" if label == "5 h" else "Claude weekly"
+    if key == "gemini" and label == "Weekly":
+        return "Gemini weekly"
+    if key == "claude_gpt" and label == "Weekly":
+        return "Claude/GPT weekly"
+    if key.startswith("actions") and label == "Minutes":
+        return f"Actions, {account}" if account else "Actions minutes"
+    if key.startswith("actions") and label == "Storage":
+        return f"Actions storage, {account}" if account else "Actions storage"
+    return ""
+
+
+def _window_display(key: str, label: str, account: str) -> str:
+    win = _WINDOW_NAMES.get(label, label.lower())
+    if key.startswith("actions"):
+        return f"GitHub {win}"
+    provider = _PROVIDER_SHORT.get(key, key)
+    return f"{provider} ({win})"
+
+
+def _hardly_label(row: dict) -> str:
+    return f"{row['name']} {row['acc']}" if row.get("acc") else row["name"]
+
+
+def _meaning_text(verdict: str | None, proj: float | None, detail: str, *, stale: bool, note: str,
+                  read_at: datetime | None, now: datetime, tz) -> str:
+    if stale:
+        if note == STALE_NOTE:
+            return STALE_NOTE
+        return f"stale since {fmt_since(read_at, now, tz)}" if read_at else "no reading"
+    if verdict is None:
+        return "no reading"
+    if verdict == "Just reset":
+        return detail
+    if verdict in ("Nearly full", "Fine"):
+        return detail
+    if verdict == "Runs out early":
+        proj_txt = f"{proj:.0f}% by reset at this rate" if proj is not None else ""
     else:
-        foot = f"read {_ago(a.read_at, now)}" if a.read_at else "no reading time"
-    return {"key": a.key, "name": a.name, "bars": bars, "stale": a.stale, "foot": foot,
-            "note": "" if a.note == STALE_NOTE else a.note}
+        proj_txt = f"about {proj:.0f}% by reset" if proj is not None else ""
+    if proj_txt and detail:
+        return f"{proj_txt} · {detail}"
+    return proj_txt or detail
 
+
+def _week_breakdown(store, since: datetime, names: dict[str, str], tz) -> dict:
+    from taskdesk.views.finance import list_href
+    raw = store.metered_daily(since=since)
+    by_proj: dict[str | None, list] = {}
+    for r in raw:
+        k = r["project"]
+        if k not in by_proj:
+            by_proj[k] = [0.0, 0]
+        by_proj[k][0] += float(r["usd"])
+        by_proj[k][1] += int(r["rows"])
+
+    ranked = sorted(
+        ((k, "No project" if k is None else (names.get(k) or k), v[0], v[1]) for k, v in by_proj.items() if v[0] > 0),
+        key=lambda item: (-item[2], item[1].casefold()),
+    )
+    total_usd = sum(item[2] for item in ranked)
+    parts = []
+    for i, (k, label, usd, n_rows) in enumerate(ranked[:6]):
+        usd_text = fmt_usd(usd)
+        href = list_href(project="none" if k is None else k, kind="task", state="done", costed=True, done_since=since)
+        parts.append({
+            "label": label, "usd": usd, "usd_text": usd_text, "rows": n_rows,
+            "colour": f"var(--g-{WEEK_SLOTS[i]})", "href": href,
+            "title": f"{label}: {usd_text} · {n_rows} {'row' if n_rows == 1 else 'rows'}",
+        })
+    rest = ranked[6:]
+    if rest:
+        other_usd = sum(item[2] for item in rest)
+        other_rows = sum(item[3] for item in rest)
+        other_label = f"{len(rest)} {'other' if len(rest) == 1 else 'others'}"
+        usd_text = fmt_usd(other_usd)
+        other_keys = ["none" if item[0] is None else item[0] for item in rest]
+        href = list_href(project=other_keys, kind="task", state="done", costed=True, done_since=since)
+        parts.append({
+            "label": other_label, "usd": other_usd, "usd_text": usd_text, "rows": other_rows,
+            "colour": f"var(--g-{OTHER_SLOT})", "href": href,
+            "title": f"{other_label}: {usd_text} · {other_rows} {'row' if other_rows == 1 else 'rows'}",
+        })
+
+    local_since = since.astimezone(tz)
+    return {
+        "total": total_usd,
+        "total_text": fmt_usd(total_usd),
+        "since": local_since,
+        "since_text": f"{local_since:%A %H:%M}",
+        "parts": parts,
+    }
+
+
+# ------------------------------------------------------------------ subscriptions (shared with /api/usage and Spend)
 
 def _renewal(row: dict, today: date) -> str:
     if row["cadence"] == "once":
@@ -88,7 +380,7 @@ def _renewal(row: dict, today: date) -> str:
 
 def subscriptions(store, today: date) -> dict:
     """Running subscription and account rows from the ledger, each with this month's share, plus the total and how many
-    have no known price (one place for the view and GET /api/usage)."""
+    have no known price (one place for Spend and GET /api/usage)."""
     first = today.replace(day=1)
     rows = []
     for r in store.ledger():
@@ -108,103 +400,101 @@ def subscriptions(store, today: date) -> dict:
             "unknown": sum(1 for r in rows if r["unknown"])}
 
 
+# ------------------------------------------------------------------ view context
+
 def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
+    """Fleet-wide Usage view context (sel and lanes are accepted for the shared Finance interface)."""
     tz = local_tz()
     now = (now or datetime.now(UTC)).astimezone(tz)
     u = usage_mod.usage(now)
-    today = now.date()
-    subs = subscriptions(store, today)
-    nxt = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
-    month_end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
-    cards = [_card(a, now, tz, month_end) for a in u.allowances] if u.ok else []
-    allow = {a.key: a for a in u.allowances} if u.ok else {}
 
-    def window(key, label):
-        a = allow.get(key)
-        w = next((w for w in a.windows if w.label == label), None) if a else None
-        return a, w
+    if not u.ok:
+        return {
+            "ready": True, "subtitle": "no reading", "ok": False, "no_reading": NO_READING,
+            "sentence": "No reading", "has_red": False, "rows": [], "hardly_used": [], "week": None,
+        }
 
-    def tile(label, key, win, sub=None):
-        a, w = window(key, win)
-        pct = w.used_pct if w else None
-        stale = bool(a and a.stale)
-        reset = fmt_reset(w.resets_at, now, tz) if w else None
-        return {"label": label, "text": _pct(pct), "tone": tone(pct, stale),
-                "sub": sub if sub is not None else (f"resets {reset}" if reset else "no reading")}
+    hist = usage_mod.history(now)
+    reads = [a.read_at for a in u.allowances if a.read_at]
+    latest_read = max(reads) if reads else None
+    if latest_read is None:
+        subtitle = "no reading time"
+    elif (now - latest_read).total_seconds() < 60:
+        subtitle = "read just now"
+    else:
+        subtitle = f"read {_ago(latest_read, now)}"
 
-    def fullest(label):
-        """(card, window) of the GitHub account closest to its limit, and " · account" when there are several."""
-        found = [(a, w) for a in allow.values() if a.key.startswith("actions") for w in a.windows if w.label == label]
-        if not found:
-            return "actions", "no reading", ""
-        a, w = max(found, key=lambda aw: aw[1].used_pct)
-        return a.key, w.detail, f" · {a.account}" if len(found) > 1 else ""
+    all_rows = []
+    main_row = None
+    main_name = "Claude Max"
+    main_reset = None
 
-    left = (month_end.date() - today).days
-    min_key, _detail, min_who = fullest("Minutes")
-    gb_key, gb_detail, gb_who = fullest("Storage")
-    tiles = [tile("Claude weekly", "claude", "Weekly"), tile("Claude 5 h", "claude", "5 h"),
-             tile("Gemini weekly", "gemini", "Weekly"),
-             tile("Actions minutes", min_key, "Minutes", f"{left} days left in the month{min_who}"),
-             tile("Actions storage", gb_key, "Storage", f"{gb_detail}{gb_who}")]
-    unknown = f", {subs['unknown']} price unknown" if subs["unknown"] else ""
-    sub_tile = {"label": "Subscriptions", "text": f"${subs['total']:,.2f}", "tone": "", "sub": f"a month{unknown}"}
+    for a in u.allowances:
+        for w in a.windows:
+            resets_at, period = window_span(a.key, w.label, w.resets_at, now, tz)
+            elapsed = window_elapsed(resets_at, period, now)
+            even = even_projection(w.used_pct, elapsed)
+            h_pts = hist.get(_history_key(a.key, w.label, a.account))
+            recent = recent_projection(w.used_pct, resets_at, period, h_pts, now)
+            verdict, colour, proj = window_verdict(w.used_pct, elapsed, even, recent, stale=a.stale)
+            name = _window_display(a.key, w.label, a.account)
+            when = f"resets {fmt_reset(resets_at, now, tz)}" if resets_at else "does not reset"
+            sub = f"{a.account} · {when}" if a.account else when
+            gid = "sp-" + re.sub(r"[^a-z0-9]+", "-", f"{a.key}-{w.label}".lower()).strip("-")
+            row = {
+                "key": a.key,
+                "label": w.label,
+                "name": name,
+                "acc": a.account,
+                "sub": sub,
+                "used": w.used_pct,
+                "width": 0.0 if w.used_pct is None else max(0.0, min(100.0, w.used_pct)),
+                "pct_text": "–" if w.used_pct is None else f"{w.used_pct:.0f}%",
+                "elapsed": elapsed,
+                "even": even,
+                "recent": recent,
+                "verdict": verdict,
+                "colour": colour,
+                "state_cls": _COLOUR_CLASS[colour],
+                "bar_fill": _BAR_FILL[colour],
+                "meaning": _meaning_text(verdict, proj, w.detail, stale=a.stale, note=a.note,
+                                         read_at=a.read_at, now=now, tz=tz),
+                "spark": sparkline(h_pts, now, gid),
+                "stale": a.stale,
+                "read_at": a.read_at,
+            }
+            if a.key == "claude" and w.label == "Weekly":
+                main_row = row
+                main_name = a.name
+                main_reset = w.resets_at
+            all_rows.append(row)
 
-    activity = None
-    if u.ok:
-        activity = {"runs": u.today.get("runs", 0), "fallbacks": u.today.get("fallbacks", 0),
-                    "tokens": u.today.get("tokens", 0), "claude_usd": None}
-        _a, weekly = window("claude", "Weekly")
-        if weekly and weekly.resets_at:
-            rows = store.metered_daily(since=weekly.resets_at - timedelta(days=7))
-            activity["claude_usd"] = sum(r["usd"] for r in rows)
-    hist = history_chart(usage_mod.history(now), now, tz) if u.ok else None
+    rows = []
+    hardly_used = []
+    for r in all_rows:
+        if not r["stale"] and r["used"] is not None and r["used"] < HARDLY_USED_PCT:
+            hardly_used.append(r)
+        else:
+            rows.append(r)
+
+    rows.sort(key=row_order_key)
+    hardly_names = [_hardly_label(r) for r in hardly_used]
+    sentence = verdict_sentence(rows, ok=u.ok, main_row=main_row, main_name=main_name,
+                                now=now, tz=tz, read_at=latest_read)
+
+    week = None
+    if main_reset is not None:
+        names = {p["key"]: p["name"] for p in store._db.options()["projects"]} if hasattr(store, "_db") else {}
+        week = _week_breakdown(store, main_reset - timedelta(days=7), names, tz)
+
     return {
-        "ready": True, "subtitle": SUBTITLE, "ok": u.ok, "no_reading": NO_READING,
-        "tiles": tiles, "sub_tile": sub_tile, "allowances": cards, "subscriptions": subs, "activity": activity,
-        "history": hist,
+        "ready": True,
+        "subtitle": subtitle,
+        "ok": True,
+        "no_reading": NO_READING,
+        "sentence": sentence,
+        "has_red": any(r["colour"] == "red" for r in rows),
+        "rows": rows,
+        "hardly_used": hardly_names,
+        "week": week,
     }
-
-
-CHART_W, CHART_H = 1000, 260
-CHART_ML, CHART_MR, CHART_MT, CHART_MB = 44, 200, 12, 28
-LABEL_GAP = 14  # end labels at least this far apart (px) so they never overlap
-
-
-def history_chart(series: dict, now: datetime, tz) -> dict | None:
-    """SVG geometry for the 7-day chart (task 1797): x by time over [now - 7 d, now], y 0-100 %; one polyline per
-    series, day ticks at Eastern midnights, end labels pushed apart. None when there is no series."""
-    if not series:
-        return None
-    start = now - timedelta(days=7)
-    span = (now - start).total_seconds()
-    pw, ph = CHART_W - CHART_ML - CHART_MR, CHART_H - CHART_MT - CHART_MB
-
-    def x(t):
-        return CHART_ML + pw * min(1.0, max(0.0, (t - start).total_seconds() / span))
-
-    def y(v):
-        return CHART_MT + ph * (1 - min(100.0, max(0.0, v)) / 100)
-
-    lines = []
-    for i, (name, pts) in enumerate(series.items()):
-        last = pts[-1][1]
-        lines.append({"name": name, "colour": f"var(--pcs-{i})", "now": last, "max": max(v for _, v in pts),
-                      "points": " ".join(f"{x(t):.1f},{y(v):.1f}" for t, v in pts), "label_y": y(last) + 4})
-    prev = None
-    for ln in sorted(lines, key=lambda ln: ln["label_y"]):  # push end labels apart, top to bottom
-        if prev is not None and ln["label_y"] < prev + LABEL_GAP:
-            ln["label_y"] = prev + LABEL_GAP
-        prev = ln["label_y"]
-    low = CHART_H - 4
-    for ln in sorted(lines, key=lambda ln: -ln["label_y"]):  # and back up when that ran past the bottom edge
-        ln["label_y"] = min(ln["label_y"], low)
-        low = ln["label_y"] - LABEL_GAP
-    day = start.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-    ticks = []
-    while day < now:
-        ticks.append({"x": x(day), "label": f"{day:%a}"})
-        day += timedelta(days=1)
-    grid = [{"y": y(g), "label": f"{g}%"} for g in (0, 25, 50, 75, 100)]
-    return {"w": CHART_W, "h": CHART_H, "left": CHART_ML, "right": CHART_ML + pw, "bottom": CHART_MT + ph,
-            "grid": grid, "ticks": ticks, "lines": lines}
