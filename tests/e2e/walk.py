@@ -896,8 +896,8 @@ with sync_playwright() as p:
     if first_job.count():
         first_job.click(); sp.wait_for_load_state(); sp.wait_for_timeout(500)
         check("scheduled job page shows Source and Kind",
-              "/scheduled/" in sp.url and sp.locator(".fields.sjob").inner_text().find("Source") >= 0
-              and sp.locator(".fields.sjob").inner_text().find("Kind") >= 0, sp.url)
+              "/scheduled/" in sp.url and all(sp.locator(".fields.sjob .f > span").get_by_text(k, exact=True).count() == 1
+                                             for k in ("Source", "Kind")), sp.url)
     check("scheduled: no JS errors", not serrs, serrs[:4])
     sp.close()
 
