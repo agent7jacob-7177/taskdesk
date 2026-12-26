@@ -213,8 +213,8 @@ Route `/finance/usage` · template `taskdesk/templates/finance/usage.html` · vi
 - **Headline sentence and key**: whether the main allowance is fine and which windows to watch (or "No reading since …"
   when readings are stale), followed by a one-line key for used, watch it, the time-gone mark, and the 7-day line.
 - **Allowance windows (riskiest first)**: name, account and reset time, usage bar with a vertical time-gone mark,
-  7-day sparkline (hidden on phones), % used with verdict (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
-  `Nearly full`, `Fine`), and projected or remaining amount. Windows under 5% appear on the **Hardly used** line.
+  7-day sparkline (hidden on phones), % used with verdict (`Used up`, `Runs out early`, `Slowing down`, `On pace`, `Just reset`,
+  `Nearly full`, `Full`, `Fine`), and projected or remaining amount. Windows under 5% appear on the **Hardly used** line.
 - **Where the week went**: finished tasks' recorded API cost since the main allowance's last reset, split into the
   six largest projects and "others"; each part links to `/list` with the matching count and sum.
 
