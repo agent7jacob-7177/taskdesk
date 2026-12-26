@@ -855,7 +855,8 @@ with sync_playwright() as p:
     if n_mach_db > 1:
         sp.locator("details.smach summary").first.click(); sp.wait_for_timeout(200)
     first_job = sp.locator("details.smach .srow-main a").first
-    check("scheduled: job row opens /scheduled/<id> with Source and Kind", first_job.count() == 1)
+    # the review schema may hold no jobs at all: then the page has no job row to open
+    check("scheduled: job row opens /scheduled/<id> with Source and Kind", first_job.count() == (1 if n_mach_db else 0))
     if first_job.count():
         first_job.click(); sp.wait_for_load_state(); sp.wait_for_timeout(500)
         check("scheduled job page shows Source and Kind",
