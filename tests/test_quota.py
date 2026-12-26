@@ -51,11 +51,12 @@ class Fetch:
     def __call__(self, url):
         u = urlparse(url)
         q = parse_qs(u.query)["query"][0]
+        assert 'test=""' in q, q
         self.calls.append(u.path + " " + q)
         if any(q.startswith(f) for f in self.fail):
             raise OSError("connection refused")
         table = self.rng if u.path.endswith("query_range") else self.instant
-        return table.get(q, vec())
+        return table.get(q.split("{", 1)[0], vec())
 
 
 @pytest.fixture(autouse=True)
@@ -145,6 +146,7 @@ class FinFetch:
     def __call__(self, url):
         u = urlparse(url)
         q = parse_qs(u.query)["query"][0]
+        assert 'test=""' in q, q
         if self.error:
             return {"status": "error", "error": "boom"}
         if any(q.startswith(f) for f in self.fail):
@@ -157,12 +159,12 @@ class FinFetch:
             return vec(({"window": "7d"}, ts(C7)))
         if q.startswith("claude_max_utilization"):
             return vec(({"window": "7d", "host": "alpha"}, 12.5))
-        if q == "claude_max_scrape_ok":
+        if q.startswith("claude_max_scrape_ok"):
             return vec(({}, 1))
         if q.startswith("avg_over_time(ups_load_percent"):
             assert "[86400s]" in q
             return vec(({"ups": "a"}, 50), ({"ups": "b"}, 10))
-        if q == "ups_realpower_nominal_watts":
+        if q.startswith("ups_realpower_nominal_watts"):
             return vec(({"ups": "b"}, 1000), ({"ups": "a"}, 600))
         if q.startswith("sum by (host) (avg_over_time(nvidia"):
             return vec(({"host": "alpha"}, 180.5))
@@ -179,6 +181,17 @@ def test_quota_history_ok_picks_host():
 def test_quota_history_first_series_without_host():
     f = FinFetch(series=mat(({"window": "7d"}, [(ts(H0), 3)])))
     assert quota.quota_history(H0, H0 + timedelta(hours=1), fetch=f).series == [(H0, 3.0)]
+
+
+def test_quota_history_skips_test_series():
+    real_pts = [(ts(H0), 10), (ts(H0 + timedelta(hours=1)), 25), (ts(H0 + timedelta(hours=2)), 42.5)]
+    f = FinFetch(series=mat(
+        ({"window": "7d", "host": "alpha", "test": "fire-1"}, [(ts(H0), 99)]),
+        ({"window": "7d", "host": "alpha"}, real_pts),
+    ))
+    h = quota.quota_history(H0, H0 + timedelta(hours=2), fetch=f, host="alpha")
+    assert len(h.series) == 3
+    assert h.series[-1][1] == 42.5
 
 
 def test_quota_history_scrape_not_ok_is_stale():

@@ -61,7 +61,7 @@ def _dedup(series: list[tuple[str, str, float, float]]) -> list[tuple[str, str, 
 
 def _get_raw(query: str, fetch=None) -> list[dict]:
     """Call _get for an instant query and return the raw result list."""
-    body = quota._get("/api/v1/query", {"query": query}, fetch=fetch)
+    body = quota._get("/api/v1/query", {"query": quota.no_test(query)}, fetch=fetch)
     return body["data"]["result"]
 
 
@@ -278,14 +278,18 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
 
 
 HISTORY_SERIES = (  # (series name, PromQL giving % used)
-    ("Claude 5 h", 'claude_max_utilization_percent{window="5h"}'),
-    ("Claude weekly", 'claude_max_utilization_percent{window="7d"}'),
-    ("Gemini weekly", '100 - antigravity_allowance_remaining_percent{pool="gemini",window="weekly"}'),
-    ("Claude/GPT weekly", '100 - antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"}'),
+    ("Claude 5 h", quota.no_test('claude_max_utilization_percent{window="5h"}')),
+    ("Claude weekly", quota.no_test('claude_max_utilization_percent{window="7d"}')),
+    ("Gemini weekly",
+     f'100 - {quota.no_test("""antigravity_allowance_remaining_percent{pool="gemini",window="weekly"}""")}'),
+    ("Claude/GPT weekly",
+     f'100 - {quota.no_test("""antigravity_allowance_remaining_percent{pool="claude_gpt",window="weekly"}""")}'),
     ("Actions minutes",
-     "100 * github_actions_private_quota_minutes_used / github_actions_private_quota_minutes"),
+     f"100 * {quota.no_test('github_actions_private_quota_minutes_used')}"
+     f" / {quota.no_test('github_actions_private_quota_minutes')}"),
     ("Actions storage",
-     "100 * github_actions_private_storage_gb / github_actions_private_storage_quota_gb"),
+     f"100 * {quota.no_test('github_actions_private_storage_gb')}"
+     f" / {quota.no_test('github_actions_private_storage_quota_gb')}"),
 )
 
 

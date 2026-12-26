@@ -32,6 +32,8 @@
 </ul>
 <p class="foot phone-only">{{ c.notes[0] }}.</p>
 <p class="foot desk-only">Solid line: the quota so far in this window (since {{ q.since_day }}). Band: middle 80% of {{ "{:,}".format(q.sims) }} simulated paths; dashed line: the median path. Above 100% (shaded) is demand the cap would stop: the real reading stays at 100%.</p>
+{% elif q.no_burn %}
+<div class="empty-st"><b>Not enough readings to tell</b><span>The 7-day quota is at {{ "%.0f"|format(q.pct) }}%, but the history has no daily increments yet, so the chance cannot be simulated.</span></div>
 {% else %}
 <div class="empty-st"><b>No quota reading</b><span>Prometheus did not answer, so the risk is not shown.</span></div>
 {% endif %}

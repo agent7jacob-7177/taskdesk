@@ -115,6 +115,8 @@ def compute(store, now: datetime | None = None, sel: list[str] | None = None, *,
     revenue_total = sum(c["monthly_usd"] or 0 for c in cash_rows if c["kind"] == "revenue")
 
     def quota_in(rows):
+        if not ended and not qv["ok"]:
+            return {}
         q = {"extra_per_month": EXTRA_PER_MONTH, "headroom_usd": headroom,
              "committed_usd": sum(_expected(r, rates) for r in rows)}
         if ended:
@@ -358,7 +360,8 @@ def _subscription(p: Paths) -> dict:
     first = ended[0].start.astimezone(tz) if ended else None
     plus = EXTRA_PER_MONTH
     return {
-        "ok": q["ok"], "ended": len(ended), "capped": len(capped), "since": fv.fmt_day(first) if first else None,
+        "ok": q["ok"], "no_burn": bool(q.get("no_burn")), "ended": len(ended), "capped": len(capped),
+        "since": fv.fmt_day(first) if first else None,
         "cap_hours": cap.cap_hours if cap else 0,
         "cap_text": (f"{fv.fmt_when(cap.cap_from.astimezone(tz))} to {fv.fmt_when(cap.cap_to.astimezone(tz))}; reset "
                      f"{fv.fmt_when(cap.end.astimezone(tz))}") if cap and cap.cap_from else None,

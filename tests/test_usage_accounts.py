@@ -34,7 +34,7 @@ def two_accounts(leftover=False):
 
 def fetcher(inst):
     empty = {"status": "success", "data": {"resultType": "vector", "result": []}}
-    return lambda url: inst.get(parse_qs(urlparse(url).query)["query"][0], empty)
+    return lambda url: inst.get(parse_qs(urlparse(url).query)["query"][0].split("{", 1)[0], empty)
 
 
 @pytest.mark.parametrize("leftover", [False, True])

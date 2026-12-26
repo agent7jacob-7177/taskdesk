@@ -150,6 +150,17 @@ def test_quota_stale_shows_no_reading(world, monkeypatch):
     assert c["quota"] == {"ok": False} and "no 7-day quota reading" in c["subtitle"]
 
 
+def test_quota_without_increments_shows_not_enough_readings(world, monkeypatch):
+    from taskdesk.views.flow import templates
+    hist = QuotaHistory([(NOW - timedelta(hours=1), 99.0)], RESETS, 99.0, True, False)
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: hist)
+    c = finance_risk.context(FinanceStore(world), None, now=NOW, lanes=finance.lanes_of(world.reg))
+    assert c["quota"]["ok"] is False and c["quota"]["no_burn"] is True
+    html = templates.get_template("finance/_risk_quota.html").render({**c, "reg": world.reg})
+    assert "Not enough readings to tell" in html
+    assert "0%" not in html
+
+
 # ---------------------------------------------------------------- the thin rule
 def test_thin_is_the_same_in_the_grid_and_the_table(world, readings):
     c = ctx(world, readings)
@@ -331,6 +342,8 @@ def test_filter_done_after_and_before_are_eastern_midnight(world, db):
 @pytest.fixture
 def client(world, readings, tmp_path, monkeypatch):
     monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path))
+    orig = finance_risk.context
+    monkeypatch.setattr(finance_risk, "context", lambda s, sel, now=NOW, **kw: orig(s, sel, now=now, **kw))
     app = create_app()
     app.state.db = world
     app.dependency_overrides[deps.require_login] = lambda: "owner"

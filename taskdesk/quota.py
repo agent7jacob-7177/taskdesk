@@ -20,8 +20,16 @@ FIVE_H_AHEAD = timedelta(hours=24)  # later 5 h resets are not known yet
 CLAUDE = "Claude Max"
 PROVIDERS = {"gemini": "Gemini (Antigravity)", "claude_gpt": "Claude/GPT (Antigravity)"}
 WINDOWS = {"5h": "5h", "five_hour": "5h", "7d": "weekly", "weekly": "weekly"}
+NO_TEST = 'test=""'
 
 _cache: dict[str, tuple[float, dict]] = {}
+
+
+def no_test(selector: str) -> str:
+    """Add test="" to a metric selector (bare name or metric{...}) so leftover alert-test series are excluded."""
+    if selector.endswith("}"):
+        return f"{selector[:-1]},{NO_TEST}}}"
+    return f"{selector}{{{NO_TEST}}}"
 
 
 def _get(path: str, params: dict, fetch=None) -> dict:
@@ -43,7 +51,7 @@ def _get(path: str, params: dict, fetch=None) -> dict:
 def _series(name: str, fetch) -> list[tuple[str, str, float]]:
     """(provider, window, value) for every series of an instant metric."""
     out = []
-    for r in _get("/api/v1/query", {"query": name}, fetch)["data"]["result"]:
+    for r in _get("/api/v1/query", {"query": no_test(name)}, fetch)["data"]["result"]:
         m = r["metric"]
         provider = CLAUDE if name.startswith("claude_max") else PROVIDERS.get(m.get("pool", ""))
         window = WINDOWS.get(m.get("window", ""))
@@ -55,7 +63,7 @@ def _series(name: str, fetch) -> list[tuple[str, str, float]]:
 def _past(name: str, start: datetime, now: datetime, fetch) -> list[tuple[str, str, datetime]]:
     """Resets in [start, now): where a series' resets_at value moved on, the reset was at the old value."""
     out = []
-    params = {"query": name, "start": int(start.timestamp()), "end": int(now.timestamp()), "step": "300"}
+    params = {"query": no_test(name), "start": int(start.timestamp()), "end": int(now.timestamp()), "step": "300"}
     for r in _get("/api/v1/query_range", params, fetch)["data"]["result"]:
         m = r["metric"]
         provider = CLAUDE if name.startswith("claude_max") else PROVIDERS.get(m.get("pool", ""))
@@ -130,7 +138,7 @@ def quota_events(start: datetime, end: datetime, now: datetime | None = None, fe
 
 
 def _series_plain(name: str, fetch) -> list[tuple[dict, float]]:
-    result = _get("/api/v1/query", {"query": name}, fetch)["data"]["result"]
+    result = _get("/api/v1/query", {"query": no_test(name)}, fetch)["data"]["result"]
     return [(r["metric"], float(r["value"][1])) for r in result]
 
 
@@ -153,11 +161,12 @@ class Power:
 
 
 def _pick(results: list[dict], host: str | None = None) -> dict | None:
-    """The series labelled with *host* (the registry setting quota_host), else the first."""
-    for r in results:
+    """The series labelled with *host* (the registry setting quota_host), else the first, skipping test series."""
+    clean = [r for r in results if not r.get("metric", {}).get("test")]
+    for r in clean:
         if host and r["metric"].get("host") == host:
             return r
-    return results[0] if results else None
+    return clean[0] if clean else None
 
 
 def quota_history(start: datetime, end: datetime, fetch=None, host: str | None = None) -> QuotaHistory:
@@ -165,16 +174,16 @@ def quota_history(start: datetime, end: datetime, fetch=None, host: str | None =
     *host*: the Prometheus host label to prefer when several hosts report (the registry setting quota_host)."""
     series, resets_at, now_pct, ok, stale = [], None, None, None, False
     try:
-        params = {"query": 'claude_max_utilization_percent{window="7d"}', "start": int(start.timestamp()),
-                  "end": int(end.timestamp()), "step": "3600"}
+        params = {"query": no_test('claude_max_utilization_percent{window="7d"}'),
+                  "start": int(start.timestamp()), "end": int(end.timestamp()), "step": "3600"}
         r = _pick(_get("/api/v1/query_range", params, fetch)["data"]["result"], host)
         if r:
             series = [(datetime.fromtimestamp(float(t), UTC), float(v)) for t, v in r["values"]]
     except Exception:  # noqa: BLE001
         stale = True
-    for name, key in (('claude_max_resets_at_seconds{window="7d"}', "resets"),
-                      ('claude_max_utilization_percent{window="7d"}', "pct"),
-                      ("claude_max_scrape_ok", "ok")):
+    for name, key in ((no_test('claude_max_resets_at_seconds{window="7d"}'), "resets"),
+                      (no_test('claude_max_utilization_percent{window="7d"}'), "pct"),
+                      (no_test("claude_max_scrape_ok"), "ok")):
         try:
             r = _pick(_get("/api/v1/query", {"query": name}, fetch)["data"]["result"], host)
             if r is None:
@@ -200,11 +209,11 @@ def power_kwh(start: datetime, end: datetime, fetch=None) -> Power:
     kwh, watts, gpu, stale = None, {}, {}, False
     try:
         at = int(end.timestamp())
-        load_q = {"query": f"avg_over_time(ups_load_percent[{secs}s])", "time": at}
+        load_q = {"query": f"avg_over_time({no_test('ups_load_percent')}[{secs}s])", "time": at}
         load = {r["metric"].get("ups", ""): float(r["value"][1])
                 for r in _get("/api/v1/query", load_q, fetch)["data"]["result"]}
         nominal = {r["metric"].get("ups", ""): float(r["value"][1]) for r in _get(
-            "/api/v1/query", {"query": "ups_realpower_nominal_watts", "time": at}, fetch)["data"]["result"]}
+            "/api/v1/query", {"query": no_test("ups_realpower_nominal_watts"), "time": at}, fetch)["data"]["result"]}
         watts = {u: load[u] / 100 * nominal[u] for u in load if u in nominal}
         if watts:
             kwh = sum(watts.values()) * hours / 1000
@@ -214,7 +223,8 @@ def power_kwh(start: datetime, end: datetime, fetch=None) -> Power:
         stale = True
     try:
         # sum, not avg: a host with two GPUs draws both
-        res = _get("/api/v1/query", {"query": "sum by (host) (avg_over_time(nvidia_smi_power_draw_watts[7d]))"},
+        res = _get("/api/v1/query",
+                   {"query": f"sum by (host) (avg_over_time({no_test('nvidia_smi_power_draw_watts')}[7d]))"},
                    fetch)["data"]["result"]
         gpu = {r["metric"].get("host", ""): float(r["value"][1]) for r in res}
     except Exception:  # noqa: BLE001

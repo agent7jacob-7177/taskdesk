@@ -32,12 +32,14 @@ class Fetch:
         u = urlparse(url)
         q = parse_qs(u.query)
         query = q["query"][0] if "query" in q else ""
+        assert 'test=""' in query, query
+        name = query.split("{", 1)[0]
         self.calls.append(query)
-        if any(query == f or query.startswith(f + "_") for f in self.fail_prefixes):
+        if any(name == f or name.startswith(f + "_") for f in self.fail_prefixes):
             raise OSError("connection refused")
         # Match query name to fixture
         for key in INSTANT:
-            if query == key:
+            if name == key:
                 return INSTANT[key]
         # Default empty response
         return {"status": "success", "data": {"resultType": "vector", "result": []}}
@@ -242,11 +244,13 @@ def test_stale_scrape_ok_zero():
             u = urlparse(url)
             q = parse_qs(u.query)
             query = q["query"][0] if "query" in q else ""
+            assert 'test=""' in query, query
+            name = query.split("{", 1)[0]
             self.calls.append(query)
-            if query.startswith("claude_max_scrape_ok"):
+            if name == "claude_max_scrape_ok":
                 return inst["claude_max_scrape_ok"]
             for key in INSTANT:
-                if query == key:
+                if name == key:
                     return INSTANT[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -277,11 +281,13 @@ def test_stale_signed_out():
             u = urlparse(url)
             q = parse_qs(u.query)
             query = q["query"][0] if "query" in q else ""
+            assert 'test=""' in query, query
+            name = query.split("{", 1)[0]
             self.calls.append(query)
-            if query.startswith("antigravity_signed_in"):
+            if name == "antigravity_signed_in":
                 return inst["antigravity_signed_in"]
             for key in INSTANT:
-                if query == key:
+                if name == key:
                     return INSTANT[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -322,9 +328,11 @@ def test_dedupe_keeps_newest_sample():
             u = urlparse(url)
             q = parse_qs(u.query)
             query = q["query"][0] if "query" in q else ""
+            assert 'test=""' in query, query
+            name = query.split("{", 1)[0]
             self.calls.append(query)
             for key in inst:
-                if query == key:
+                if name == key:
                     return inst[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
@@ -364,9 +372,11 @@ def test_dedupe_antigravity():
             u = urlparse(url)
             q = parse_qs(u.query)
             query = q["query"][0] if "query" in q else ""
+            assert 'test=""' in query, query
+            name = query.split("{", 1)[0]
             self.calls.append(query)
             for key in inst:
-                if query == key:
+                if name == key:
                     return inst[key]
             return {"status": "success", "data": {"resultType": "vector", "result": []}}
 
