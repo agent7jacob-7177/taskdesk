@@ -58,8 +58,10 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/task.css">
   <link rel="stylesheet" href="/static/css/attachments.css">
+  <link rel="stylesheet" href="/static/css/find.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/find.js" defer></script>
   <script src="/static/js/task.js" defer></script>
   <script src="/static/js/attachments.js" defer></script>
   {% block head %}{% endblock %}
@@ -79,6 +81,7 @@
     <header class="mbar">
       <a class="logo" href="/" title="Task Desk"><i aria-hidden="true"></i><span class="sr-only">Task Desk</span></a>
       <h1>{{ self.title() }}</h1>
+      <button type="button" class="mbar-find" data-find aria-label="Search">{{ icon("search", 20) }}</button>
     </header>
 
     <main class="main" id="main" tabindex="-1">
@@ -98,5 +101,15 @@
   <div id="panel" class="overlay" aria-live="off"></div>
   <div id="dialog" class="overlay"></div>
   <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+  <div id="find" class="find-ov" hidden>
+    <div class="find-box" role="dialog" aria-modal="true" aria-label="Search">
+      <div class="find-head">
+        {{ icon("search", 16) }}
+        <input id="find-in" type="search" placeholder="Search pages, tasks, projects, wiki" aria-label="Search" aria-controls="find-list" autocomplete="off" spellcheck="false">
+        <button type="button" class="find-x" data-find-close aria-label="Close">{{ icon("x", 18) }}</button>
+      </div>
+      <div id="find-list" class="find-list" role="listbox" aria-label="Results"></div>
+    </div>
+  </div>
 </body>
 </html>

@@ -21,7 +21,6 @@
 
 @media (max-width: 719.98px) {
   #list-search { flex: 1 1 0; min-width: 0; }
-  #list-search kbd { display: none; }
   #list-body > .tabsbar { gap: 16px; }
   .list-filters > .chips { width: 100%; }
   .lmenu { position: static; }

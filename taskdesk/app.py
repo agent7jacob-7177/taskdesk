@@ -47,6 +47,7 @@ ROUTER_MODULES = (
     "taskdesk.views.summary",
     "taskdesk.views.usage_api",
     "taskdesk.views.live",
+    "taskdesk.views.find",
     "taskdesk.views.walls",
 )
 
