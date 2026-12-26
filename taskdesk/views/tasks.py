@@ -173,9 +173,6 @@ def needs_items(db: Database, now: dt.datetime) -> tuple[list[dict], list[dict]]
     return _present_items(rows, now)
 
 
-_needs_items = needs_items
-
-
 def _coming_up(db: Database) -> list[dict]:
     owners = sorted({k for k in (db.reg.owner_key, db.actor) if k})
     tz = local_tz()
@@ -295,7 +292,7 @@ def _not_found(request: Request, db: Database, partial: bool, message: str) -> H
                "not_found": message, "reg": db.reg}
         return ui.templates.TemplateResponse(request, "tasks/_detail.html", ctx, status_code=404)
     now = dt.datetime.now(dt.UTC)
-    waits, later = _needs_items(db, now)
+    waits, later = needs_items(db, now)
     ctx = {
         **ui.page_context(request, "tasks"),
         "waits": waits,
@@ -313,7 +310,7 @@ def _not_found(request: Request, db: Database, partial: bool, message: str) -> H
 @router.get("/tasks", response_class=HTMLResponse)
 def tasks(request: Request, db: Db):
     now = dt.datetime.now(dt.UTC)
-    waits, later = _needs_items(db, now)
+    waits, later = needs_items(db, now)
     needs_count = len(waits) + len(later)
     detail = _first_detail(db, waits, later, now, needs_count)
     if _is_htmx(request):
@@ -339,7 +336,7 @@ def task_item(task_id: int, request: Request, db: Db):
             request, "tasks/_detail.html",
             {"request": request, "detail": detail, "opened": True, "needs_count": needs_count, "reg": db.reg},
         )
-    waits, later = _needs_items(db, now)
+    waits, later = needs_items(db, now)
     needs_count = len(waits) + len(later)
     match = (
         next((it for it in (*waits, *later) if it["task_id"] == task_id and it["item_kind"] == "task"), None)
@@ -374,7 +371,7 @@ def question_item(note_id: int, request: Request, db: Db):
                 request, "tasks/_detail.html",
                 {"request": request, "detail": detail, "opened": True, "needs_count": needs_count, "reg": db.reg},
             )
-        waits, later = _needs_items(db, now)
+        waits, later = needs_items(db, now)
         needs_count = len(waits) + len(later)
         detail = _detail_for_task(db, task, now, item_key=f"q{note_id}", since=q["created_at"],
                                   needs_count=needs_count, opened=True)
@@ -386,7 +383,7 @@ def question_item(note_id: int, request: Request, db: Db):
             request, "tasks/_detail.html",
             {"request": request, "detail": detail, "opened": True, "needs_count": needs_count, "reg": db.reg},
         )
-    waits, later = _needs_items(db, now)
+    waits, later = needs_items(db, now)
     needs_count = len(waits) + len(later)
     detail = _detail_for_project_question(db, q, now, needs_count=needs_count, opened=True)
     return _page_response(request, db, waits, later, detail)
