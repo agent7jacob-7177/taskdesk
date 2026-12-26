@@ -6,6 +6,7 @@ GET /board/columns -> the columns partial only (polled every 10 s and swapped by
 
 Needs you also holds the open agent questions (task 975), as question cards above the task cards.
 """
+import datetime as dt
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
@@ -14,6 +15,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from taskdesk import deps, ui
 from taskdesk.db import Database, Filters
+from taskdesk.views.flow import local_tz as _local_tz
 
 router = APIRouter(dependencies=[Depends(deps.require_login)])
 
@@ -73,6 +75,33 @@ def _columns_context(db: Database, filters: Filters) -> dict:
     # Open agent questions (task 975) sit at the top of Needs you. They follow the project filter only:
     # the other filters describe tasks.
     questions = [_question(q) for q in db.questions(filters.project)]
+    # Active lane pauses (task 1469): read the registry to map agent keys to display names.
+    reg = db.reg
+    agent_keys = [a.key for a in reg.agents]
+    now_date = dt.datetime.now(_local_tz()).date()
+    pauses = []
+    for p in db.lane_pauses(agent_keys):
+        agent = reg.agent(p["agent"])
+        label = agent.label if agent else p["agent"]
+        # Format the display time in Python so we don't fight Jinja datetime methods.
+        paused_until = p["paused_until"]
+        if paused_until:
+            local = paused_until.astimezone(_local_tz())
+            until_str = local.strftime("%H:%M")
+            until_date = local.date()
+            days_diff = (until_date - now_date).days
+            if days_diff <= 0:
+                until_display = "today " + until_str
+            elif days_diff == 1:
+                until_display = "tomorrow " + until_str
+            elif days_diff <= 7:
+                until_display = local.strftime("%a %H:%M")
+            else:
+                until_display = local.strftime("%-d %b %H:%M")
+        else:
+            until_display = "resumed"
+        pauses.append({"agent": p["agent"], "label": label, "until_display": until_display,
+                        "reason": p["reason"]})
     columns = []
     for key, label in COLUMNS:
         rows = board.get(key, [])
@@ -87,7 +116,7 @@ def _columns_context(db: Database, filters: Filters) -> dict:
         })
     # The phone shows one column at a time: start on Needs you when it has cards, else To do.
     shown = "needs" if board.get("needs") or questions else "todo"
-    return {"columns": columns, "shown": shown, "query": _query(filters), "filters": filters}
+    return {"columns": columns, "shown": shown, "query": _query(filters), "filters": filters, "pauses": pauses}
 
 
 @router.get("/")

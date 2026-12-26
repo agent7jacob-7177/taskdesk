@@ -322,6 +322,22 @@ class Database:
     def _all(self, query, params=()) -> list[dict]:
         return self._owner_state(self._read(lambda conn: conn.execute(query, params).fetchall()))
 
+    def lane_pauses(self, agent_keys: list[str] | None = None) -> list[dict]:
+        """Active lane pauses: agent, paused_until and reason, ordered by agent.
+
+        Active = paused_until IS NULL OR paused_until > now().
+        *agent_keys*: if given, only return rows for these agents.
+        """
+        if agent_keys:
+            return self._all(
+                "SELECT agent, paused_until, reason FROM agent_lane_pause "
+                "WHERE agent = ANY(%s::text[]) AND (paused_until IS NULL OR paused_until > now()) "
+                "ORDER BY agent", (agent_keys,))
+        return self._all(
+            "SELECT agent, paused_until, reason FROM agent_lane_pause "
+            "WHERE (paused_until IS NULL OR paused_until > now()) "
+            "ORDER BY agent")
+
     # -- entity registry -----------------------------------------------------------------------
 
     @property

@@ -325,7 +325,7 @@ def test_board_js_has_no_drag_and_drop_or_writes():
         assert gone not in js, gone
 
 
-def test_cards_do_not_inherit_the_columns_outer_swap(client, data):
+def test_cards_do_not_inherit_the_columns_outer_swap(client, data, db):
     """#columns refreshes itself with hx-swap="outerHTML"; htmx attributes are inherited, so a card that
     loads the panel must set its own swap or it would replace the #panel container itself."""
     data.create({"title": "t", "assignee": "worker"})
@@ -333,3 +333,93 @@ def test_cards_do_not_inherit_the_columns_outer_swap(client, data):
     start = html.index('hx-target="#panel"')
     card = html[html.rindex("<", 0, start):html.index(">", start)]
     assert 'hx-target="#panel"' in card and 'hx-swap="innerHTML"' in card
+
+
+# -- lane pause banner (task 1469) ---------------------------------------------------------------
+
+
+def _insert_pause(db, agent="alpha", paused_until=None, reason="maintenance"):
+    """Insert or replace a row in agent_lane_pause."""
+    conflict = ("ON CONFLICT (agent) DO UPDATE "
+                "SET paused_until = EXCLUDED.paused_until, reason = EXCLUDED.reason, actor = EXCLUDED.actor")
+    if paused_until is not None:
+        sql = ("INSERT INTO agent_lane_pause (agent, paused_until, reason, actor) "
+               "VALUES (%s, %s, %s, 'owner') " + conflict)
+        db.execute(sql, (agent, paused_until, reason))
+    else:
+        sql = ("INSERT INTO agent_lane_pause (agent, paused_until, reason, actor) "
+               "VALUES (%s, NULL, %s, 'owner') " + conflict)
+        db.execute(sql, (agent, reason))
+
+
+def _delete_all_pauses(db):
+    db.execute("DELETE FROM agent_lane_pause")
+
+
+def test_timed_pause_shows_banner(client, data, db):
+    _insert_pause(db, "alpha", "2027-01-01 14:30:00+00", "model update")
+    html, _ = get_board(client)
+    assert 'class="lane-pause"' in html
+    assert "Paused: alpha" in html
+    assert "model update" in html
+    # The time is displayed in local timezone (America/New_York = UTC-5), so 14:30 UTC = 09:30 ET
+    assert "09:30" in html or "14:30" in html  # timezone dependent
+    _delete_all_pauses(db)
+
+
+def test_pause_without_end_shows_resumed(client, data, db):
+    _insert_pause(db, "alpha", None, "hardware fault")
+    html, _ = get_board(client)
+    assert "Paused: alpha until resumed" in html
+    assert "hardware fault" in html
+    _delete_all_pauses(db)
+
+
+def test_expired_pause_shows_no_banner(client, data, db):
+    _insert_pause(db, "alpha", "2020-01-01 00:00:00+00", "old issue")
+    html, _ = get_board(client)
+    assert 'class="lane-pause"' not in html
+    _delete_all_pauses(db)
+
+
+def test_no_pause_shows_no_banner(client, data, db):
+    html, _ = get_board(client)
+    assert 'class="lane-pause"' not in html
+
+
+def test_two_lanes_show_two_banners(client, data, db):
+    _insert_pause(db, "alpha", "2027-01-01 10:00:00+00", "alpha reason")
+    _insert_pause(db, "beta", "2027-01-01 11:00:00+00", "beta reason")
+    html, _ = get_board(client)
+    assert html.count('class="lane-pause"') == 2
+    assert "alpha reason" in html
+    assert "beta reason" in html
+    _delete_all_pauses(db)
+
+
+def test_script_in_reason_is_escaped(client, data, db):
+    _insert_pause(db, "alpha", "2027-01-01 14:30:00+00", '<script>alert("x")</script>')
+    html, _ = get_board(client)
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    _delete_all_pauses(db)
+
+
+def test_banner_in_board_and_columns(client, data, db):
+    _insert_pause(db, "alpha", "2027-01-01 14:30:00+00", "test")
+    # /board page
+    html_page, _ = get_board(client, "/board")
+    assert html_page.count('class="lane-pause"') == 1
+    # /board/columns partial
+    response = client.get("/board/columns")
+    assert response.status_code == 200
+    assert 'class="lane-pause"' in response.text
+    _delete_all_pauses(db)
+
+
+def test_pause_banner_has_role_status_and_correct_class(client, data, db):
+    _insert_pause(db, "alpha", "2027-01-01 14:30:00+00", "test")
+    html, _ = get_board(client)
+    assert 'class="lane-pause" role="status"' in html
+    assert 'aria-live="polite"' in html
+    _delete_all_pauses(db)
