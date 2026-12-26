@@ -66,7 +66,7 @@ Question: am I running out of anything?
 
 | Element | Tells the reader |
 |---|---|
-| Sentence | the answer: "<main allowance> is fine. Watch A and B." or "All fine." When the reading is old: "No reading since 14:05" |
+| Sentence | the answer: "<main allowance> is fine. C is used up, back Tue 08:09. Watch A and B." or "All fine." When the reading is old: "No reading since 14:05" |
 | Key, one line | bar = used, amber bar = watch it, vertical mark = how much of the period is gone, small line = last 7 days |
 | One row per allowance window, riskiest first | name; account and reset time; bar with mark; 7-day line; percentage with verdict; what it means at the reset, and the amount |
 | "Hardly used" line | the windows under 5 %, by name, so that nothing is missing |
@@ -77,6 +77,7 @@ Question: am I running out of anything?
 
 | Verdict | When | Colour |
 |---|---|---|
+| Used up | used is 99.5 % or more (shown as 100 %); without a reset the word is "Full" | red, no projection |
 | Runs out early | `even` and `recent` are both over 100 % (`even` alone where there is no `recent`) | amber; red once used is 90 % or more |
 | Slowing down | `even` is over 100 %, `recent` is not | green |
 | On pace | `even` is at most 100 % | green |
@@ -84,7 +85,7 @@ Question: am I running out of anything?
 | Nearly full | no reset (a level) and used is 80 % or more | amber; red from 95 % |
 | Fine | no reset and used is under 80 % | green |
 
-Order: red, amber, then the rest by the higher of `even` and used. The large history chart, the "At a glance" tiles, the Activity tiles and the Subscriptions table leave this page. Subscriptions move to Spend, below its cash figures. The page's title is "Usage" and it has no Finance switcher; that one keeps Spend, Risk, Paths and Efficiency. No JSON route changes.
+Order: used up, red, amber, then the rest by the higher of `even` and used. The large history chart, the "At a glance" tiles, the Activity tiles and the Subscriptions table leave this page. Subscriptions move to Spend, below its cash figures. The page's title is "Usage" and it has no Finance switcher; that one keeps Spend, Risk, Paths and Efficiency. No JSON route changes.
 
 ## Calendar (`/calendar`)
 

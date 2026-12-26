@@ -63,8 +63,8 @@ def test_multi_account_rows_and_disambiguated_sentence(monkeypatch):
     ctx = finance_usage.context(Store(), None, NOW, lanes=())
     storages = [r for r in ctx["rows"] if r["name"] == "GitHub storage"]
     assert {r["acc"] for r in storages} == {"org-b", "user-a"}
-    assert all(r["verdict"] == "Nearly full" for r in storages)
-    assert "GitHub storage (user-a)" in ctx["sentence"] and "GitHub storage (org-b)" in ctx["sentence"]
+    assert {r["acc"]: r["verdict"] for r in storages} == {"org-b": "Nearly full", "user-a": "Full"}
+    assert "GitHub storage (user-a) is full. Watch" in ctx["sentence"] and "GitHub storage (org-b)" in ctx["sentence"]
     assert "GitHub minutes org-b" in ctx["hardly_used"]  # 10/2000 = 0.5% < 5%
 
 
