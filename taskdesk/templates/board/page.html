@@ -12,7 +12,7 @@
     <h1>Board</h1>
     <small>{{ project_count }} project{{ "s" if project_count != 1 }}' worth of work · <span id="board-updated" aria-live="off">updated 0 s ago</span></small>
   </div>
-  <label class="search">{{ icon("search", 15) }}<input type="search" id="q" name="q" form="{{ form_id }}" value="{{ filters.q or '' }}" data-search placeholder="Search tasks, #id" aria-label="Search tasks" autocomplete="off"><kbd>/</kbd></label>
+  <label class="search">{{ icon("search", 15) }}<input type="search" id="q" name="q" form="{{ form_id }}" value="{{ filters.q or '' }}" data-search placeholder="Search tasks, #id" aria-label="Search tasks" autocomplete="off"></label>
 </header>
 
 <form id="{{ form_id }}" class="chips bfilters" method="get" action="/board" role="search" aria-label="Filters"

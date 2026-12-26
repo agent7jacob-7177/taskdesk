@@ -3,7 +3,6 @@
    - CSRF: X-CSRF-Token header on every htmx request, from <meta name="csrf-token">
    - toast for htmx responses 409 / 422 / 423 (text from the response body)
    - overlays: #dialog and #panel (class "overlay"); Escape, [data-close] or the scrim closes; focus returns
-   - "/" focuses the search field ([data-search])
    - menus (details.menu: More, the filter menus): Escape and a click outside close them */
 (function () {
   "use strict";
@@ -183,12 +182,6 @@
     else if (!el.contains(document.activeElement)) { ev.preventDefault(); first.focus(); }
   }
 
-  function typing(el) {
-    if (!el) { return false; }
-    var tag = el.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-  }
-
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape") {
       var menu = document.querySelector("details.menu[open]");
@@ -205,12 +198,6 @@
     if (ev.key === "Tab") {
       var t = topOverlay();
       if (t && t.id === "dialog") { trapTab(ev, t); }
-      return;
-    }
-    if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !typing(document.activeElement)) {
-      if (topOverlay()) { return; }
-      var search = document.querySelector("[data-search]");
-      if (search) { ev.preventDefault(); search.focus(); if (search.select) { search.select(); } }
     }
   });
 

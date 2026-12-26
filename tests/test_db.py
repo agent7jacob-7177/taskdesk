@@ -254,6 +254,16 @@ def test_search_tasks_puts_the_exact_id_first_and_honours_limit(data):
     assert ids(data.search_tasks("FOLLOW")) == [mention]
 
 
+def test_search_tasks_by_words_open_first_and_empty_query(data, db):
+    closed = make(data, "gamma alpha widget")
+    data.done(closed, "ok", None, None)
+    open_one = make(data, "alpha beta gamma")
+    # Make closed newer so only "open first" puts open_one ahead.
+    db.execute("UPDATE agent_tasks SET updated_at = now() + interval '1 minute' WHERE id = %s", (closed,))
+    assert ids(data.search_tasks("gamma alpha")) == [open_one, closed]
+    assert ids(data.search_tasks("")) == [closed, open_one]
+
+
 def test_release_preview(data):
     first, other = make(data, "first"), make(data, "other")
     releasing = make(data, "releasing", depends_on=[first])
