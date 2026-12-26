@@ -1,0 +1,186 @@
+# Pages: what each one is for
+
+The contract for navigation, page content and look (phase "19 Reimagined"). Other documents say how a page gets its data; this one says what is on it and why. The pictures and the prototype are in the private design kit; where a picture and this text differ, this text wins.
+
+## The rule
+
+**Every element answers a question a person has.** Each page below names its question and lists its elements with what they tell the reader. For every change:
+
+1. An element that is not in its page's table is added there in the same pull request, with its question, or it does not go in.
+2. Two elements on one page never give the same answer. The better one stays.
+3. A number says what it counts, and names the things when there are few ("1 active: Garden app", not "1").
+4. A count, bar or row opens what it stands for, with the same number there (`Filters` in `db._where`).
+5. A colour, mark or word the reader has to know is explained on the page, next to where it is used.
+6. Nothing is there for decoration only: no lines, boxes or icons without a meaning.
+7. An empty part says so in one line ("Nothing needs you") and takes one line of space. Zero columns shrink.
+8. The most important thing is at the top left, and the page's answer is readable without scrolling at 1440x900.
+
+Pages stay read-only except for notes, comments and display settings. There are no ready-made replies beside a comment box.
+
+## Navigation
+
+| Item | Opens | Question | `section` values it lights up for |
+|---|---|---|---|
+| Live | `/live` (landing page) | What is happening now? | `graph` |
+| Usage | `/finance/usage` | Am I running out of anything? | `usage` |
+| Calendar | `/calendar` | What is coming, and what was done? | `calendar` |
+| Tasks | `/tasks` | What needs me? Badge: `needs_count`, hidden at 0 | `tasks`, `board`, `list`, `projects` |
+| Wiki | `/wiki` | Where is it written down? | `wiki` |
+| More | a menu | Everything used rarely | `finance`, `scheduled` |
+
+- **More** holds three groups. Money: Spend, Risk, Paths, Efficiency. System: Scheduled jobs, Grafana (when configured). Appearance: Auto, Dark, Light; Sign out when a login is in use. It is a `<details>` menu: it works without JavaScript, closes on Escape and on a click outside, and `More` is marked current on the pages it holds.
+- The phone's bottom bar has the same six items, each at least 60 px wide at 390 px. The phone's top bar has the page name and a search icon.
+- The badge does not touch the icon. Screen readers hear "Tasks, 7 need you".
+- **Search box:** Cmd+K, Ctrl+K or `/` opens it on every page (the wall pages excepted); there is no search entry in the sidebar. Keys 1 to 5 open the five pages, unless the focus is in a field or a modifier is held.
+- Old addresses keep working. `/board`, `/list`, `/projects`, `/scheduled` and `/finance` answer as before.
+
+## Names
+
+A lane, agent or worker is shown by its label from the entity registry, never by its key. The key stays in addresses, in filters and in the `title` of the label. The two Graph views of the main agent's own work are named after its interactive lane: the registry row of kind `lane` whose `host_key` is the main agent; without one, the main agent's key. `Registry.main_name` returns that name.
+
+## Live (`/live`)
+
+Question: what is happening now? The tiles, the machine map, the TV control and the switcher stay where they are. Data and state rules: `docs/LIVE.md`.
+
+| Element | Tells the reader |
+|---|---|
+| Switcher | the four ways to look at the same work: now, this week, the main agent's last 24 hours as a list, and as a dial |
+| "updated 1 s ago" | whether the page can be trusted |
+| Colour key | what each state colour means; also "quiet = silent for 3 h" |
+| TV control, Wall view | what the wall screen shows; opens it here |
+| 11 tiles | how much of each kind is in play, and which ones: value and word on one line, the names on the next (at most two names, then "+2", all in the tooltip). A click lights up the boxes it counts |
+| Machine boxes | what each machine does, for how long, and with which model |
+| Person box | how much waits for the person, and the newest item |
+| Main lane box | what waits to be handed out, and what is back for review |
+| Finished work | what was finished in the last hour, with its evidence |
+| Lines | which machine works for the main lane now; dashed and moving = work under way |
+| What just happened | who did what, newest first |
+
+Name line per tile: Person "oldest 11 d"; Project, Lane, Worker and Model their labels; Task "#12"; Agent "1 at work"; Host the busy machines; Resource "2 models, 1 sim"; Evidence the pull requests; Rule the broken rules. The server puts them in `strip[].names` (a list, full length); the page shortens them. Singular when the value is 1 ("1 PR").
+
+## Usage (`/finance/usage`)
+
+Question: am I running out of anything?
+
+| Element | Tells the reader |
+|---|---|
+| Sentence | the answer: "<main allowance> is fine. Watch A and B." or "All fine." When the reading is old: "No reading since 14:05" |
+| Key, one line | bar = used, amber bar = watch it, vertical mark = how much of the period is gone, small line = last 7 days |
+| One row per allowance window, riskiest first | name; account and reset time; bar with mark; 7-day line; percentage with verdict; what it means at the reset, and the amount |
+| "Hardly used" line | the windows under 5 %, by name, so that nothing is missing |
+| Where the week went | one bar split by project with a key: cost of finished tasks since the main allowance's last reset, each part opening the list. One sentence says it is the API price of the work, not money paid |
+| "Spend" button | where the money is |
+
+**Verdict.** `elapsed` is the part of the period that is gone; `even = used / elapsed`; `recent` = used now plus the last 48 hours' rate for the time left (not for windows shorter than 48 h).
+
+| Verdict | When | Colour |
+|---|---|---|
+| Runs out early | `even` and `recent` are both over 100 % (`even` alone where there is no `recent`) | amber; red once used is 90 % or more |
+| Slowing down | `even` is over 100 %, `recent` is not | green |
+| On pace | `even` is at most 100 % | green |
+| Just reset | under 10 % of the period is gone and used is under 50 % | grey, no projection |
+| Nearly full | no reset (a level) and used is 80 % or more | amber; red from 95 % |
+| Fine | no reset and used is under 80 % | green |
+
+Order: red, amber, then the rest by the higher of `even` and used. The large history chart, the "At a glance" tiles, the Activity tiles and the Subscriptions table leave this page. Subscriptions move to Spend, below its cash figures. The page's title is "Usage" and it has no Finance switcher; that one keeps Spend, Risk, Paths and Efficiency. No JSON route changes.
+
+## Calendar (`/calendar`)
+
+Question: what is coming, and what was done? Data: `docs/CALENDAR.md`. Week and Day keep their content.
+
+| Element | Tells the reader |
+|---|---|
+| Views Month, Week, Day, Agenda; month arrows | which span is shown |
+| Show menu | which kinds are drawn: planned starts and due dates (on), weekly quota resets (on), routine jobs, 5-hour resets, the lane. It replaces the row of toggles; the query parameters stay |
+| Today strip, on the page that holds today | the date, how many are done and how many routine jobs are left; what runs now; what starts today; the owner's next three due dates |
+| Past day | how much was finished (number, stronger colour = more) and by which lanes (bar). The month's highest day says so |
+| Today's cell | only "3 start, 23 jobs", because the strip has the rest |
+| Coming day | its planned starts, due dates and weekly resets, at most three, then "+2 more"; routine jobs as a count. A task that starts and is due on one day is one entry |
+| Key under the grid | lane colours, "stronger colour = more finished", and the colours for starts, due and resets |
+
+On a phone the page opens with the Today strip, then the next seven days as cards, then the month. **Agenda** (`/calendar/agenda`) is the dated part of the Scheduled page: the next 14 days, one entry per task and day. The page `/scheduled` keeps the recurring jobs per host and links to Agenda.
+
+## Tasks (`/tasks`)
+
+Question: what needs me? One switcher on all four: Needs you (`/tasks`), Board (`/board`), List (`/list`), Projects (`/projects`).
+
+**Needs you**
+
+| Element | Tells the reader |
+|---|---|
+| "Work waits for these" | items that hold up other open tasks, and agent questions; longest waiting first |
+| "When you have time" | the other items, longest waiting first |
+| "Coming up for you" | the next three of the owner's tasks that are not yet due to start, with their date |
+| Row | title; which tasks wait for it, by number; project; how long it has waited |
+| Open item (right; its own screen on a phone) | number, project, size, waiting time; title; what it unblocks; attachments; the brief; the thread; the note box |
+| Note box | the existing comment form (`/notes/task/{id}`), or the answer form for a question. Below it: who reads the note, and when |
+
+The first item is open when the page loads. `/tasks/{id}` opens the page on that item. With nothing waiting, the page says "Nothing needs you" and shows what is coming up.
+
+**Board:** the six columns stay. Needs you, In progress and On hold are always columns; To do and Problem shrink to a narrow strip with their name when empty; Done is always a strip with its count, opening the list. In progress shows moving tasks as cards with their running time, then the quiet ones as lines. On hold shows three counts instead of cards: held by hand, waiting for another task, waiting for a date; each opens the list (new filter `hold=manual|deps|scheduled`). Filters sit in one line and show only what is set.
+
+**List, Projects:** content as today, with the switcher.
+
+## Wiki (`/wiki`)
+
+Question: where is it written down?
+
+| Element | Tells the reader |
+|---|---|
+| Search field, large, first | that everything can be searched; same results page as today |
+| What changed | one entry per change, not per file: when, what (first line of the commit, without task and pull request numbers), and links to its pages, at most four, then "+3 pages" |
+| Pinned | the pages someone wants at hand: setting `wiki_pins`, one path per line; the part is absent without it |
+| Folders | each top folder with one line on what is inside: the `Goal:` line of its README, else its first sentence |
+| "About this wiki" | the README, which used to be the front page |
+
+Changes come from `git log` in the wiki folder (fixed arguments, no shell, 3 s limit, 60 s cache). In a folder that is not a git clone, the part lists the newest files by date. Files named `README.md`, `index.md` and `log.md`, and folders hidden from the listing, are left out.
+
+## The look
+
+| Part | Rule |
+|---|---|
+| Type | Atkinson Hyperlegible Next and Mono (OFL), served from `static/fonts/` as WOFF2 with their licence; it keeps similar names apart. Text sizes one step larger than before. Numbers that line up use tabular figures |
+| Colour | the palettes of the design kit's `look.css`, in `tokens.css`. State colours keep their meaning everywhere. `--g-0` to `--g-7` are fills for charts; text never sits on them |
+| Surfaces | tone and one soft shadow. No outline around every box; an outline means "selected" or "problem" |
+| Working | something at work has a faint glow in its state colour; idle things are plain |
+| Charts | one shared set of colours, rounded ends, thin quiet lines that come forward under the pointer, no outlines on filled shapes. On number pages a chart is a small line in its row |
+| Motion | pages and bars ease in once, under 0.7 s. None with `prefers-reduced-motion` |
+| Contrast | text at least 4.5:1 on every surface it is used on, both themes, checked by the test over `tokens.css` |
+
+## The wall keeps working
+
+`/wall`, `/live/wall` and `/graph/clock/wall` run on a screen nobody can reach. They load their own copy of the colours, sizes and chart rules (`static/css/wall_tokens.css` and the wall's own files), not the page's. A pull request that touches a shared style, a Graph template or the registry runs `tests/e2e/wall_check.py BASE NEW` against the build before it and reports the result. Only a change meant for the wall may change it.
+
+## Files and owners
+
+| Piece | Files |
+|---|---|
+| L1 wall | `static/css/wall_tokens.css`, the wall templates' `<link>`s, `tests/e2e/wall_check.py`, `tests/e2e/page_shots.py`, a test that no wall template links `tokens.css` or `flow.css` |
+| N1 names | `registry.py`, `ui.py` (filter `lane_label`), the templates that print an assignee, lane or worker |
+| L2 look | `tokens.css`, `static/fonts/`, `base.css` (type, surfaces), `components.css`, `graph.css`, `flow.css`, `live.css`, `docs/DESIGN_SYSTEM.md` |
+| A2 navigation | `base.html`, `base.css` (sidebar, bars, menu), `ui.page_context`, `views/tasks.py` as a redirect to `/board` until B5 |
+| A3 search box | `views/find.py` (`GET /find?q=`, JSON), `static/js/find.js`, `static/css/find.css` |
+| B1 Live tiles | `live.py` (`strip[].names`), `static/js/live.js`, `live.css`, the key in `templates/live/page.html`, `docs/LIVE.md` |
+| B2 Usage | `finance_usage.py`, `usage.py` (storage history), `templates/finance/usage.html`, `finance_usage.css`, `docs/USAGE.md`; Subscriptions into `templates/finance/spend.html` |
+| B3 Calendar | `views/calendar.py`, `templates/calendar/`, `calendar.css`, `docs/CALENDAR.md` |
+| B4 Agenda | `views/scheduled.py`, `templates/calendar/agenda.html`, `templates/scheduled/`, `docs/SCHEDULED.md` |
+| B5 Needs you | `views/tasks.py`, `templates/tasks/`, `static/css/tasks.css`, `static/js/tasks.js` |
+| B6 Board, List, Projects | `views/board.py`, `templates/board/`, `board.css`, `board.js`, the header of `templates/list/` and `templates/projects/`, `db.py` (`Filters.hold`) |
+| B7 Wiki | `views/wiki.py`, `wiki.py`, `templates/wiki/home.html`, `wiki.css` |
+
+Each piece updates the tests, `tests/e2e/walk.py`, `deploy/smoke.sh` (a new page may answer 404 on an older build) and the documents that name what it changed.
+
+## Done means
+
+For every piece, in both themes, at 1470x923, 820x1180 and 390x844:
+
+1. No sideways scrolling, no cut words, no script errors, no overlapping parts.
+2. Every element is in its page's table above, and everything in the table is on the page.
+3. Counts equal the lists they open.
+4. It works with the keyboard, and the focus is visible.
+5. The page's first byte takes under 0.2 s on real data.
+6. The wall check reports no difference.
+
+## Built differently, gaps
+
+Each piece adds what it did differently, and why.
