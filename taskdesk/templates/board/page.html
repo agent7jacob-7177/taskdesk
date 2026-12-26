@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
+{% from "components/macros.html" import tasks_views %}
 {% block title %}Board{% endblock %}
 {% block head %}
   {# ?v=2 drops copies cached before /static asked browsers to revalidate; no need to raise it again #}
@@ -13,29 +14,62 @@
     <small>{{ project_count }} project{{ "s" if project_count != 1 }}' worth of work · <span id="board-updated" aria-live="off">updated 0 s ago</span></small>
   </div>
   <label class="search">{{ icon("search", 15) }}<input type="search" id="q" name="q" form="{{ form_id }}" value="{{ filters.q or '' }}" data-search placeholder="Search tasks, #id" aria-label="Search tasks" autocomplete="off"></label>
+  {{ tasks_views("board", needs_count) }}
 </header>
 
-<form id="{{ form_id }}" class="chips bfilters" method="get" action="/board" role="search" aria-label="Filters"
+<form id="{{ form_id }}" class="bfilters" method="get" action="/board" role="search" aria-label="Filters"
       hx-get="/board/columns" hx-target="#columns" hx-swap="outerHTML"
       hx-trigger="change, submit, input changed delay:300ms from:#q">
-  <input type="hidden" name="project" value="{{ filters.project or '' }}" data-project-input>
-  {% for p in project_links %}
-  {% set on = (p.key or None) == filters.project %}
-  <a class="chip{{ ' on' if on }}" href="{{ p.href }}" data-project="{{ p.key or '' }}"{% if on %} aria-current="true"{% endif %} title="{{ p.name }}">{{ short_name(p.name) }}</a>
-  {% endfor %}
-  {% for name, label, values in [("phase", "Phase", phases), ("assignee", "Assignee", assignees), ("kind", "Kind", kinds)] %}
-  {% set current = filters[name] %}
-  <label class="chip ghost fsel{{ ' set' if current }}">{{ icon("filter", 13) }}<span class="sr-only">{{ label }}</span>
-    <select name="{{ name }}" aria-label="{{ label }}">
-      <option value="">{{ label }}</option>
-      {% for v in values %}<option value="{{ v }}"{% if v == current %} selected{% endif %}{% if name == "assignee" %} title="{{ v }}"{% endif %}>{{ v|lane_label if name == "assignee" else v }}</option>{% endfor %}
-    </select>
-  </label>
-  {% endfor %}
-  <label class="chip ghost fsel{{ ' set' if filters.quiet }}" title="Only interactive tasks with no recent activity">
-    <input type="checkbox" name="quiet" value="1"{% if filters.quiet %} checked{% endif %}> Quiet only
-  </label>
-  <noscript><button type="submit" class="chip">Apply</button></noscript>
+  <details class="menu bfilter-menu">
+    <summary class="chip ghost">{{ icon("filter", 13) }}Filter</summary>
+    <div class="menu-pop bfilter-pop">
+      <label class="bfilter-fld">
+        <span>Project</span>
+        <select class="sel sm" name="project" aria-label="Project">
+          <option value="">All projects</option>
+          {% for p in projects %}
+          <option value="{{ p.key }}"{% if p.key == filters.project %} selected{% endif %} title="{{ p.name }}">{{ short_name(p.name) }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="bfilter-fld">
+        <span>Phase</span>
+        <select class="sel sm" name="phase" aria-label="Phase" data-phases="{{ phases_by_project|tojson|forceescape }}">
+          <option value="">All phases</option>
+          {% for v in phases %}
+          <option value="{{ v }}"{% if v == filters.phase %} selected{% endif %}>{{ v }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="bfilter-fld">
+        <span>Assignee</span>
+        <select class="sel sm" name="assignee" aria-label="Assignee">
+          <option value="">Anyone</option>
+          {% for v in assignees %}
+          <option value="{{ v }}"{% if v == filters.assignee %} selected{% endif %} title="{{ v }}">{{ v|lane_label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="bfilter-fld">
+        <span>Kind</span>
+        <select class="sel sm" name="kind" aria-label="Kind">
+          <option value="">All kinds</option>
+          {% for v in kinds %}
+          <option value="{{ v }}"{% if v == filters.kind %} selected{% endif %}>{{ v }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="bfilter-chk" title="Only interactive tasks with no recent activity">
+        <input type="checkbox" name="quiet" value="1"{% if filters.quiet %} checked{% endif %}> Quiet only
+      </label>
+      <noscript><button type="submit" class="btn sm primary">Apply</button></noscript>
+    </div>
+  </details>
+  <div class="bfilters-active" aria-label="Active filters">
+    {% for chip in active_chips %}
+    <a class="chip on" href="{{ chip.href }}" data-clear="{{ chip.name }}" title="{{ chip.title }}">{{ chip.label }} ×</a>
+    {% endfor %}
+  </div>
 </form>
 
 {% include "board/_columns.html" %}

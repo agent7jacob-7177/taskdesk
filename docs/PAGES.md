@@ -318,3 +318,19 @@ Each piece adds what it did differently, and why.
 - Contract vs brief: `docs/PAGES.md` names the verdicts (`Runs out early`, `Slowing down`, `On pace`, `Just reset`,
   `Nearly full`, `Fine`), the `"Spend"` button, and `"Where the week went"` (over the design mockup's `"Ahead of pace"`
   and `"Spend and finance"`), and was followed.
+
+### B6 (task 2725): Board, List and Projects
+
+- Changed beyond the named files: `views/project.py` (`_groups`) loads its `hold` rows through `db.tasks()` because
+  `db.board()` no longer loads On hold or Done cards; `templates/components/macros.html` (`task_card`) renders
+  `running_for` when provided for moving In progress cards; `static/css/components.css` aligns `.topbar:has(> .tviews)`
+  across all four Tasks pages and drops the old `section.col` / `.lane-pause` rules; `views/list.py` and
+  `templates/list/_table.html` support the `hold=manual|deps|scheduled` filter and chip.
+- Removed the temporary `Tasks` group (`MORE_GROUPS` in `ui.py`, `.more-g:first-child` in `base.css`) as planned in A2.
+- The Board header keeps its `Board` / `List` / `Projects` `<h1>` and search field (A3 keeps search on Board and List),
+  with the Tasks switcher pinned at the same top-right spot across all four views.
+- Filters sit in one line (`Filter` menu + removable chips for only the active filters), and the one-line `.lanes` alert
+  bar appears only when a lane is paused or down (cleaning raw pause-file paths and `"pause file: ..."` markers).
+- `Done, 7 days` opens `/list?state=done&done_days=7`: a second new filter (`Filters.done_days`), so that the list holds
+  the number on the strip. The board, the Projects tile (`db.done_count()`) and the list share one rule: done, and last
+  changed within 7 days.
