@@ -25,7 +25,16 @@
   form.addEventListener("submit", function (e) {
     var on = 0;
     boxes.forEach(function (b) { if (b.checked) on++; });
-    if (on === boxes.length) { e.preventDefault(); window.location.href = form.getAttribute("action") || "/finance"; }
+    if (on === boxes.length) {
+      e.preventDefault();
+      var action = form.getAttribute("action") || "/finance";
+      var params = new URLSearchParams();
+      form.querySelectorAll('input[type="hidden"]').forEach(function (inp) {
+        if (inp.name && inp.value) params.set(inp.name, inp.value);
+      });
+      var qs = params.toString();
+      window.location.href = qs ? action + "?" + qs : action;
+    }
   });
   sync();
 })();

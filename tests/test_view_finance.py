@@ -241,10 +241,17 @@ def test_bad_values_are_dropped(client, rows, query):
     assert client.get("/list").text.count("/task/") == html.count("/task/")  # nothing was filtered
 
 
-def test_spend_charts_hide_legend_and_chart_sub_on_phones(client, rows):
+def test_spend_chart_switch_keeps_projects_and_projects_keep_by_model(client, rows):
     html = client.get("/finance").text
-    assert html.count('class="leg desk-only"') == 2
-    assert '<p class="desk-only">Bars: metered dollars a day' in html
-    assert '<p class="phone-only">Metered dollars by project since ' in html
-    assert '<p class="desk-only">Which way of working used the quota.' in html
-    assert '<p class="phone-only">Metered dollars by lane.' in html
+    assert "Where the quota went" in html
+    assert "by project" in html and "by model" in html
+    assert "qline" not in html and "qax" not in html and "Per quota window" not in html
+    assert 'name="by" value="model"' not in html
+
+    by_model = client.get("/finance?project=a&by=model").text
+    assert 'href="/finance?project=a"' in by_model
+    assert 'href="/finance?project=a&amp;by=model"' in by_model
+    assert '<input type="hidden" name="by" value="model">' in by_model
+    # anything other than model falls back to by project
+    fallback = client.get("/finance?by=bogus").text
+    assert 'name="by" value="model"' not in fallback

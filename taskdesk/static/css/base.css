@@ -64,7 +64,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .shell { display: flex; min-height: 100vh; }
 
 .sidebar {
-  position: sticky; top: 0; height: 100vh; flex: none;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; flex: none;
   width: var(--sidebar-w);
   background: var(--surf);
   display: flex; flex-direction: column; align-items: center;

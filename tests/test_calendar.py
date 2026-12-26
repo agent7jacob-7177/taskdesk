@@ -635,3 +635,29 @@ def test_phone_next_seven_days_and_no_calendar_js(client, db):
     assert len(cards) == 7
     assert f"{d1:%a %b} {d1.day}" in cards[0] and "Tomorrow due" in cards[0]
     assert "Nothing planned" in cards[1]
+
+
+def test_a_task_and_its_lane_copy_on_one_day_are_one_entry(client, db):
+    due = at(today() + timedelta(days=1), 17)
+    main = task(db, title="Tidy the shed", assignee="alpha-main", due_at=due)
+    copy = task(db, title="Tidy the shed (build)", assignee="beta", due_at=due)
+    later = task(db, title="Paint the shed (build)", assignee="beta", due_at=due + timedelta(days=1))
+    db.execute("UPDATE agent_tasks SET parent_id = %s WHERE id IN (%s, %s)", (main, copy, later))
+
+    def shown(url):
+        return {e["task_id"] for e in client.get(url).json()["events"] if e["kind"] == "due"}
+
+    span = f"/api/calendar?from={today()}&to={today() + timedelta(days=5)}"
+    assert shown(span) == {main, later}
+    assert shown(span + "&lane=beta") == {copy, later}  # the main task is filtered out: the copy stands for it
+    html = page(client, "/calendar/agenda")
+    assert f'/task/{main}"' in html and f'/task/{later}"' in html and f'/task/{copy}"' not in html
+
+
+def test_the_week_card_counts_what_the_today_strip_lists(client, db):
+    task(db, title="At work", assignee="beta", status="running")
+    quiet = task(db, title="Quiet since long", assignee="gamma", status="running")
+    db.execute("UPDATE agent_tasks SET updated_at = now() - interval '4 hours' WHERE id = %s", (quiet,))
+    html = page(client, f"/calendar/week/{today()}")
+    listed = html.split("Running now", 1)[1].split("Starts today", 1)[0].count('class="ct-row"')
+    assert f"<b>{listed}</b><small>running now</small>" in html

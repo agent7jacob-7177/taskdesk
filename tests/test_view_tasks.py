@@ -278,7 +278,7 @@ def test_list_uses_a_single_query_for_items_and_deps(data, db, monkeypatch):
         return real_all(query, params)
 
     monkeypatch.setattr(data, "_all", spy)
-    waits, later = tasks_view._needs_items(data, datetime.now(UTC))
+    waits, later = tasks_view.needs_items(data, datetime.now(UTC))
     assert len(waits) == 5 and later == []
     assert len(calls) == 1
 

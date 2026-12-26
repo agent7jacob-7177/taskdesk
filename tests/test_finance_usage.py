@@ -380,10 +380,8 @@ def test_subscriptions_helper_and_spend_page(client, db, data, monkeypatch):
     assert api["subscriptions_unknown"] == 1
 
     spend_html = client.get("/finance").text
-    assert "Subscriptions" in spend_html
-    assert "Monthly plan" in spend_html and "Yearly plan" in spend_html
-    assert "Ended plan" not in spend_html
-    assert finance_usage.AI_PRO in spend_html and "price unknown" in spend_html
-    assert (spend_html.index("Cash ledger")
-            < spend_html.index("Subscriptions")
-            < spend_html.index("How this is computed"))
+    assert "What I pay a month" in spend_html
+    assert "Subscriptions and accounts" in spend_html and "Hardware" in spend_html
+    assert "Monthly plan" in spend_html and "Yearly plan" in spend_html and "One-off fee" in spend_html
+    assert "Ended plan" not in spend_html and "Removed plan" not in spend_html
+    assert spend_html.index("What I pay a month") < spend_html.index("How this is computed")

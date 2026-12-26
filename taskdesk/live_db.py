@@ -25,7 +25,7 @@ VERSION_QUERY = (
 ENTITY_QUERIES = {
     "agents": "SELECT key, label, kind, host_key, runs_on, is_main, dispatches FROM entity_agents ORDER BY sort, key",
     "hosts": "SELECT key, label, role, power FROM entity_hosts ORDER BY sort, key",
-    "people": "SELECT key, display FROM entity_people ORDER BY key",
+    "people": "SELECT key, display, role FROM entity_people ORDER BY key",
     "workers": "SELECT label, agent_key FROM entity_workers ORDER BY label",
     "fin_lanes": "SELECT key, label FROM entity_fin_lanes ORDER BY sort, key",
     "models": "SELECT key, label FROM agent_models ORDER BY sort, key",
@@ -61,6 +61,8 @@ _LEASE_EVENTS = ("SELECT e.at, e.resource AS key, r.kind, r.host, e.agent, e.eve
                  " WHERE e.at >= %s AND e.event IN ('grant', 'take') ORDER BY e.id")
 _RULES = ("SELECT rule, subject_type, subject_id, title, detail FROM rule_violations"
           " ORDER BY length(rule), rule, subject_id")
+_QUESTIONS = ("SELECT n.task_id, n.project, coalesce(n.question, n.body) AS question, n.created_at FROM agent_notes n"
+              " WHERE n.kind = 'ask' AND n.state = 'question' ORDER BY n.created_at, n.id")
 
 
 def _all(conn, query: str, params=None) -> list[dict]:
@@ -119,6 +121,7 @@ class LiveStore:
                 leases=_all(conn, _LEASES),
                 lease_events=_all(conn, _LEASE_EVENTS, (since,)),
                 rules=self._rules[1],
+                questions=_all(conn, _QUESTIONS),
                 entities=live.Entities(**{name: _all(conn, q) for name, q in ENTITY_QUERIES.items()}),
             )
 
