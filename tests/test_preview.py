@@ -148,7 +148,9 @@ def test_preview_runs_and_cleans_up(stop):
     try:
         ready, _, _ = select.select([proc.stdout], [], [], 90)
         line = proc.stdout.readline() if ready else ""
-        assert f"http://127.0.0.1:{port}/" in line, line
+        if f"http://127.0.0.1:{port}/" not in line:  # show all it said: the first line of a traceback tells nothing
+            proc.terminate()
+            pytest.fail(line + proc.communicate(timeout=30)[0])
         for path in ("/healthz", "/board", "/finance/usage", "/wiki/orchard/release-plan.md"):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as r:  # noqa: S310
                 assert r.status == 200, path

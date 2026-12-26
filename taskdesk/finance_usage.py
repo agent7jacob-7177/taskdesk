@@ -152,6 +152,10 @@ def recent_projection(
     return used_pct + rate * remaining
 
 
+USED_UP_PCT = 99.5  # shown as 100%
+USED_UP = ("Used up", "Full")  # nothing left: a window until its reset, a level until someone clears it
+
+
 def window_verdict(
     used_pct: float | None,
     elapsed: float | None,
@@ -163,6 +167,8 @@ def window_verdict(
     """(verdict, colour, projection) per docs/PAGES.md verdict table. An old or missing reading gives no verdict."""
     if stale or used_pct is None:
         return None, "stale", None
+    if used_pct >= USED_UP_PCT:
+        return USED_UP[elapsed is None], "red", None
     if elapsed is None:  # a level (no reset)
         if used_pct >= 80:
             return "Nearly full", ("red" if used_pct >= 95 else "amber"), None
@@ -179,8 +185,8 @@ def window_verdict(
 
 
 def row_order_key(row: dict) -> tuple:
-    """Sort key: red, amber, then the rest by the higher of even (when projected) and used, descending."""
-    rank = _COLOUR_RANK.get(row["colour"], 3)
+    """Sort key: used up, red, amber, then the rest by the higher of even (when projected) and used, descending."""
+    rank = -1 if row.get("verdict") in USED_UP else _COLOUR_RANK.get(row["colour"], 3)
     used = row["used"] if row["used"] is not None else -1.0
     eff_even = row["even"] if row.get("verdict") != "Just reset" else None
     score = max(eff_even if eff_even is not None else 0.0, max(used, 0.0))
@@ -203,7 +209,8 @@ def verdict_sentence(
     tz,
     read_at: datetime | None = None,
 ) -> str:
-    """Headline answer: '<main> is fine. Watch A and B.' or 'All fine.' or 'No reading since 14:05'."""
+    """Headline answer: '<main> is fine. C is used up, back Tue 08:09. Watch A and B.' or 'All fine.' or 'No reading
+    since 14:05'."""
     if not ok:
         return "No reading"
     fresh = [r for r in rows if not r["stale"] and r["used"] is not None]
@@ -215,24 +222,29 @@ def verdict_sentence(
     counts: dict[str, int] = defaultdict(int)
     for r in watch:
         counts[r["name"]] += 1
-    watch_names = [f"{r['name']} ({r['acc']})" if counts[r["name"]] > 1 and r.get("acc") else r["name"]
-                   for r in watch]
+
+    def named(r: dict) -> str:
+        return f"{r['name']} ({r['acc']})" if counts[r["name"]] > 1 and r.get("acc") else r["name"]
+
+    says = []  # after the main allowance: what is gone, then what to watch
+    for r in watch:
+        if r.get("verdict") in USED_UP:
+            back = f", back {r['back']}" if r.get("back") else ""
+            says.append(f"{named(r)} is {r['verdict'].lower()}{back}.")
+    if watch_names := [named(r) for r in watch if r.get("verdict") not in USED_UP]:
+        says.append(f"Watch {_join_and(watch_names)}.")
 
     if main_row is not None and (main_row["stale"] or main_row["used"] is None):
         m_read = main_row.get("read_at")
         since = fmt_since(m_read, now, tz) if m_read else None
         head = f"No reading for {main_name} since {since}" if since else f"No reading for {main_name}"
-        return f"{head}. Watch {_join_and(watch_names)}." if watch_names else head
+        return " ".join([f"{head}.", *says]) if says else head
 
-    if main_row is not None and main_row["colour"] in ("red", "amber"):
-        return f"Watch {_join_and(watch_names)}."
-
-    if watch_names:
-        if main_row is not None:
-            return f"{main_name} is fine. Watch {_join_and(watch_names)}."
-        return f"Watch {_join_and(watch_names)}."
-
-    return "All fine."
+    if not says:
+        return "All fine."
+    if main_row is not None and main_row["colour"] not in ("red", "amber"):
+        says.insert(0, f"{main_name} is fine.")
+    return " ".join(says)
 
 
 def sparkline(pts: Sequence[tuple[datetime, float]] | None, now: datetime, gid: str) -> dict | None:
@@ -304,10 +316,10 @@ def _meaning_text(verdict: str | None, proj: float | None, detail: str, *, has_r
         return f"stale since {fmt_since(read_at, now, tz)}" if read_at else "no reading"
     if verdict is None:
         return detail if has_reading else "no reading"
-    if verdict == "Just reset":
+    if verdict in ("Just reset", "Nearly full", "Fine", "Full"):
         return detail
-    if verdict in ("Nearly full", "Fine"):
-        return detail
+    if verdict == "Used up":
+        return f"nothing left until the reset · {detail}" if detail else "nothing left until the reset"
     if verdict == "Runs out early":
         proj_txt = f"{proj:.0f}% by reset at this rate" if proj is not None else ""
     else:
@@ -472,6 +484,7 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
                 "spark": sparkline(h_pts, now, gid),
                 "stale": a.stale,
                 "read_at": a.read_at,
+                "back": fmt_reset(resets_at, now, tz),
             }
             if a.key == "claude" and w.label == "Weekly":
                 main_row = row

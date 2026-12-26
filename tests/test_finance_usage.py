@@ -139,6 +139,10 @@ def test_even_and_recent_projections():
     (80.0, None, None, None, ("Nearly full", "amber", None)),
     (95.0, None, None, None, ("Nearly full", "red", None)),
     (40.0, None, None, None, ("Fine", "green", None)),
+    (100.0, 0.43, 235.0, 235.0, ("Used up", "red", None)),
+    (99.5, 0.99, 100.5, 99.9, ("Used up", "red", None)),  # shown as 100%
+    (99.4, 0.60, 165.0, None, ("Runs out early", "red", 165.0)),
+    (100.0, None, None, None, ("Full", "red", None)),
 ])
 def test_verdict_table(used, elapsed, even, recent, expected):
     assert finance_usage.window_verdict(used, elapsed, even, recent) == expected
@@ -158,11 +162,12 @@ def test_row_order():
         {"name": "Amber", "colour": "amber", "verdict": "Runs out early", "even": 115.0, "used": 61.0},
         {"name": "Slowing", "colour": "green", "verdict": "Slowing down", "even": 128.0, "used": 55.0},
         {"name": "Red", "colour": "red", "verdict": "Runs out early", "even": 153.0, "used": 92.0},
+        {"name": "Gone", "colour": "red", "verdict": "Used up", "even": 101.0, "used": 100.0},
         {"name": "On pace", "colour": "green", "verdict": "On pace", "even": 80.0, "used": 40.0},
         {"name": "Stale", "colour": "stale", "verdict": None, "even": None, "used": 70.0},
     ]
     ordered = [r["name"] for r in sorted(rows, key=finance_usage.row_order_key)]
-    assert ordered == ["Red", "Amber", "Slowing", "On pace", "Fine level", "Just reset", "Stale"]
+    assert ordered == ["Gone", "Red", "Amber", "Slowing", "On pace", "Fine level", "Just reset", "Stale"]
 
 
 def test_verdict_sentences():
@@ -193,6 +198,27 @@ def test_verdict_sentences():
     # Prometheus down
     assert finance_usage.verdict_sentence([], ok=False, main_row=None, main_name="Claude Max", now=now, tz=tz) == \
         "No reading"
+
+
+def test_sentence_tells_what_is_used_up_apart_from_what_to_watch():
+    now = datetime(2026, 12, 21, 14, 30, tzinfo=EAST)
+
+    def row(name, colour, used, verdict, back=None):
+        return {"name": name, "colour": colour, "stale": False, "used": used, "verdict": verdict, "back": back,
+                "read_at": now, "acc": ""}
+
+    def say(*rows):
+        return finance_usage.verdict_sentence(rows, ok=True, main_row=rows[0], main_name="Claude Max", now=now, tz=EAST)
+
+    main = row("Claude Max (week)", "green", 40.0, "On pace")
+    gone = row("Claude/GPT (week)", "red", 100.0, "Used up", "Tue 08:09")
+    full = row("GitHub storage", "red", 100.0, "Full")
+    near = row("GitHub minutes", "amber", 85.0, "Runs out early", "Fri 00:00")
+    assert say(main, gone, near) == ("Claude Max is fine. Claude/GPT (week) is used up, back Tue 08:09."
+                                     " Watch GitHub minutes.")
+    assert say(main, full) == "Claude Max is fine. GitHub storage is full."
+    main_gone = row("Claude Max (week)", "red", 100.0, "Used up", "in 2 h")
+    assert say(main_gone) == "Claude Max (week) is used up, back in 2 h."
 
 
 # ── Sparkline geometry ────────────────────────────────────────────────
