@@ -2,17 +2,20 @@
 only that schema, so nothing can reach real objects.
 Leftovers from killed runs (older than a day) are dropped at the start of the next run.
 
-PG_TEST_DSN       connection string (default service=agent_db; CI points it at its Postgres service)
+PG_TEST_DSN       connection string; when unset, a throwaway PostgreSQL instance is started lazily for the session
 TASKDESK_SQL_DIR  override for the migrations directory (default db/migrations; files named by db/ORDER)
 
 After the migrations, the files of db/seed/example/ (the demo entity registry, task 1673) run into the schema.
 """
+import atexit
 import os
+import signal
 import time
 from pathlib import Path
 
 import psycopg
 import pytest
+from pg_temp import PgTemp, PgTempError
 from psycopg import sql
 from psycopg.rows import dict_row
 
@@ -27,7 +30,69 @@ SEED_FILES = tuple(sorted((DB_DIR / "seed" / "example").glob("*.sql")))
 # (a killed run never reaches the DROP in the fixture's finally block).
 SCHEMA = f"taskdesk_test_{os.getpid()}_{int(time.time())}"
 STALE_AFTER_S = 24 * 3600
-DSN = os.environ.get("PG_TEST_DSN", "service=agent_db")
+
+# Nothing may reach a real database before the throwaway instance runs: default settings and subprocesses resolve
+# "service=agent_db" through the service file, and an exported TASKDESK_DSN would win over the test database.
+# PgTemp.start() points PGSERVICEFILE at the instance; stop() puts this empty file back.
+os.environ.pop("TASKDESK_DSN", None)
+if not os.environ.get("PG_TEST_DSN"):
+    os.environ["PGSERVICEFILE"] = os.devnull
+
+_temp_pg: PgTemp | None = None
+_cached_dsn: str | None = None
+_prev_sigterm = None
+
+
+def _stop_temp_pg() -> None:
+    global _temp_pg
+    if _temp_pg is not None:
+        _temp_pg.stop()
+        _temp_pg = None
+
+
+def _handle_sigterm(signum, frame) -> None:
+    _stop_temp_pg()
+    if callable(_prev_sigterm):
+        _prev_sigterm(signum, frame)
+    else:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _bootstrap_temp_db(dsn: str) -> None:
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        for script in ("bootstrap_extensions.sql", "bootstrap_roles.sql"):
+            path = DB_DIR / script
+            if path.is_file():
+                conn.execute(path.read_text())
+
+
+def get_dsn() -> str:
+    """Return PG_TEST_DSN if set, otherwise lazily start a throwaway PostgreSQL instance for this session."""
+    global _cached_dsn, _temp_pg, _prev_sigterm
+    if _cached_dsn is not None:
+        return _cached_dsn
+    env_dsn = os.environ.get("PG_TEST_DSN")
+    if env_dsn:
+        _cached_dsn = env_dsn
+        return _cached_dsn
+
+    pg = PgTemp(dbname="agent_db")
+    try:
+        dsn = pg.start()
+    except PgTempError as exc:
+        pytest.fail(str(exc), pytrace=False)
+
+    _temp_pg = pg
+    atexit.register(_stop_temp_pg)
+    _prev_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
+    _bootstrap_temp_db(dsn)
+    _cached_dsn = dsn
+    return _cached_dsn
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _stop_temp_pg()
 
 
 def _drop_stale_schemas(conn):
@@ -47,7 +112,7 @@ def _drop_stale_schemas(conn):
 
 
 def _connect():
-    conn = psycopg.connect(inline_service(DSN), autocommit=True, row_factory=dict_row, connect_timeout=10)
+    conn = psycopg.connect(inline_service(get_dsn()), autocommit=True, row_factory=dict_row, connect_timeout=10)
     conn.execute("SET lock_timeout = '5s'")
     conn.execute("SET statement_timeout = '30s'")
     conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(SCHEMA)))
@@ -101,7 +166,7 @@ def size_guard(db):
 
 @pytest.fixture
 def test_dsn():
-    return inline_service(DSN)
+    return inline_service(get_dsn())
 
 
 @pytest.fixture(autouse=True)
@@ -113,5 +178,18 @@ def _no_grafana_probe(monkeypatch):
 @pytest.fixture(autouse=True)
 def _app_uses_the_test_database(monkeypatch):
     """create_app() without its own DSN would open service=agent_db, which CI's user cannot reach: each request then
-    waits out the pool's 30 s timeout twice, 8 minutes per run in all (task 1708)."""
-    monkeypatch.setenv("TASKDESK_DSN", DSN)
+    waits out the pool's 30 s timeout twice, 8 minutes per run in all (task 1708). Resolve lazily so non-DB tests
+    never start PostgreSQL."""
+    if _cached_dsn is not None:
+        monkeypatch.setenv("TASKDESK_DSN", _cached_dsn)
+        return
+    from taskdesk import app as app_mod
+
+    orig_get_settings = app_mod.get_settings
+
+    def _get_settings():
+        if "TASKDESK_DSN" not in os.environ:
+            monkeypatch.setenv("TASKDESK_DSN", get_dsn())
+        return orig_get_settings()
+
+    monkeypatch.setattr(app_mod, "get_settings", _get_settings)

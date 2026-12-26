@@ -13,7 +13,7 @@ from scripts.schema_doc import cell, main  # noqa: E402
 
 def _run(tmp_path, name="schema.md"):
     out = tmp_path / name
-    assert main(["--dsn", conftest.DSN, "--schema", conftest.SCHEMA, "--out", str(out)]) == 0
+    assert main(["--dsn", conftest.get_dsn(), "--schema", conftest.SCHEMA, "--out", str(out)]) == 0
     return out.read_text()
 
 
@@ -73,7 +73,7 @@ def test_schema_doc_deterministic(tmp_path, db):
 
 
 def test_schema_doc_unknown_schema(tmp_path, db):
-    assert main(["--dsn", conftest.DSN, "--schema", "no_such_schema_x", "--out", str(tmp_path / "x.md")]) == 1
+    assert main(["--dsn", conftest.get_dsn(), "--schema", "no_such_schema_x", "--out", str(tmp_path / "x.md")]) == 1
 
 
 def test_cell_escapes_pipes_and_newlines():

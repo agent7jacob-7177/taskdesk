@@ -101,7 +101,7 @@ def test_setup_requires_the_admin_dsn():
 @pytest.mark.skipif(not shutil.which("psql"), reason="needs psql")
 def test_setup_builds_a_schema_and_runs_again(tmp_path):
     schema = f"setup_{os.getpid()}"
-    dsn = inline_service(conftest.DSN)
+    dsn = inline_service(conftest.get_dsn())
     with psycopg.connect(dsn, autocommit=True) as conn:
         roles = conn.execute(
             "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user").fetchone()[0]
@@ -150,7 +150,7 @@ def test_set_app_login_sends_only_a_scram_verifier(monkeypatch):
     """The statement it would send holds a SCRAM-SHA-256 verifier made by libpq, never the password."""
     import io
     helper = _helper()
-    real = psycopg.connect(inline_service(conftest.DSN), autocommit=True)
+    real = psycopg.connect(inline_service(conftest.get_dsn()), autocommit=True)
     sent = []
 
     class Spy:

@@ -3,7 +3,7 @@
 Pull requests are welcome. Keep each one to one topic. Setting up a development install is described in the README.
 
 ## Before you push
-- `uv run ruff check . && uv run pytest -q` passes. The tests create and drop their own schemas in the database that `PG_TEST_DSN` names (see `tests/conftest.py`); they never write to `public`.
+- `uv run ruff check . && uv run pytest -q` passes. When `PG_TEST_DSN` is unset, the tests start a throwaway local PostgreSQL 16+ instance for the session (`tests/pg_temp.py`). When `PG_TEST_DSN` is set, they create and drop their own schemas in that database (see `tests/conftest.py`) and never write to `public`.
 - `python3 scripts/privacy_check.py tree . HEAD --no-denylist` reports no hits. It needs gitleaks 8.x; CI runs the same check on every pull request.
 
 ## Documentation site

@@ -18,7 +18,7 @@ Run from the repo root. Every branch must pass it before it is pushed, and CI ru
 uv run ruff check . && uv run pytest -q
 ```
 
-Database tests build their schema from `db/migrations` in the order of `db/ORDER` (see README, "Database schema"; `TASKDESK_SQL_DIR` can point at another migrations directory) and need `PG_TEST_DSN` (default `service=agent_db`). They run in a throwaway schema `taskdesk_test_<pid>` and never touch real rows. Never run a test against the `public` schema.
+Database tests build their schema from `db/migrations` in the order of `db/ORDER` (see README, "Database schema"; `TASKDESK_SQL_DIR` can point at another migrations directory). When `PG_TEST_DSN` is unset, they start a throwaway local PostgreSQL 16+ instance for the session (`tests/pg_temp.py`) and never fall back to `service=agent_db`; when `PG_TEST_DSN` is set, they use it. They run in a throwaway schema `taskdesk_test_<pid>` and never touch real rows. Never run a test against the `public` schema.
 
 ## Files and who owns them
 

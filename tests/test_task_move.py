@@ -4,8 +4,7 @@ import time
 
 import psycopg
 import pytest
-
-from tests.conftest import SQL_DIR, _connect
+from conftest import SQL_DIR, _connect
 
 MIGRATION = SQL_DIR / "052_task_move.sql"
 
