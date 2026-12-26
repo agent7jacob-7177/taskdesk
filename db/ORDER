@@ -22,3 +22,4 @@
 052_task_move.sql
 053_task_indexes.sql
 054_rule_violations_speed.sql
+055_rl_dead_pid.sql
