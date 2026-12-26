@@ -163,3 +163,24 @@ delete comments, so every one starts with `[switchover probe]`; remove them afte
 ```sql
 DELETE FROM agent_task_events WHERE kind = 'commented' AND detail LIKE '[switchover probe]%'; DELETE FROM agent_notes WHERE body LIKE '[switchover probe]%';
 ```
+
+## Login and CSRF
+
+`walk.py` and `walk_notes.py` run through `devapp.py`, which switches both off. `walk_auth.py` checks them: it starts
+the real app (`taskdesk.app`) itself on a free loopback port, with open LAN mode off and a temporary config directory
+that holds the hash of `WALK_PASSWORD`, so nothing has to run first and no password file of an install is read or
+written. Give it a made-up, throw-away password, never a real one, and do not commit it.
+
+```sh
+# data: step 1 above, or a throwaway database with db/seed/demo/ and seed.sql (WALK_SCHEMA=public)
+WALK_PASSWORD=$(openssl rand -hex 12) WALK_DSN="$DSN" \
+  uv run --with playwright python tests/e2e/walk_auth.py "$(mktemp -d)"
+```
+
+It checks: `/healthz` answers without a login; `/board` leads to `/login?next=`; a wrong password shows the error and
+sets no session; the right one lands on the page asked for; a task comment from the page is stored; the same POST
+without the CSRF token or with a wrong one gets 403 and stores nothing; Sign out leads to `/login` and `/board`
+redirects again; login and Sign out on a phone. The write is a comment because the web UI cannot change a task's state.
+It leaves two comments behind, uses one of the five wrong passwords of its own temporary lockout, and writes the
+screenshots and the app log to the directory given. It takes `--desktop WxH` (default 1440x900) and `--phone WxH`
+(default 390x844).
