@@ -157,6 +157,21 @@ def test_no_quota_reading_drops_the_order_card(world, monkeypatch):
     assert all(r["fits"] is None for r in c["portfolio"]["rows"])
 
 
+def test_quota_without_increments_shows_not_enough_readings_and_no_plan_suggestion(world, monkeypatch):
+    from taskdesk.views.flow import templates
+    hist = QuotaHistory([(NOW - timedelta(hours=1), 99.0)], RESETS, 99.0, True, False)
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: hist)
+    monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
+    fin_db._CACHES.clear()
+    c = finance_paths.context(FinanceStore(world), None, now=NOW, lanes=finance.lanes_of(world.reg),
+                              finance_task=finance_paths.finance_epic(world.reg))
+    assert "tier-5x" not in [x["key"] for x in c["cards"]]
+    assert c["sub"]["ok"] is False and c["sub"]["no_burn"] is True
+    html = templates.get_template("finance/_paths_subscription.html").render({**c, "reg": world.reg})
+    assert "Not enough readings to tell" in html
+    assert "0%" not in html
+
+
 def test_headroom_is_dollars_per_point_times_points_left(world, readings):
     c = paths(world, readings)
     pf = c["portfolio"]

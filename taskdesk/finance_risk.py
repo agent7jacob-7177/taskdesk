@@ -173,6 +173,8 @@ def _quota(now: datetime, tz, hist) -> dict:
     windows = finance.quota_windows(series, start) if series else []
     east = [(t.astimezone(tz), v) for t, v in series]
     incs = finance.daily_increments(east, windows, now - timedelta(days=INCREMENT_DAYS)) if windows else []
+    if not incs:
+        return {"ok": False, "no_burn": True, "pct": hist.now_pct}
     burn_win = finance.burn_since(series, start) if series else None
     risk = finance.quota_risk(hist.now_pct, now, reset, incs, sims=4000, burn_window=burn_win)
     days_left = max(0.0, (reset - now).total_seconds() / 86400)
@@ -377,6 +379,8 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
 
     if q["ok"]:
         quota_part = f"the 7-day quota at {q['pct']:.0f}%"
+    elif q.get("no_burn"):
+        quota_part = f"the 7-day quota at {q['pct']:.0f}% (not enough readings to tell)"
     else:
         quota_part = "no 7-day quota reading"
     subtitle = (f"How likely and how much: {fv.plural(len(all_done), 'done row')} behind the rates, "

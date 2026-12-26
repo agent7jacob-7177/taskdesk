@@ -135,7 +135,7 @@ def select(query: str, t: float, now: float) -> list[tuple[dict, float]]:
     name = re.match(r"\w*", query).group()
     wanted = dict(re.findall(r'(\w+)="([^"]*)"', query))
     return [({"__name__": name, **labels}, value) for labels, value in readings(name, t, now)
-            if all(labels.get(k) == v for k, v in wanted.items())]
+            if all(labels.get(k, "") == v for k, v in wanted.items())]
 
 
 def _is_quota(query: str) -> bool:
