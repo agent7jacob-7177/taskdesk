@@ -109,7 +109,7 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT + "/walk_2_panel.png")
 
     # a link to a folded part opens it once; the reader may close it again, also when the page refreshes itself
-    pt = pg.context.new_page()
+    pt = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
     pt.goto(f"{BASE}/task/{T}#history-{T}", wait_until="networkidle")
     is_open = f"document.getElementById('thistory-{T}').open"
     check("task page: #history-N opens the history", pt.evaluate(is_open))
