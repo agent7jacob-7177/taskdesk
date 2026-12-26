@@ -19,57 +19,56 @@ Route `/calendar`, `/calendar/month/{yyyy-mm}` · template
 `taskdesk/templates/calendar/month.html` · view
 `taskdesk/views/calendar.py`
 
-**Purpose.** The Month view is the default overview. It shows finished work
-as done counts and heat shading, today's running and queued tasks, and
-future chips for due dates, planned starts, scheduled jobs, and quota
-resets.
+**Purpose.** The Month view is the default overview. It shows today's
+status in a strip at the top, finished work as done counts and heat
+shading, and coming entries for due dates, planned starts, one-off jobs,
+and weekly quota resets.
 
 **What you see.**
 
-- **Month header.** Previous / Today / Next buttons, the month name, and
-  the Month | Week | Day view switcher.
-- **Week column.** A column on the far right showing that week's summary:
-  past weeks display a total done count; the current week shows "N done
-  so far" plus any dated items ahead; future weeks show the count of
-  dated items. The total links to the Week view for that Sunday.
+- **Month header.** The Month | Week | Day view switcher, previous / next
+  arrows around the month name, and the Show menu.
+- **Today strip.** Shown on top when the month holds today (and on Week
+  and Day when they hold today): today's date with done count and
+  routine jobs left, running tasks (as Live counts them, excluding quiet
+  tasks), what starts today, and the owner's next three due dates from
+  open tasks.
 - **Weekday header row.** The day abbreviations (Sun through Sat). Weeks
   run Sunday to Saturday.
-- **Day cells.** Past days display a large done count, a 6 px lane-colored
-  bar (widths proportional to each lane's share), and the top two
-  projects by done count. The count links to
-  `/list?done_on={date}&assignee={lane}`. A heat shade (up to 20%)
-  indicates relative busyness. Today's cell is outlined and shows "N
-  done so far", "N running · N queued", and chips for the day. Future
-  days show chips sorted by time.
-- **Chips.** Up to three per cell, then "+N more" (links to the day view):
-  due date (red flag), planned start (triangle), one-off job (diamond),
-  weekly job (recirculate), and quota reset (circular arrow).
-- **Lane legend.** "Lane colours in the bar under each count", one swatch per lane.
-- **Footer.** Notes on hidden high-frequency jobs, quota data status.
+- **Day cells.** Past days display the day number, a done count (`N done`,
+  or `N done, a <Month> high` on the month's highest day) linking to
+  `/list?done_on={date}`, a 5 px lane-colored bar (widths proportional to
+  each lane's share), and a heat shade (up to 20%) indicating relative
+  busyness. Today's cell is outlined and shows only `N start, M jobs`.
+  Coming days show routine jobs as a count and chips sorted by time.
+- **Chips.** Up to three per cell, then `+N more` (links to the day view):
+  planned start, due date, one-off job, and weekly quota reset. A task
+  that starts and is due on one day is one entry.
+- **Key under the grid.** Only the lanes that appear in the month,
+  "Stronger colour = more finished", and the colours for starts, due, and
+  quota resets.
 
 **What you can do.**
 
-- Click a day's number to open the Day view. Click the Week column to
-  open the Week view.
+- Click a day cell to open the Day view.
 - Use the Month | Week | Day switcher to change views.
-- Toggle filters: Done, Running, Planned start, Due, Jobs: notable, Jobs:
-  every run, Quota resets. Toggles are links that preserve the current
-  month.
-- Use the Lane menu to filter to one lane.
-- Navigate to previous / next month or jump to Today.
-- The "+N more" link on a day cell opens the Day view.
-- The lane-colored segments under a done count each link to `/list` with
-  the same day and lane filters.
+- Open the Show menu (`<details>` with links) to toggle Planned starts
+  and due dates, Weekly quota resets, Routine jobs (every run), 5-hour
+  quota resets, or pick a Lane.
+- Navigate to previous / next month.
+- The `+N more` link on a day cell opens the Day view.
+- The done count and lane-colored segments under a past day each link to
+  `/list` with the same day and lane filters.
 
-**Data.** `calendar_done_daily()` for done counts by day, lane and project;
-`agent_task_dash` for today's running and queued counts; `calendar_dated()`
-for planned starts and due dates; `agent_schedules` for job occurrences; quota data from
+**Data.** `calendar_done_daily()` for done counts by day and lane;
+`live_db.store()` for running non-quiet tasks; `calendar_dated()` for
+planned starts and due dates; `agent_tasks` for the owner's next three
+due dates; `agent_schedules` for job occurrences; quota data from
 Prometheus.
 
-**On a phone.** Below 720 pixels the month becomes a list of week groups.
-Each group starts with its total line. Every day cell is kept with its
-weekday. Empty future days are muted lines. Out-of-month days are shaded
-differently. Chips use the same two-line clamp as desktop.
+**On a phone.** Below 720 pixels the page opens with the Today strip,
+followed by the next seven days as cards, and then the month as a
+compact 7-column grid with day numbers only.
 
 ## Week
 
