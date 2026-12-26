@@ -127,6 +127,17 @@ Ctrl+Enter, edit, delete, the main agent's question on the owner's note answered
 Read again, a project-level agent question answered from the Answer box at the top of the notes (the "N questions
 for you" heading and the Board badge update), a comment in the task panel, phone width, unknown project.
 
+## Switchover probe
+
+`switchover_probe.py BASE_URL TEST_TASK_ID PASSWORD_FILE SECONDS` writes once a second through a Task Desk instance
+(a task comment via `POST /notes/task/{id}` with the CSRF token, as the UI does), reads `/board/columns`, and checks
+`/healthz` of the running service, printing `HH:MM:SS write=... read=... prod_healthz=... took=...`. The UI cannot
+delete comments, so every one starts with `[switchover probe]`; remove them afterwards in the schema the instance used:
+
+```sql
+DELETE FROM agent_task_events WHERE kind = 'commented' AND detail LIKE '[switchover probe]%'; DELETE FROM agent_notes WHERE body LIKE '[switchover probe]%';
+```
+
 ## Login and CSRF
 
 `walk.py` and `walk_notes.py` run through `devapp.py`, which switches both off. `walk_auth.py` checks them: it starts
@@ -147,14 +158,3 @@ redirects again; login and Sign out on a phone. The write is a comment because t
 It leaves two comments behind, uses one of the five wrong passwords of its own temporary lockout, and writes the
 screenshots and the app log to the directory given. It takes `--desktop WxH` (default 1440x900) and `--phone WxH`
 (default 390x844).
-
-## Switchover probe
-
-`switchover_probe.py BASE_URL TEST_TASK_ID PASSWORD_FILE SECONDS` writes once a second through a Task Desk instance
-(a task comment via `POST /notes/task/{id}` with the CSRF token, as the UI does), reads `/board/columns`, and checks
-`/healthz` of the running service, printing `HH:MM:SS write=... read=... prod_healthz=... took=...`. The UI cannot
-delete comments, so every one starts with `[switchover probe]`; remove them afterwards in the schema the instance used:
-
-```sql
-DELETE FROM agent_task_events WHERE kind = 'commented' AND detail LIKE '[switchover probe]%'; DELETE FROM agent_notes WHERE body LIKE '[switchover probe]%';
-```

@@ -1,10 +1,8 @@
 """End-to-end browser walk of login, sessions and CSRF (task 952). Unlike walk.py it needs no running server: it
 starts the real app (taskdesk.app, not devapp.py) itself, with a password from WALK_PASSWORD kept in a temporary
-config directory and open LAN mode off. Writes one comment into WALK_SCHEMA (default taskdesk_review, never the live
+config directory and open LAN mode off. Writes two comments into WALK_SCHEMA (default taskdesk_review, never the live
 public). Setup in README.md here. Usage: walk_auth.py OUT_DIR [--desktop WxH] [--phone WxH]"""
-import argparse
 import os
-import re
 import socket
 import subprocess
 import sys
@@ -15,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright
-from walklib import DSN, SCHEMA, check, finish, no_overflow, owner_key, sql, sql_rows, watch_errors
+from walklib import DSN, SCHEMA, arguments, check, finish, no_overflow, owner_key, sql, sql_rows, watch_errors
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -23,14 +21,6 @@ from taskdesk.auth import COOKIE, set_password  # noqa: E402
 
 DEAD_URL = "http://127.0.0.1:9"  # discard port: no Prometheus, QMD or Grafana behind this walk
 START_PAGE = "/list?state=open"  # a path with a query: the whole of it must survive the login
-
-
-def window(text):
-    """'390x844' as a Playwright viewport."""
-    m = re.fullmatch(r"([1-9]\d*)x([1-9]\d*)", text)
-    if not m:
-        raise argparse.ArgumentTypeError(f"not WIDTHxHEIGHT: {text!r}")
-    return {"width": int(m[1]), "height": int(m[2])}
 
 
 def app_env(work):
@@ -195,14 +185,10 @@ def walk(browser, base, out, password, desktop, phone):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("out", metavar="OUT_DIR", help="directory for the screenshots and the app log")
-    ap.add_argument("--desktop", type=window, default="1440x900", metavar="WxH")
-    ap.add_argument("--phone", type=window, default="390x844", metavar="WxH")
-    args = ap.parse_args()
+    args = arguments(__doc__)
     password = os.environ.get("WALK_PASSWORD")
     if not password:
-        ap.error("set WALK_PASSWORD to a throw-away password, never a real one")
+        sys.exit("walk_auth: set WALK_PASSWORD to a throw-away password, never a real one")
     os.makedirs(args.out, exist_ok=True)
     log = Path(args.out) / "walk_auth_app.log"
 
