@@ -144,13 +144,6 @@ theme = "light"
 wait = ["#flow-now"]
 
 [[shot]]
-id = "graph-lanes"
-path = "/graph/lanes"
-viewport = "desktop"
-theme = "light"
-wait = ["#flow-lanes"]
-
-[[shot]]
 id = "graph-clock"
 path = "/graph/clock"
 viewport = "desktop"
@@ -165,12 +158,6 @@ path = "/graph/clock/wall?theme=light"
 viewport = "desktop"
 theme = "light"
 wait = ["#flow-wall"]
-
-[[shot]]
-id = "graph-inout"
-path = "/graph/inout"
-viewport = "desktop"
-theme = "light"
 
 [[shot]]
 id = "calendar-month"

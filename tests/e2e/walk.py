@@ -265,7 +265,7 @@ with sync_playwright() as p:
     pg.locator('a.lw-tool[href="/live"]').click(); pg.wait_for_load_state()
     check("live wall: links back to Live flow", pg.url.endswith("/live"), pg.url)
     spots = set()
-    for path in ("/live", "/graph", "/graph/inout", "/graph/now"):
+    for path in ("/live", "/graph", "/graph/now", "/graph/clock"):
         pg.goto(BASE + path); pg.wait_for_timeout(700)
         bb = pg.locator(".gviews").bounding_box()
         spots.add((round(bb["x"]), round(bb["y"]), round(bb["width"])))
@@ -341,28 +341,7 @@ with sync_playwright() as p:
         check("main agent now: hovering a row lights its arc", lit)
         first.click(); pg.wait_for_load_state(); pg.wait_for_timeout(600)
         check("main agent now: a row opens its task", pg.url.endswith(rows[0][0]), pg.url)
-    pg.goto(BASE + "/graph/inout"); pg.wait_for_timeout(1800)
-    check("main agent week: bow-tie renders", pg.locator("svg.fbow").count() == 1)
-    lanes = pg.evaluate("[...document.querySelectorAll('svg.fbow a.fbow-link')].map(a => [a.getAttribute('href'),"
-                        " a.querySelector('.fnum').textContent])")
-    check("main agent week: task lanes link to the list", len(lanes) > 0 and all(h.startswith("/list?handoff=") for h, _ in lanes), lanes)
-    for href, text in lanes[:3]:
-        shown = int(text.split("/")[1].split()[0])
-        lane = re.search(r"handoff=([\w-]+)", href).group(1)
-        in_db = int(sql("select count(distinct task_id) from agent_flow_events where dir = 'out' and task_id is not null"
-                        f" and lane = '{lane}' and at >= now() - make_interval(days => 7)"))
-        pg.goto(BASE + href); pg.wait_for_timeout(1300)
-        check(f"main agent week: {lane} lane = list = DB", shown == list_total(pg) == in_db, (shown, list_total(pg), in_db))
-        pg.goto(BASE + "/graph/inout"); pg.wait_for_timeout(800)
-    pg.screenshot(path=OUT + "/walk_6c_flow_week.png")
-    # tasks 1033, 1034: <main agent> lanes and clock
-    pg.goto(BASE + "/graph/lanes"); pg.wait_for_timeout(1500)
-    check("main agent lanes: renders and refreshes every 60 s", pg.locator("svg.flanes").count() == 1
-          and pg.get_attribute("#flow-lanes", "hx-trigger") == "every 60s")
-    lane_links = pg.locator("svg.flanes a.fbar-link")
-    if lane_links.count():
-        href = lane_links.first.get_attribute("href")
-        check("main agent lanes: task bars open a task", re.fullmatch(r"/task/\d+", href or "") is not None, href)
+    # task 1034: <main agent> clock
     overlaps = pg.evaluate("""(() => { let n = 0;
       for (const g of document.querySelectorAll('svg.flanes > g')) {
         const rows = {};
@@ -606,8 +585,7 @@ with sync_playwright() as p:
 
     # 10. phone: pages fit, board tabs, panel, bottom nav with Graph and the badge
     for name, path in (("board", "/board"), ("list", "/list"), ("projects", "/projects"), ("graph", "/graph"),
-                       ("live", "/live"), ("graph-now", "/graph/now"), ("graph-week", "/graph/inout"),
-                       ("graph-lanes", "/graph/lanes"), ("graph-clock", "/graph/clock"),
+                       ("live", "/live"), ("graph-now", "/graph/now"), ("graph-clock", "/graph/clock"),
                        ("graph-clock-1h", "/graph/clock?window=1h"),
                        ("project", f"/project/{PROJ}"), ("task", f"/task/{T}")):
         ph = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="dark", device_scale_factor=2)
@@ -636,13 +614,10 @@ with sync_playwright() as p:
     ph.goto(BASE + "/graph/now"); ph.wait_for_timeout(1200)
     check("phone main agent now: lane bars instead of the rail", ph.locator(".fbars li").first.is_visible()
           and not ph.locator("svg.frail").is_visible())
-    for path in ("/graph/lanes", "/graph/clock", "/graph/clock?window=1h"):
+    for path in ("/graph/clock", "/graph/clock?window=1h"):
         ph.goto(BASE + path); ph.wait_for_timeout(1000)
         check(f"phone {path}: bars instead of the chart", ph.locator(".fbars li").first.is_visible()
-              and not ph.locator("svg.flanes, svg.fclock").first.is_visible())
-    ph.goto(BASE + "/graph/inout"); ph.wait_for_timeout(1000)
-    check("phone main agent week: bars, task lanes link to the list",
-          ph.locator(".fbars li").first.is_visible() and ph.locator('.fbars a[href^="/list?handoff="]').count() > 0)
+              and not ph.locator("svg.fclock").first.is_visible())
     check("no JS errors (phone)", not perrs, perrs[:4])
 
     # 11. Calendar (tasks 1564-1567): month, week and day on desktop and phone

@@ -65,6 +65,8 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
   elif [ "$code" = 404 ] && [ "${path#/graph/}" != "$path" ]; then
     # The flow views (tasks 1030, 1031) are newer than some commits this script judges on a rollback.
     check "$path" 1 "404: not in this build, skipped"
+  elif [ "$code" = 303 ] && { [ "$path" = /graph/inout ] || [ "$path" = /graph/lanes ]; }; then
+    check "$path" 1 "303 redirect to $loc"
   elif [ "$code" != 200 ]; then
     check "$path" 0 "HTTP $code ${loc}"
   elif ! grep -qE "<title>${title}[^<]*Task Desk</title>" "$BODY"; then

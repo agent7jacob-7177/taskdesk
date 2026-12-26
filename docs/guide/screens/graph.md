@@ -114,38 +114,6 @@ block reloads itself every 60 seconds.
 
 **On a phone.** The chart is replaced by bars showing today's counts per lane.
 
-## Lanes
-
-![Swimlanes showing the last 18 hours of the main agent's work, one lane per destination](../shots/graph-lanes.png)
-
-Route `/graph/lanes`, `/graph/lanes/live` · template `taskdesk/templates/graph/lanes.html` ·
-view `taskdesk/views/flow.py`
-
-**Purpose.** See the main agent's hand-offs as swimlanes, one per destination, over the last 18 hours. The owner
-opens this to track which destinations are active right now.
-
-**What you see.**
-
-- Input rows at the top: "You · desktop/TUI", "chat", "Task Desk", and "peer agents", with dots for arrivals
-  and a count.
-- A "Scheduled runs" row with a tick for each scheduled agent run. No-model script checks are not drawn; the
-  footnote gives their count.
-- The main agent's heartbeat line below the input rows.
-- One swimlane per destination that had work. Each hand-off is a bar from out to back. Bars packed into rows
-  never overlap. Still-out bars are dashed and end in a ring at the "now" line. Bars that went out before the
-  window start with a `‹` mark.
-- A striped bar for work carried over from earlier ("N carried over, still out · oldest ...").
-- A legend below the chart showing each lane with its count.
-- A footnote with the number of no-model script checks.
-
-**What you can do.** Clicking a task bar opens the task. The block reloads itself every 60 seconds.
-
-**Data.** `agent_flow_events` for arrivals and scheduled runs, `agent_flow_items` for hand-offs, and
-`agent_heartbeats` for the collector. Reads are in `FlowStore` (`events`, `overlapping`, `collector`,
-`script_runs`). The geometry is `lanes()` in `taskdesk/flow.py`.
-
-**On a phone.** The chart is replaced by bars showing per-lane out, back, and still out counts.
-
 ## Clock
 
 ![A 24-hour clock dial showing the main agent's work](../shots/graph-clock.png)
@@ -208,34 +176,3 @@ every 5 minutes against screen burn-in, and reloads every 6 hours after checking
 **Data.** Same as the clock view: `agent_flow_events`, `agent_flow_items`, and `agent_heartbeats`. The dial
 is the template `graph/_clock_dial.html` shared with `/graph/clock`.
 
-## Week (in and out)
-
-![A bow-tie chart showing seven days of work flowing through the main agent](../shots/graph-inout.png)
-
-Route `/graph/inout` · template `taskdesk/templates/graph/inout.html` ·
-view `taskdesk/views/flow.py`
-
-**Purpose.** See the last 7 days of work as a bow-tie: sources on the left, destinations on the right, with
-the main agent in the middle. The owner opens this to review the week's flow.
-
-**What you see.**
-
-- Sources on the left: "You · desktop + TUI", "chat", "Task Desk", "peer agents", and "Scheduled agent runs".
-  Each has a per-day mini bar chart and a total count. A row whose bar would be taller than 120 px is cut to fit
-  and marked with a zig-zag and "bar cut to fit".
-- Ribbons connecting each source to the centre, with width proportional to the count.
-- A centre block: the main agent's label, the last 7 days, and the four totals (came in, handed out, came
-  back, still out).
-- Destinations on the right: each lane split into came back (solid bar) and still out (hatched bar), the median
-  round trip, and a per-day mini bar chart. Task lanes count tasks and link to the list. CLI runs and subagents
-  count runs.
-- A footnote explaining ribbons, still-out hatching, task lanes, and the number of no-model script checks per
-  day.
-
-**What you can do.** Click a task lane to open `/list?handoff=<lane>&week=7`, which lists exactly the number
-shown. Chat messages to peers and agent questions on projects show "+N messages" or "+N questions" under the
-lane. On phones the chart is replaced by bars.
-
-**Data.** `agent_flow_events` for arrivals, `agent_flow_items` for hand-offs, and `agent_heartbeats` for the
-collector. Reads are in `FlowStore` (`events`, `items`, `task_counts`, `collector`, `script_runs`). The geometry
-is `bowtie()` in `taskdesk/flow.py`. Task lanes use `HANDOFF_TASKS` in `db.py` for the list filter.

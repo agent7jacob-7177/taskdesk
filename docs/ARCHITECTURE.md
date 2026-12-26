@@ -259,8 +259,8 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /projects` | projects | page |
 | `GET /graph` | graph | page "Tasks this week"; query: `project` (repeatable) |
 | `GET /graph/now`, `GET /graph/now/live` | flow | page "<main agent> now"; the live block (polled every 60 s) |
-| `GET /graph/inout` | flow | page "<main agent> week" |
-| `GET /graph/lanes`, `GET /graph/lanes/live` | flow | page "<main agent> lanes"; the live block (polled every 60 s) |
+| `GET /graph/inout` | flow | 303 redirect to `/graph` |
+| `GET /graph/lanes`, `GET /graph/lanes/live` | flow | 303 redirect to `/graph/now` |
 | `GET /graph/clock`, `GET /graph/clock/live` | flow | page "<main agent> clock"; the live block (polled on each full minute: `clock.js` fires `clocktick`, task 1286); `?window=1h` = the last hour (task 1312) |
 | `GET /graph/clock/wall`, `GET /graph/clock/wall/live` | flow | the clock as a full-screen wall view for a monitor (no app chrome, `?theme=dark\|light\|auto`, dark by default, `?window=1h` = the last hour); its live block (polled on each full minute, like the clock page) |
 | `GET /live/wall` | live | Live flow as a full-screen view for a TV (no app chrome, `?theme=dark\|light\|auto`, dark by default): cards glide to their new box in about 1.5 s, lines join the main lane to the machines and finished work, and `wall.js` (the clock wall's) gives full screen, hidden pointer, burn-in shift and reload; linked from `/live` and back. Data: `/live/data`, `/live/version` (`docs/LIVE.md`) |

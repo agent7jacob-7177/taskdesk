@@ -18,7 +18,7 @@ a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decor
 .fwall { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* shared SVG text */
-.frail, .fbow { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
+.frail { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
 .frow { font-size: 12.5px; fill: var(--tx); }
 .fsub { font-size: 11px; fill: var(--mut); }
 .fhalf { font-size: 12px; font-weight: 600; fill: var(--mut); }
@@ -117,45 +117,7 @@ a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decor
 .flegend b { color: var(--tx); font-family: var(--font-mono); }
 .flegend .fl-open i { width: 22px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--mut); }
 
-/* bow-tie */
-.fspark { fill: var(--c); }
-.frib { fill: var(--c); opacity: .26; }
-.fbar { fill: var(--c); }
-.fbar-open { stroke: var(--c); stroke-width: 1; }
-.fhatch { stroke: var(--tx); stroke-width: 1.6; opacity: .5; }
-.fcut { fill: none; stroke: var(--surf); stroke-width: 2.4; }
-.fcore { fill: var(--surf2); stroke: var(--bd); stroke-width: 1.5; }
-.fcore-l { font: 700 21px var(--font-mono); fill: var(--tx); }
-.fcore-n { font: 700 23px var(--font-mono); fill: var(--tx); }
-.fbow-link { cursor: pointer; }
-.fbow-link:hover .frow, .fbow-link:focus-visible .frow { text-decoration: underline; fill: var(--acc); }
-.fbow-link:hover .fbar { filter: brightness(1.2); }
-.anim .fbow .frib { animation: ffade var(--t-rise) var(--ease-out) both; animation-delay: calc(var(--i) * var(--stagger)); }
-.ffoot { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px;
-  font-size: var(--fs-sm); color: var(--mut); }
-.fl-hatch { display: inline-flex; align-items: center; gap: 5px; }
-.fl-hatch i { width: 14px; height: 10px; border: 1px solid var(--mut);
-  background: repeating-linear-gradient(45deg, var(--mut) 0 1.5px, transparent 1.5px 4px); }
-
-/* <main agent> lanes (task 1033) */
-.flanes, .fclock { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
-.fdotin { fill: var(--c); opacity: .8; }
-.fspineband { fill: var(--surf2); stroke: var(--bd); }
-.flane-bg { fill: var(--c); opacity: .045; }
-.flane-dot { fill: var(--c); font-size: 10px; }
-.fb rect { fill: var(--c); fill-opacity: .34; stroke: var(--c); stroke-width: 1.2; }
-.fb.open rect { fill-opacity: .1; stroke-dasharray: 4 3; }
-.fbartx { font-size: 11px; fill: var(--tx); pointer-events: none; paint-order: stroke; stroke: var(--surf); stroke-width: 3px; stroke-linejoin: round; }
-.fb.noend rect { fill-opacity: .18; stroke-dasharray: 1.5 1.5; }
-.flanes .fnowline { opacity: .85; stroke-width: 1.4; }
-.fbar-link { cursor: pointer; }
-.fbar-link:hover rect, .fbar-link:focus-visible rect { fill-opacity: .6; }
-.fcarry rect { fill: url(#flanes-hatch); stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; }
-.fhatchline { stroke: var(--mut); stroke-width: 1.6; opacity: .6; }
-.fchip { fill: var(--surf); stroke: none; }
-.flegend .fl-solid i { width: 22px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--mut) 40%, transparent); border: 1px solid var(--mut); }
-.flegend .fl-carry i { width: 22px; height: 10px; border-radius: 3px; border: 1px dashed var(--mut);
-  background: repeating-linear-gradient(45deg, var(--mut) 0 1.5px, transparent 1.5px 5px); }
+.fclock { display: block; width: 100%; height: auto; font-family: var(--font-sans); }
 
 /* <main agent> clock (task 1034) */
 .fclockwrap { display: grid; grid-template-columns: minmax(0, 760px) minmax(260px, 360px); gap: 28px; align-items: start; }
@@ -211,7 +173,7 @@ a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decor
 .fbars b { text-align: right; font-family: var(--font-mono); }
 
 @media (max-width: 719.98px) {
-  .frail, .fbow, .flanes, .fclock, .flegend, .ffoot, .fkey, .fside h3:not(:last-of-type), .fwall { display: none; }
+  .frail, .fclock, .flegend, .fkey, .fside h3:not(:last-of-type), .fwall { display: none; }
   .fpick, .fprow-lane span { display: none; }
   /* phones: id, time and state on the first line, the title on up to two lines under it (rows ~52 px, easy to tap) */
   .fprow { grid-template-columns: 10px auto 1fr auto; grid-template-areas: "dot id time st" ". name name name";
@@ -222,6 +184,6 @@ a.fchip:hover { border-color: var(--c, var(--acc)); color: var(--tx); text-decor
   .fbars { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .anim .farc, .anim .fin, .anim .fbow .frib, .fbeat { animation: none; stroke-dashoffset: 0; }
+  .anim .farc, .anim .fin, .fbeat { animation: none; stroke-dashoffset: 0; }
   .fping, .fsring.flash { animation: none; }
 }

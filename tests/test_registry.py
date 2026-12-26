@@ -198,7 +198,7 @@ def test_empty_registry_banner_and_behaviour(app, data, db):
     data.registry_cache = RegistryCache(lambda: EMPTY)
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
-    for path in ("/board", "/list", "/graph/now", "/graph/inout", "/graph/lanes", "/graph/clock", "/calendar",
+    for path in ("/board", "/list", "/graph/now", "/graph/clock", "/calendar",
                  "/finance", "/finance/risk", "/finance/paths", "/scheduled", "/projects"):
         page = client.get(path)
         assert page.status_code == 200, path
@@ -274,7 +274,7 @@ def test_registry_names_render_on_every_page(app, data, db):
     """No template leaves a registry name unrendered ({{ ... }} inside a macro's string argument stays literal)."""
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
-    for path in ("/board", "/list", "/graph", "/graph/now", "/graph/inout", "/graph/lanes", "/graph/clock",
+    for path in ("/board", "/list", "/graph", "/graph/now", "/graph/clock",
                  "/graph/clock/wall", "/calendar", "/finance", "/finance/risk", "/finance/paths", "/scheduled",
                  "/login"):
         page = client.get(path)

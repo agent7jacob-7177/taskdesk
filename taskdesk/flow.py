@@ -19,7 +19,6 @@ agent. The lanes are the entity registry's flow lanes (``Registry.flow_lanes``, 
 """
 import datetime as dt
 import math
-import statistics
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -257,134 +256,7 @@ def lane_bars(rail_chart: dict) -> list[dict]:
     return [b for b in bars if b["n"]]
 
 
-# ── bow-tie ──────────────────────────────────────────────────────────────────────
-
-BOW_W = 1200
-PX, CUT, PITCH, TOP = 0.42, 120, 50, 60
-
-
-def _days(start: dt.datetime, days: int) -> list[dt.datetime]:
-    return [start + dt.timedelta(days=d) for d in range(days)]
-
-
-def _spark(times, start, days, w, h):
-    counts = [sum(1 for t in times if d <= t < d + dt.timedelta(days=1)) for d in _days(start, days)]
-    top = max(counts) or 1
-    bw = w / days
-    return [{"x": round(i * bw + 1, 1), "y": round(h - h * v / top, 1), "w": round(bw - 2, 1),
-             "h": round(max(1.0, h * v / top), 1), "n": v} for i, v in enumerate(counts)]
-
-
-def _layout(rows, top):
-    y = top
-    for r in rows:
-        true_h = r["n"] * PX
-        r["h"] = round(max(2.5, min(true_h, CUT)), 1)
-        r["cut"] = true_h > CUT
-        r["y"] = round(y, 1)
-        y += max(r["h"] + 22, PITCH)
-    return y
-
-
-def bowtie(events: list[dict], items: list[dict], start: dt.datetime, days: int, task_counts: dict, *,
-           flow_lanes: Sequence[FlowLane]) -> dict:
-    """Seven days (from *start*) of sources -> the main agent -> destinations.
-
-    events: in rows in the window. items: hand-offs that went out in the window ({lane, out_at, back_at, task_id,
-    outcome}). task_counts: lane -> {tasks, back} counted in SQL with the list's handoff filter, so a click on a
-    task lane lists exactly the number shown.
-    """
-    fl = lanes_of(flow_lanes)
-    left = []
-    you = [e["at"] for e in events if e["lane"] in ("desktop", "tui")]
-    for key, label, times, colour in (
-            ("chat", fl.in_label("chat"), [e["at"] for e in events if e["lane"] == "chat"], "you"),
-            ("desktop", "You · desktop + TUI", you, "you"),
-            ("taskdesk", fl.in_label("taskdesk"), [e["at"] for e in events if e["lane"] == "taskdesk"], "you"),
-            ("peer", fl.in_label("peer"), [e["at"] for e in events if e["lane"] == "peer"], "peer"),
-            ("cron", "Scheduled agent runs", [e["at"] for e in events if e["lane"] == fl.cron], "sched")):
-        if times:
-            left.append({"key": key, "label": label, "colour": colour, "n": len(times),
-                         "spark": _spark(times, start, days, 84, 22)})
-    right = []
-    for key, (label, colour) in fl.out.items():
-        mine = [i for i in items if i["lane"] == key]
-        if key in fl.task:
-            tc = task_counts.get(key) or {}
-            n, back = tc.get("tasks", 0), tc.get("back", 0)
-            extra = sum(1 for i in mine if not i.get("task_id"))  # chat messages / agent questions
-        else:
-            n, back, extra = len(mine), sum(1 for i in mine if i["back_at"]), 0
-        if not n and not extra:
-            continue
-        trips = [(i["back_at"] - i["out_at"]).total_seconds() for i in mine
-                 if i["back_at"] and i.get("outcome") != "lost"]
-        right.append({"key": key, "label": label, "colour": colour, "n": n, "back": min(back, n), "extra": extra,
-                      "tasks": key in fl.task, "median": short_duration(statistics.median(trips)) if trips else "–",
-                      "spark": _spark([i["out_at"] for i in mine if i.get("task_id") or key not in fl.task],
-                                      start, days, 70, 18)})
-    right = [r for r in right if r["n"]]
-    lend, rend = _layout(left, TOP), _layout(right, TOP)
-    cx0, cx1 = 500, 700
-    ch = max(lend, rend) - TOP - 20
-    ltot, rtot = sum(r["h"] for r in left), sum(r["h"] for r in right)
-    ly = TOP + (ch - ltot) / 2
-    for r in left:
-        y, h = r["y"], r["h"]
-        r["bar"] = {"x": 300, "y": y, "w": 18, "h": h}
-        r["d"] = (f"M318,{y} C410,{y} 410,{ly:.1f} {cx0},{ly:.1f} L{cx0},{ly + h:.1f} "
-                  f"C410,{ly + h:.1f} 410,{y + h:.1f} 318,{y + h:.1f} Z")
-        r["mid"] = round(y + h / 2, 1)
-        ly += h
-    ry = TOP + (ch - rtot) / 2
-    for r in right:
-        y, h = r["y"], r["h"]
-        hb = h * r["back"] / r["n"]
-        if r["back"] < r["n"]:
-            hb = min(hb, h - 3)  # keep a visible sliver for anything still out
-        r["d"] = (f"M{cx1},{ry:.1f} C790,{ry:.1f} 790,{y} 880,{y} L880,{y + h:.1f} "
-                  f"C790,{y + h:.1f} 790,{ry + h:.1f} {cx1},{ry + h:.1f} Z")
-        r["bar_back"] = {"x": 880, "y": y, "w": 18, "h": round(max(hb, .5), 1)}
-        r["bar_open"] = {"x": 880, "y": round(y + hb, 1), "w": 18, "h": round(h - hb, 1)} if h - hb > .5 else None
-        r["mid"] = round(y + h / 2, 1)
-        ry += h
-    n_in = sum(r["n"] for r in left)
-    n_out = sum(r["n"] for r in right)
-    n_back = sum(r["back"] for r in right)
-    return {"width": BOW_W, "height": round(max(lend, rend) + 10), "left": left, "right": right,
-            "core": {"x": cx0, "y": TOP, "w": cx1 - cx0, "h": round(ch), "mid": round(TOP + ch / 2, 1)},
-            "n_in": n_in, "n_out": n_out, "n_back": n_back, "n_open": n_out - n_back,
-            "cut": [r["label"] for r in left + right if r["cut"]], "px": PX,
-            "first_day": start, "days": days}
-
-
-def bow_bars(chart: dict) -> list[dict]:
-    """Phone fallback for the bow-tie: in and out per lane as bars."""
-    bars = [{"label": r["label"], "colour": r["colour"], "n": r["n"], "dir": "in"} for r in chart["left"]]
-    bars += [{"label": r["label"], "colour": r["colour"], "n": r["n"], "back": r["back"], "dir": "out",
-              "href": r.get("href")} for r in chart["right"]]
-    top = max((b["n"] for b in bars), default=1) or 1
-    for b in bars:
-        b["w"] = round(b["n"] * 100 / top, 1)
-    return bars
-
-
 # ── lanes (task 1033) ────────────────────────────────────────────────────────────
-# Fixes from the concept review: labels are cut to fit with an ellipsis (no bare cut), items that went out before
-# the window are marked "‹" instead of looking like they started at its edge, every still-out bar has a label or
-# a tooltip, and the legend uses the lane colours.
-
-
-
-def _in_rows(fl: Lanes) -> tuple:
-    """The lanes view's input rows: the owner's desktop and terminal together, then chat, Task Desk and peers."""
-    return (("you", "You · desktop/TUI", ("desktop", "tui"), "you"),
-            ("chat", fl.in_label("chat"), ("chat",), "you"),
-            ("taskdesk", fl.in_label("taskdesk"), ("taskdesk",), "you"),
-            ("peer", fl.in_label("peer"), ("peer",), "peer"))
-
-
-BAR_H, BAR_PITCH, MAX_ROWS = 14, 18, 10
 NO_END = ("lost",)  # the collector closed the run without knowing when it ended (code7 agent-flow, sweep)
 CHAR_W = 6.2  # average width of one character of an 11 px bar label, viewBox units
 
@@ -395,24 +267,6 @@ def fit(text: str, width: float, char_w: float = CHAR_W) -> str:
     if n < 4:
         return ""
     return text if len(text) <= n else text[:n - 1].rstrip() + "…"
-
-
-def _pack(bars: list[dict], gap: float = 6) -> int:
-    """Greedy rows: each bar (sorted by x) goes to the first row it fits in. Bars never overlap: past MAX_ROWS a
-    bar that fits nowhere gets row None (not drawn, counted by the caller). Returns the number of rows."""
-    ends: list[float] = []
-    for b in bars:
-        for k, e in enumerate(ends):
-            if b["x"] >= e + gap:
-                b["row"], ends[k] = k, b["x"] + b["w"]
-                break
-        else:
-            if len(ends) < MAX_ROWS:
-                b["row"] = len(ends)
-                ends.append(b["x"] + b["w"])
-            else:
-                b["row"] = None
-    return len(ends)
 
 
 def _when(t: dt.datetime, now: dt.datetime) -> str:
@@ -435,98 +289,6 @@ def _trip(i: dict, label: str, now: dt.datetime) -> str:
 def _visible(items: list[dict], start: dt.datetime, now: dt.datetime) -> list[dict]:
     """Hand-offs that overlap [start, now]: went out before now and came back after start (or not yet)."""
     return [i for i in items if i["out_at"] and i["out_at"] <= now and (i["back_at"] is None or i["back_at"] >= start)]
-
-
-def lanes(events: list[dict], items: list[dict], start: dt.datetime, now: dt.datetime, end: dt.datetime, *,
-          flow_lanes: Sequence[FlowLane]) -> dict:
-    """Swimlanes for [start, end), drawn up to *now*. items: hand-offs overlapping the window (out before it and
-    back inside it are drawn clipped and marked; out before it and still out collapse into one striped bar)."""
-    fl = lanes_of(flow_lanes)
-    now = min(max(now, start), end)
-    xn = _x(now, start, end)
-    rows, y = [], 40
-    for key, label, srcs, colour in _in_rows(fl):
-        dots = [{"x": _x(e["at"], start, end), "title": f"{_when(e['at'], now)} {_in_title(e)}"}
-                for e in events if e["lane"] in srcs and start <= e["at"] < end]
-        rows.append({"lane": key, "label": label, "colour": colour, "y": y, "dots": dots, "n": len(dots)})
-        y += 22
-    tick_y = y + 4
-    ticks = [{"x": _x(e["at"], start, end), "title": f"{_when(e['at'], now)} {e.get('label') or ''}"}
-             for e in events if e["lane"] == fl.cron and start <= e["at"] < end]
-    spine = tick_y + 34
-    visible = _visible(items, start, now)
-    activity = ([e["at"] for e in events if e["lane"] not in fl.schedule]
-                + [i["out_at"] for i in visible if i["out_at"] >= start]
-                + [i["back_at"] for i in visible if i["back_at"]])
-    bins = max(24, int((end - start).total_seconds() // 600))
-    y = spine + 34
-    groups = []
-    for key, (label, colour) in fl.out.items():
-        mine = [i for i in visible if i["lane"] == key]
-        drawn = sorted((i for i in mine if i["out_at"] >= start or i["back_at"]), key=lambda i: i["out_at"])
-        carried = [i for i in mine if i["out_at"] < start and not i["back_at"]]
-        if not drawn and not carried:
-            continue
-        bars = []
-        for i in drawn:
-            clip = i["out_at"] < start
-            x = _x(max(i["out_at"], start), start, end)
-            noend = i["back_at"] is not None and i.get("outcome") in NO_END
-            right = _x(i["back_at"], start, end) if i["back_at"] else xn
-            w = 6 if noend else max(right - x, 3 if i["back_at"] else 6)
-            text = i.get("label") or label
-            bars.append({"x": x, "w": round(w, 1), "open": not i["back_at"], "clip": clip, "noend": noend,
-                         "text": fit(("‹ " if clip else "") + text, w), "title": _trip(i, label, now),
-                         "href": f"/task/{i['task_id']}" if i.get("task_id") else None})
-        n_rows = _pack(bars)
-        hidden = sum(1 for b in bars if b["row"] is None)
-        bars = [b for b in bars if b["row"] is not None]
-        for b in bars:
-            b["y"] = round(y + 6 + b["row"] * BAR_PITCH, 1)
-        carry = None
-        if carried:
-            oldest = min(i["out_at"] for i in carried)
-            names = sorted((i.get("label") or label) for i in carried)
-            text = fit(f"{len(carried)} carried over, still out · oldest "
-                       f"{short_duration((now - oldest).total_seconds())}", xn - X0 - 12)
-            carry = {"y": round(y + 6 + n_rows * BAR_PITCH, 1), "x": X0, "w": round(max(xn - X0, 3), 1),
-                     "n": len(carried), "title": f"{len(carried)} out since before the window: " + "; ".join(
-                         names[:12]) + (f"; +{len(names) - 12} more" if len(names) > 12 else ""),
-                     "text": text, "tw": round(len(text) * CHAR_W + 8, 1)}  # tw: the label's solid backing
-        inside = [i for i in drawn if i["out_at"] >= start]
-        n_back = sum(1 for i in inside if i["back_at"])
-        sub2 = " · ".join(p for p in (f"{len(inside) - n_back} still out" if len(inside) > n_back else "",
-                                      f"{len(carried)} older still out" if carried else "",
-                                      f"{hidden} not drawn" if hidden else "") if p)
-        h = max((n_rows + (1 if carry else 0)) * BAR_PITCH + 10, 46)
-        groups.append({"lane": key, "label": label, "colour": colour, "y": y, "h": h, "bars": bars, "carry": carry,
-                       "sub": f"{len(inside)} out · {n_back} back", "sub2": sub2, "hidden": hidden,
-                       "n_out": len(inside), "n_back": n_back, "n_open": len(inside) - n_back,
-                       "n_carried": len(carried)})
-        y += h + 6
-    hours, mark = [], start.replace(minute=0, second=0, microsecond=0)
-    while mark <= end:
-        if mark >= start and mark.hour % 2 == 0:
-            hx = _x(mark, start, end)
-            hours.append({"x": hx, "label": f"{mark.hour:02d}:00", "hide": abs(hx - xn) < 40})  # "now" sits there
-        mark += dt.timedelta(hours=1)
-    height = y + 8
-    return {"width": RAIL_W, "height": round(height), "x0": X0, "x1": X1, "rows": rows, "tick_y": tick_y,
-            "ticks": ticks, "spine": spine, "path": heartbeat_path(activity, start, end, now, spine, bins=bins, amp=16),
-            "groups": groups, "hours": hours, "axis_y": 18, "now_x": xn, "now": hm(now), "bottom": round(y),
-            "n_in": sum(r["n"] for r in rows), "n_out": sum(g["n_out"] for g in groups),
-            "n_back": sum(g["n_back"] for g in groups), "n_open": sum(g["n_open"] for g in groups),
-            "n_carried": sum(g["n_carried"] for g in groups), "n_schedule": len(ticks)}
-
-
-def lanes_bars(chart: dict) -> list[dict]:
-    """Phone fallback for the lanes: per destination, out / back / still out."""
-    bars = [{"label": g["label"], "colour": g["colour"], "n": g["n_out"], "back": g["n_back"], "open": g["n_open"],
-             "older": g["n_carried"], "lane": g["lane"]} for g in chart["groups"]]
-    top = max((b["n"] for b in bars), default=1) or 1
-    for b in bars:
-        b["w"] = round(b["n"] * 100 / top, 1)
-    return bars
 
 
 # ── 24-hour clock (task 1034) and its 1-hour face (task 1312) ─────────────────────
