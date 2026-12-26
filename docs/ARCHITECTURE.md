@@ -31,7 +31,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `taskdesk/auth.py`, `taskdesk/templates/login.html`, `scripts/set_password.py`, `tests/test_auth.py` | 2.5 login | Login, session, CSRF, lockout, `/healthz` |
 | ~~`taskdesk/actions.py`~~ | 2.6 actions | Removed in task 973 (the UI no longer changes tasks); `tests/test_read_only.py` checks the routes are gone |
 | `taskdesk/templates/base.html`, `templates/components/`, `static/css/tokens.css`, `base.css`, `components.css`, `static/js/app.js`, `static/vendor/`, `docs/DESIGN_SYSTEM.md` | 3.1 design system | Shell, tokens, shared pieces |
-| `taskdesk/views/board.py`, `templates/board/`, `static/css/board.css`, `static/js/board.js`, `tests/test_view_board.py` | 3.2 board | Six status columns, filters, search, live refresh; lane pause banners (task 1469) above the phone tabs; read-only since task 973. |
+| `taskdesk/views/board.py`, `templates/board/`, `static/css/board.css`, `static/js/board.js`, `tests/test_view_board.py` | 3.2 board | Six status columns, filters, search, live refresh; lane pause banners (task 1469) above the phone tabs, under them a one-line strip per agent (task 1470); read-only since task 973. |
 | `taskdesk/views/list.py`, `templates/list/`, `static/css/list.css`, `tests/test_view_list.py` | 3.3 list | |
 | `taskdesk/views/task.py`, `templates/task/`, `static/css/task.css`, `static/js/task.js`, `tests/test_view_task.py` | 3.4 task panel | |
 | `views/projects.py`, `templates/projects/`, `static/css/projects.css`, `tests/test_view_projects.py` | 3.5 forms | The new-task dialog (`views/new.py`, `templates/new/`, `new.css`, `new.js`) was removed in task 973 |
@@ -216,6 +216,9 @@ class Database:
 
     def lane_pauses(self) -> list[dict]
         # active lane pauses: {agent, paused_until (None = until resumed), reason}
+    def lane_status(self) -> list[dict]
+        # the lanes strip, one row per entity_agents row of kind 'agent': {agent, label, inbox_at, power, task_id,
+        # task_title, run_heartbeat_at, queued, claimed_at, pause_reason, pause_actor}
 
     # writes: thin wrappers over the SQL functions, actor = settings.actor
     def create(self, fields: dict) -> int
@@ -228,7 +231,7 @@ class Database:
     def dep_add(self, task_id, depends_on) -> str;  def dep_remove(self, task_id, depends_on) -> bool
 ```
 
-`Filters` is a dataclass: `project, phase, assignee, kind, state, q` (all optional strings). The board's `done` column holds rows finished in the last 7 days. `done` on the board key and `Database.done()` the method are different things: the first is a dict key.
+`Filters` is a dataclass: `project, phase, assignee, kind, state, q` (all optional strings), among others; `queued` (bool: raw `status = 'queued'`, `/list?queued=1`) is what the lanes strip links to. The board's `done` column holds rows finished in the last 7 days. `done` on the board key and `Database.done()` the method are different things: the first is a dict key.
 
 Task 1518 adds two fields, both handled in `_where` so list counts and drill-downs match: `due` (`overdue`: open and
 `due_at < now()`; `7d`: open and due within 7 days; open = not done and not cancelled) and `scheduled` (bool: `status = 'hold'

@@ -172,6 +172,16 @@ with sync_playwright() as p:
     for row in pause_rows:
         check(f"pause banner for {row['label']}", any(t.startswith(f"Paused: {row['label']} until ") for t in lines), lines)
 
+    # 5c. lanes strip: one item per agent; each queued count = the total of the list it links to (read-only)
+    keys = [r[0] for r in sql_rows("select key from entity_agents where kind = 'agent' order by sort, key")]
+    shown_keys = pg.locator("#columns .lanes .lane").evaluate_all("els => els.map(e => e.dataset.lane)")
+    check("board: one lanes item per agent", shown_keys == keys, (shown_keys, keys))
+    links = pg.locator("#columns .lanes a.queued").evaluate_all(
+        "els => els.map(a => [a.getAttribute('href'), parseInt(a.textContent, 10)])")
+    for href, count in links:
+        pg.goto(BASE + href); pg.wait_for_timeout(800)
+        check(f"lanes: queued count = list total ({href})", list_total(pg) == count, (count, list_total(pg)))
+
     # 6. Graph tab: Sankey, outcome numbers = the week_flow query, project filter
     pg.goto(BASE + "/graph"); pg.wait_for_timeout(1500)
     flow = week_flow()

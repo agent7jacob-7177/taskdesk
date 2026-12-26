@@ -123,6 +123,7 @@ class Filters:
     quiet: bool = False  # board only: just the quiet tasks (task 1016)
     due: str | None = None  # "overdue" (open, due_at passed) or "7d" (open, due within 7 days); task 1518
     scheduled: bool = False  # waiting for its planned start: status 'hold', hold_reason 'scheduled'
+    queued: bool = False  # raw status 'queued' (the board's lanes strip, task 1470)
     done_on: date | None = None  # finished on this Eastern day (Calendar, task 1564)
     handoff: str | None = None  # Graph "<main agent> week": tasks the main agent handed to this lane in `week` days
     # Finance drill-downs (task 1592): each one is a clause on fin_task_facts.
@@ -213,6 +214,8 @@ def _where(filters: Filters, extra: tuple[sql.Composable, ...] = (),
                                " AND t.due_at <= now() + interval '7 days')"))
     if filters.scheduled:
         clauses.append(sql.SQL("(t.status = 'hold' AND t.hold_reason = 'scheduled')"))
+    if filters.queued:
+        clauses.append(sql.SQL("t.status = 'queued'"))
     if filters.done_on:
         # Same rule as calendar_done_daily (SQL 026): latest 'done' event on that Eastern day, row still done.
         clauses.append(sql.SQL(
@@ -328,6 +331,32 @@ class Database:
         Active means the same as in task_claim (migration 048)."""
         return self._all("SELECT agent, paused_until, reason FROM agent_lane_pause "
                          "WHERE paused_until IS NULL OR paused_until > now() ORDER BY agent")
+
+    def lane_status(self) -> list[dict]:
+        """One row per agent of the registry, in its order, for the board's lanes strip (task 1470).
+
+        agent, label; inbox_at (last inbox heartbeat) and power (of its host), each None when not recorded;
+        task_id and task_title (the newest claimed or running task) and run_heartbeat_at (newest heartbeat of
+        those); queued (rows of kind task); claimed_at (newest claim on its rows); pause_reason and pause_actor
+        (active pause, as in lane_pauses(); None without one)."""
+        return self._all(
+            "SELECT a.key AS agent, a.label, b.at AS inbox_at, h.power, r.id AS task_id, r.title AS task_title,"
+            " r.run_heartbeat_at,"
+            " (SELECT count(*) FROM agent_tasks q WHERE q.assignee = a.key AND q.status = 'queued'"
+            " AND q.kind = 'task') AS queued,"
+            # Walks the (kind, at) index from the newest claim and stops at the lane's first one.
+            " (SELECT e.at FROM agent_task_events e JOIN agent_tasks t ON t.id = e.task_id"
+            " WHERE e.kind = 'claimed' AND t.assignee = a.key ORDER BY e.at DESC LIMIT 1) AS claimed_at,"
+            " p.reason AS pause_reason, p.actor AS pause_actor"
+            " FROM entity_agents a"
+            " LEFT JOIN agent_heartbeats b ON b.agent = a.key AND b.component = 'inbox'"
+            " LEFT JOIN entity_hosts h ON h.key = coalesce(a.host_key, a.key)"
+            " LEFT JOIN LATERAL (SELECT t.id, t.title, max(t.heartbeat_at) OVER () AS run_heartbeat_at"
+            " FROM agent_tasks t WHERE t.assignee = a.key AND t.status IN ('claimed', 'running')"
+            " ORDER BY t.started_at DESC NULLS LAST, t.id DESC LIMIT 1) r ON true"
+            " LEFT JOIN agent_lane_pause p ON p.agent = a.key"
+            " AND (p.paused_until IS NULL OR p.paused_until > now())"
+            " WHERE a.kind = 'agent' ORDER BY a.sort, a.key")
 
     # -- entity registry -----------------------------------------------------------------------
 

@@ -27,9 +27,9 @@ PAGE_SIZE = 50
 OPEN_KEYS = ("needs", "todo", "prog", "hold", "prob")
 STATES = ("all", "open", *OPEN_KEYS, "done", "cancelled")
 TABS = (("all", "All"), ("open", "Open"), ("needs", "Needs you"), ("done", "Done"), ("cancelled", "Cancelled"))
-FILTER_NAMES = ("project", "phase", "assignee", "kind", "q", "week", "origin", "handoff", "due", "scheduled", "done_on",
-                "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost", "done_after",
-                "done_before", "efficiency", "accepted", "predicted", "pred_part")
+FILTER_NAMES = ("project", "phase", "assignee", "kind", "q", "week", "origin", "handoff", "due", "scheduled",
+                "queued", "done_on", "lane", "likely", "size", "costed", "routable", "done_month", "timed", "has_cost",
+                "done_after", "done_before", "efficiency", "accepted", "predicted", "pred_part")
 ORIGINS = {"new": "New this week", "carried": "Carried over"}
 
 
@@ -129,6 +129,7 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
     chosen["pred_part"] = (chosen["pred_part"]
                            if chosen["predicted"] and chosen["pred_part"] in PREDICTED_PARTS else "")
     chosen["scheduled"] = "1" if chosen["scheduled"] in ("1", "true") else ""
+    chosen["queued"] = "1" if chosen["queued"] == "1" else ""
     state = param("state") if param("state") in STATES else "all"
     sort = param("sort") if param("sort").removeprefix("-") in SORT_KEYS else DEFAULT_SORT
     page = _page_number(param("page"))
@@ -143,14 +144,14 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
         return f"/list?{urlencode(query)}" if query else "/list"
 
     filters = Filters(**{name: value or None for name, value in chosen.items()
-                         if name not in ("week", "scheduled", "done_on", "costed", "routable", "timed", "has_cost",
-                                         "done_after", "done_before", "accepted")},
+                         if name not in ("week", "scheduled", "queued", "done_on", "costed", "routable", "timed",
+                                         "has_cost", "done_after", "done_before", "accepted")},
                       accepted=bool(chosen["accepted"]),
                       costed=bool(chosen["costed"]), routable=bool(chosen["routable"]),
                       timed=bool(chosen["timed"]), has_cost=bool(chosen["has_cost"]),
                       done_after=date.fromisoformat(chosen["done_after"]) if chosen["done_after"] else None,
                       done_before=date.fromisoformat(chosen["done_before"]) if chosen["done_before"] else None,
-                      scheduled=bool(chosen["scheduled"]),
+                      scheduled=bool(chosen["scheduled"]), queued=bool(chosen["queued"]),
                       done_on=date.fromisoformat(chosen["done_on"]) if chosen["done_on"] else None,
                       week=int(chosen["week"]) if chosen["week"] else None)
     offset = (page - 1) * PAGE_SIZE

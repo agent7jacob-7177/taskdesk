@@ -3,6 +3,7 @@
    - filters: project chips feed the filter form, selects mark themselves as set
    - live refresh: #columns polls every 10 s (hx-trigger in board/_columns.html); polls are skipped while an
      overlay is open or the tab is hidden; each column keeps its scroll position
+     (the lanes strip its sideways one)
    - phone: state tabs switch the shown column without a reload
    Server text is only ever set with textContent. */
 (function () {
@@ -11,6 +12,7 @@
   var missedPoll = false;    // a poll was skipped; refresh as soon as it is allowed again
   var shown = null;          // column the phone shows
   var scrolls = {};          // column key -> scrollTop, kept across swaps
+  var lanesScroll = 0;       // sideways position of the lanes strip on the phone, kept across swaps
   var lastRefresh = Date.now();
 
   function columns() { return document.getElementById("columns"); }
@@ -55,6 +57,8 @@
     root.querySelectorAll(".cards[data-key]").forEach(function (list) {
       scrolls[list.getAttribute("data-key")] = list.scrollTop;
     });
+    var lanes = root.querySelector(".lanes");
+    if (lanes) { lanesScroll = lanes.scrollLeft; }
   }
 
   function restoreScrolls() {
@@ -64,6 +68,8 @@
       var top = scrolls[list.getAttribute("data-key")];
       if (top) { list.scrollTop = top; }
     });
+    var lanes = root.querySelector(".lanes");
+    if (lanes) { lanes.scrollLeft = lanesScroll; }
   }
 
   document.addEventListener("htmx:beforeSwap", function (ev) {
