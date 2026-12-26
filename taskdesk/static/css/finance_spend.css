@@ -1,23 +1,73 @@
-/* Finance, Spend view (task 1593): the parts only this view uses. Shared styles are in finance.css; tokens only. */
-.tbl.ledger td.src { color: var(--mut); }
-/* Ledger sources are audit notes, often a paragraph: two lines here, the whole note on hover (title). */
-.tbl.ledger .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Finance, Spend view (task 2795): tokens only, no hex colours. */
 
-/* Subscriptions table (moved from Usage in task 2717) */
-.u-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
-.u-tbl th { text-align: left; color: var(--mut); font-weight: 500; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .6px; padding: 8px 10px; border-bottom: 1px solid var(--bd); }
-.u-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--bd); }
-.u-tbl .r { text-align: right; font-family: var(--font-mono); }
-.u-tbl tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--bd); background: var(--surf2); }
-.u-tbl tfoot small { font-weight: 400; color: var(--mut); }
+.fin-spend { gap: 4px; }
+.fin-spend .fsec { margin-top: 16px; }
+
+.sp-kpis.k2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sp-kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* One chart header + by project / by model switch */
+.sp-ch-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.sp-ch-head .fh { margin-bottom: 0; }
+.sp-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-btn); background: var(--surf); box-shadow: var(--shadow-card); flex: none; }
+.sp-seg a { display: inline-flex; flex-direction: column; align-items: center; padding: 5px 12px; border-radius: var(--r-md); color: var(--mut); font-size: var(--fs-md); white-space: nowrap; }
+.sp-seg a:hover { color: var(--tx); text-decoration: none; }
+.sp-seg a[aria-current="page"] { background: var(--surf3); color: var(--tx); font-weight: 600; }
+.sp-seg a::after { content: attr(data-text); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
+
+.sp-chart .bar { stroke: none; transition: filter var(--t-fast); }
+.sp-chart .bar:hover { filter: brightness(1.15); }
+
+/* Grouped list surfaces (Projects + What I pay a month) */
+.sp-list { background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); padding: 4px 16px; }
+.sp-r { padding: 10px 0; border-top: 1px solid var(--bd); font-size: var(--fs-md); }
+.sp-list > :first-child,
+.sp-list > details:first-child > summary { border-top: 0; }
+
+.sp-proj { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 34%) 88px 115px; align-items: center; gap: 12px; }
+.sp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: baseline; gap: 6px; }
+.sp-name small { color: var(--mut); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
+.sp-bar { height: 8px; border-radius: var(--r-pill); background: var(--surf3); overflow: hidden; }
+.sp-bar i { display: block; height: 100%; width: var(--w); background: var(--g-0); border-radius: var(--r-pill); transform-origin: left; animation: grow .6s var(--ease-out) backwards; }
+.sp-amt { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.sp-per { text-align: right; color: var(--mut); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sp-rest summary,
+.sp-grp summary { cursor: pointer; list-style: none; }
+.sp-rest summary::-webkit-details-marker,
+.sp-grp summary::-webkit-details-marker { display: none; }
+.sp-more-lbl { color: var(--acc); font-weight: 600; }
+
+.sp-ch { flex: none; display: inline-block; width: 7px; height: 7px; border-right: 2px solid var(--mut); border-bottom: 2px solid var(--mut); transform: rotate(-45deg); margin: 0 4px 1px 2px; transition: transform var(--t-fast); }
+details[open] > summary .sp-ch { transform: rotate(45deg); }
+
+.sp-sub { padding-left: 20px; }
+
+.sp-grp-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sp-grp-sum .sp-name { flex: 1; }
+.sp-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 8px 0 8px 20px; }
+.sp-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sp-item-title { color: var(--tx); overflow-wrap: anywhere; }
+.sp-item-title small { color: var(--mut); font-size: var(--fs-sm); margin-left: 4px; }
+.sp-item-src { color: var(--mut); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.sp-item .sp-amt { font-weight: 500; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-bar i { animation: none; }
+}
 
 @media (max-width: 719.98px) {
-  .tbl.ledger td.src { text-align: right; }
-  .u-tbl, .u-tbl tbody, .u-tbl tfoot, .u-tbl tr { display: block; }
-  .u-tbl thead { display: none; }
-  .u-tbl tbody tr, .u-tbl tfoot tr { padding: 10px 12px; margin-bottom: 8px; background: var(--surf); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
-  .u-tbl td { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; }
-  .u-tbl td[data-l]::before { content: attr(data-l); color: var(--mut); font-size: var(--fs-xs); text-align: left; flex: none; }
-  .u-tbl tfoot td { border: 0; background: none; }
-  .u-tbl tfoot td:first-child { text-align: left; }
+  .sp-kpis.k2,
+  .sp-kpis.k3 { grid-template-columns: 1fr; }
+  .sp-seg a { padding: 5px 10px; font-size: var(--fs-sm); }
+  .sp-list { padding: 4px 14px; }
+  .sp-proj { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .sp-proj .sp-bar { grid-column: 1; height: 7px; }
+  .sp-proj .sp-amt { grid-column: 2; grid-row: 1; }
+  .sp-proj .sp-per { grid-column: 2; grid-row: 2; }
+  .sp-rest-sum { grid-template-columns: minmax(0, 1fr) auto; }
+  .sp-rest-sum .sp-bar-sp,
+  .sp-rest-sum .sp-per { display: none; }
+  .sp-grp-sum .sp-name { white-space: normal; flex-wrap: wrap; }
+  .sp-item { padding-left: 14px; }
 }

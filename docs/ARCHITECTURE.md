@@ -256,7 +256,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /board` | board | page; query: `project, phase, assignee, kind, q` |
 | `GET /board/columns` | board | partial with all columns (polled every 10 s) |
 | `GET /list` | list | page; query: filters plus `state, sort, page` |
-| `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise. Shows the expected time (migration 050): for the suggested model until the task is done, then the real time and what was expected of the model that ran it; pale under 20 similar tasks; changes are made by comment, not here |
+| `GET /task/{id}` | task | panel partial when the request has `HX-Request`, full page otherwise. Shows the top facts row (assignee, size, worker, cost, planned start, due) and folds the remaining fields under `N more details`. Shows Error/Result first below the facts, Expected time while open (absent when done or cancelled; pale under 20 similar tasks), visible Attachments, Brief (open while open, folded when done or cancelled), Comments (right after Result and Attachments when done, after Brief when open), Dependencies/Parent/Children/Scheduled jobs, and folded History; changes are made by comment, not here |
 | `GET /projects` | projects | page |
 | `GET /graph` | flow | 303 redirect to `/live` ("Tasks this week" removed in task 2776) |
 | `GET /graph/now`, `GET /graph/now/live` | flow | page "<main agent> now"; the live block (polled every 60 s) |
@@ -271,7 +271,7 @@ All routes except `/login`, `/healthz` and `/static` depend on `deps.require_log
 | `GET /scheduled/{id}` | scheduled | one scheduled job (404 for an unknown id) with its full prompt |
 | `GET /login`, `POST /login`, `POST /logout` | auth | |
 | `GET /healthz` | auth | `200 {"ok": true}` when the database answers, else `503` |
-| `GET /api/summary` | summary | JSON for desktop clients (task 1746): `{"needs_you": <int, the nav badge count>, "questions": [{"id", "task_id", "project", "first_line", "url"}] (open agent questions, newest first, max 20), "build": <40-char sha or "unknown">, "server_time": <ISO 8601 UTC>}`; behind the login like every page |
+| `GET /api/summary` | summary | JSON for desktop clients (task 1746, E1): `{"needs_you": <int, the nav badge count>, "questions": [{"id", "task_id", "project", "first_line", "url"}] (open agent questions, newest first, max 20), "waiting": [{"id", "kind", "task_id", "project", "project_name", "title", "group", "holds_up", "url"}] (Needs you items from `tasks.needs_items`, same order, max 20), "build": <40-char sha or "unknown">, "server_time": <ISO 8601 UTC>}`; behind the login like every page |
 || `GET /api/usage` | usage_api | JSON for desktop clients (task 1798): `{ok: bool, read: string, allowances: array, today: object, subscriptions_month_usd: number, subscriptions_unknown: number, url: string}`; behind the login like every page |
 | `GET /live/data` | live | JSON for the Live flow page: cards, strip counts, facts, hosts and a version string (`docs/LIVE.md`) |
 | `GET /live/version` | live | `{"version": str}`; the page polls it and loads the data when it changed |

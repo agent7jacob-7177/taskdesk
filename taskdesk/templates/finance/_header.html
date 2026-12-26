@@ -15,6 +15,7 @@
         <button type="button" class="gpop-t" data-select="none">None</button>
       </div>
       {% if reviews %}<input type="hidden" name="kind" value="reviews">{% endif %}
+      {% if by == "model" %}<input type="hidden" name="by" value="model">{% endif %}
       <ul>
         {% for p in projects %}
         <li data-pc="{{ project_colour(p.key) }}"><label>

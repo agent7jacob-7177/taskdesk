@@ -226,3 +226,13 @@ def test_power_kwh_failure_is_stale_and_empty(fetch):
 def test_power_kwh_gpu_failure_keeps_ups():
     p = quota.power_kwh(H0, H0 + timedelta(days=1), fetch=FinFetch(fail=("sum by (host) (avg_over_time(nvidia",)))
     assert p.stale is True and p.kwh == pytest.approx(9.6) and p.gpu_watts == {}
+
+
+def test_answers_past_their_time_leave_the_cache(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(quota.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(quota, "_cache", {})
+    for i in range(3):
+        quota._get("/api/v1/query_range", {"query": "up", "end": i}, lambda url: {"status": "success"})
+        clock[0] += quota.TTL_S
+    assert len(quota._cache) == 1

@@ -118,7 +118,7 @@ Question: what needs me? One switcher on all four: Needs you (`/tasks`), Board (
 | Open item (right; its own screen on a phone) | number, project, size, waiting time; title; what it unblocks; attachments; the brief; the thread; the note box |
 | Note box | the existing comment form (`/notes/task/{id}`), or the answer form for a question. Below it: who reads the note, and when |
 
-The first item is open when the page loads. `/tasks/{id}` opens the page on that item. With nothing waiting, the page says "Nothing needs you" and shows what is coming up.
+The first item is open when the page loads. `/tasks/{id}` opens the page on that item. With nothing waiting, the page says "Nothing needs you" and shows what is coming up. `GET /api/summary` returns the same items (at most 20) in `waiting`.
 
 **Board:** the six columns stay. Needs you, In progress and On hold are always columns; To do and Problem shrink to a narrow strip with their name when empty; Done is always a strip with its count, opening the list. In progress shows moving tasks as cards with their running time, then the quiet ones as lines. On hold shows three counts instead of cards: held by hand, waiting for another task, waiting for a date; each opens the list (new filter `hold=manual|deps|scheduled`). Filters sit in one line and show only what is set.
 
@@ -448,6 +448,65 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### E1 (task 2787): `/api/summary` `waiting`
+
+- `GET /api/summary` adds `waiting` (at most 20 items) from `tasks.needs_items`, preserving the Tasks page's groups
+  (`"work waits"`, `"when you have time"`) and order, while keeping `needs_you`, `questions`, `build` and `server_time`
+  unchanged.
+
+### C2 (task 2730): the whole app
+
+- The three views under Live are titled "Live", as the menu names them; they said "Graph".
+- Live's Person tile and box also count agents' open questions, so they show the number of the Tasks badge.
+- Calendar: a task and its lane copy with the same date are one entry (`Database.lane_copies`, the rule of Live's
+  fold); the week's "running now" is the number of tasks the Today strip lists, without the quiet ones; a person's lane
+  whose label is its key shows the person's name.
+- The task page keeps to its column at 820 px (a long title under "Blocks" widened it).
+- Answers from Prometheus leave the cache after their 60 s. Those of range queries used to stay for good.
+- iPad: the menu is as high as the visible page (`100dvh`), so "More" stays in view under Safari's tab strip; on a
+  narrow Board column a long project name wraps in its chip.
+- The walk's limit for the arcs beside a picked one is the look's own value (0.14 in dark), which L2 set along with
+  the thinner arcs.
+- Gaps: the first `/finance/usage` or `/finance` after a quiet minute takes 0.6 s, because the view `fin_task_facts`
+  takes 0.5 s to read; at 820 px Spend and Paths cut a few labels.
+
+### D2 (task 2795): Spend
+
+- Changed beyond the named files: `views/finance.py`, `templates/finance/_header.html` and `static/js/finance.js` pass
+  and preserve `?by=model` when choosing projects (including re-selecting all projects); `finance_view.py` adds
+  optional `fill=True` (`--g-*` chart fills) to `project_series` and `compact=True` (380 px phone SVG without right
+  axis or bands) to `stacked_chart`; `docs/FINANCE.md` and `docs/guide/screens/finance.md` are updated; `finance_spend._chart_series`
+  stays for `tests/test_finance_view.py`.
+- `Where the quota went` renders a compact 4-week daily bar SVG on phones (`< 720 px`) with the `by project` /
+  `by model` switch and clickable bars instead of duplicating the Projects list with `pbars`, and drops `Per quota
+  window`.
+- `Projects` computes cost per task from the same month as the row's amount (not to date) and includes `No project` in
+  the ranked list so the top 8 rows plus the closed rest row always equal `Metered, <Month>`.
+- `What I pay a month` starts all three `<details>` groups closed (whereas `spend_desk.webp` showed the first one open)
+  and groups `fin_ledger` cost rows by `category` / `cadence` (`electricity` / `per_kwh` -> Power, `hardware` ->
+  Hardware, the rest -> Subscriptions and accounts).
+- `tests/test_finance_usage.py` updates its Spend assertions to check the new `What I pay a month` groups in place of
+  the removed Subscriptions table (`finance_usage.subscriptions()` and `/api/usage` are unchanged).
+
+### D4 (task 2799): Scheduled jobs
+
+- `Failed` selects live, non-paused recurring jobs with `failure_streak > 0` (the same field `.sfail` uses); paused and
+  removed jobs are excluded from `Failed` and from each machine's failed count.
+- Schedules keep the data's words as stored; 5-field cron expressions keep their English description in `title` on both
+  `/scheduled` and `/scheduled/<id>`.
+- On a phone (`< 720 px`), an opened machine job row wraps its schedule and last run on a second meta line so all four
+  fields (name, schedule, last run, next run) stay visible without horizontal overflow.
+
+### D6 (task 2803): task panel
+
+- Kept `Dependencies, parent, children, scheduled jobs` grouped after `Comments` (done) / `Comments` (open) as
+  written in the contract table above, rather than splitting `Dependencies` before `Brief` as `propose.py` did.
+- `Expected time` is omitted and `Brief` is folded for both `done` and `cancelled` tasks; `N more details` counts the
+  rendered hidden fields (9 without a working directory, 10 with one).
+- Fragment identifiers `#brief-<id>` and `#history-<id>` stay on the inner elements inside their `<details>` so
+  opening a link to them unfolds the section even without JavaScript, while `task.js` preserves opened `<details>` and
+  unsaved comment/answer drafts across panel refreshes.
 
 ### D5 (task 2801): Project page
 

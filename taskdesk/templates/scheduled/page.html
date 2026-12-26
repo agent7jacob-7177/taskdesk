@@ -5,37 +5,81 @@
 {% block head %}<link rel="stylesheet" href="/static/css/scheduled.css">{% endblock %}
 {% block content %}
 <header class="topbar"><div class="ttl"><h1>Scheduled jobs</h1><small>recurring jobs per host · times in Eastern ({{ now_text }})</small></div></header>
-<p class="sagenda">Planned starts, due dates and one-off jobs are on <a href="/calendar/agenda">Calendar · Agenda</a>.</p>
+
+<p class="ssent">
+  {% if machines %}
+  <b>{{ total_jobs }} job{{ "" if total_jobs == 1 else "s" }}</b> on {{ machine_count }} machine{{ "" if machine_count == 1 else "s" }}.
+  {% if failed_count %}<b class="sfail">{{ failed_count }} failed</b> in the last run.{% else %}All of the last runs worked.{% endif %}
+  {% elif notes %}
+  <b>0 jobs</b> on 0 machines.
+  {% endif %}
+  <small>Dated tasks and one-off jobs are in the <a href="/calendar/agenda">Agenda</a>.</small>
+</p>
+
 {% for n in notes %}
 <p class="shostwarn" role="status">{{ icon("clock", 14) }}<span><b title="{{ n.host }}">{{ n.host|host_label }}</b> · {{ n.text }}</span></p>
 {% endfor %}
+
 {% if empty %}
 {{ empty_state("No recurring jobs", "Recurring jobs per host show up here.", "clock") }}
 {% if removed_count %}<p class="srem"><a href="/scheduled?removed=1">Show removed jobs</a></p>{% endif %}
 {% else %}
-<section class="sec" aria-labelledby="rec-h"><h2 id="rec-h" class="sh">Recurring</h2>
-  {% for t in host_tables %}
-  <div class="shost"><h3 title="{{ t.host }}">{{ t.host|host_label }}{% if t.as_of %} <small>as of {{ t.as_of }}</small>{% endif %}</h3>
-    <div class="twrap"><table class="stable">
-      <colgroup><col class="c-nm"><col class="c-src"><col class="c-sc"><col class="c-kd"><col class="c-ls"><col class="c-nx"></colgroup>
-      <thead><tr><th>Name</th><th>Source</th><th>Schedule</th><th>Kind</th><th>Last run</th><th>Next run</th></tr></thead>
-      <tbody>
-      {% for j in t.jobs %}
-      <tr{% if j.removed %} class="gone"{% endif %}>
-        <td class="nm"><a href="/scheduled/{{ j.id }}">{{ j.name }}</a>{% if j.paused %} <span class="sbadge">paused</span>{% endif %}{% if j.removed %} <span class="sbadge">{{ j.removed }}</span>{% endif %}</td>
-        <td class="src">{{ j.source_label }}</td>
-        <td class="sc mono">{{ j.schedule or "–" }}</td>
-        <td class="kd">{{ j.kind_label }}</td>
-        <td class="ls"><span class="lbl">Last run </span>{{ j.last }}{% if j.last_status %} · {{ j.last_status }}{% endif %}{% if j.failure_streak %} <span class="sfail">{{ j.failure_streak }} failed in a row</span>{% endif %}</td>
-        <td class="nx"><span class="lbl">Next </span>{{ j.next }}</td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
+{% if failed_jobs %}
+<section class="sec" aria-labelledby="fail-h">
+  <h2 id="fail-h" class="sh">Failed</h2>
+  <div class="scard">
+    {% for j in failed_jobs %}
+    <div class="srow srow-fail">
+      <div class="srow-main">
+        <a href="/scheduled/{{ j.id }}">{{ j.name }}</a>
+        <span class="smut" title="{{ j.host }}">{{ j.host|host_label }}</span>
+      </div>
+      <div class="srow-meta">
+        <span class="srow-sched{% if j.schedule_title %} mono{% endif %}"{% if j.schedule_title %} title="{{ j.schedule_title }}"{% endif %}>{{ j.schedule or "–" }}</span>
+        <span class="srow-last sfail">{{ j.last }}{% if j.last_status %} · {{ j.last_status }}{% endif %} · {{ j.failure_streak }} failed in a row</span>
+      </div>
+      <span class="srow-next">{{ j.next }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="sec" aria-labelledby="mach-h">
+  <h2 id="mach-h" class="sh">By machine</h2>
+  {% if machines %}
+  <div class="scard">
+    {% for m in machines %}
+    <details class="smach"{% if machines|length == 1 %} open{% endif %}>
+      <summary>
+        <span class="schev" aria-hidden="true"></span>
+        <b class="smach-name" title="{{ m.host }}">{{ m.host|host_label }}</b>
+        <span class="smut">{{ m.jobs|length }} job{{ "" if m.jobs|length == 1 else "s" }}</span>
+        {% if m.failed_count %}<span class="sfail">{{ m.failed_count }} failed</span>{% endif %}
+        {% if m.paused_count %}<span class="sbadge">{{ m.paused_count }} paused</span>{% endif %}
+        {% if m.as_of %}<span class="smut">as of {{ m.as_of }}</span>{% endif %}
+        {% if m.soonest %}<span class="smach-next">next {{ m.soonest }}</span>{% endif %}
+      </summary>
+      <div class="smach-jobs">
+        {% for j in m.jobs %}
+        <div class="srow srow-job{% if j.removed %} gone{% endif %}">
+          <div class="srow-main">
+            <a href="/scheduled/{{ j.id }}">{{ j.name }}</a>{% if j.paused %} <span class="sbadge">paused</span>{% endif %}{% if j.removed %} <span class="sbadge">{{ j.removed }}</span>{% endif %}
+          </div>
+          <div class="srow-meta">
+            <span class="srow-sched{% if j.schedule_title %} mono{% endif %}"{% if j.schedule_title %} title="{{ j.schedule_title }}"{% endif %}>{{ j.schedule or "–" }}</span>
+            <span class="srow-last">{{ j.last }}{% if j.last_status %} · {{ j.last_status }}{% endif %}{% if j.failed %} · <span class="sfail">{{ j.failure_streak }} failed in a row</span>{% endif %}</span>
+          </div>
+          <span class="srow-next">{{ j.next }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
   </div>
   {% else %}
   <p class="none">No recurring jobs.</p>
-  {% endfor %}
+  {% endif %}
   {% if show_removed %}<p class="srem"><a href="/scheduled">Hide removed jobs</a></p>
   {% elif removed_count %}<p class="srem"><a href="/scheduled?removed=1">Show removed jobs</a></p>{% endif %}
 </section>

@@ -1,4 +1,4 @@
-"""Finance Spend view (task 1593): the numbers on fixture rows, the totals, every drill-down link, and the page.
+"""Finance Spend view (task 2795): KPIs, one chart (?by=model), 8 projects + rest, 3 ledger groups, drill-down links.
 
 Fixture (now = Thu 2026-12-17 12:00 Eastern). Done rows, cost in dollars, done time Eastern:
   1 alpha  Claude Code Opus      10.00  Dec 10        4 beta   Claude Code Opus   100.00  Nov 30 23:30 (LAST month)
@@ -6,14 +6,14 @@ Fixture (now = Thu 2026-12-17 12:00 Eastern). Done rows, cost in dollars, done t
   3 beta   Claude Code Sonnet     4.00  Dec 10        6 delta  alpha main        2.00  Dec 11
   7-11 e1..e5, Claude Code Sonnet, 1.00 each, Dec 12   12 (no project) Opus        3.00  Dec 12
   and one open row (alpha, size S, queued) that is routable. "omega" has a project row but no spend.
-Rows with a cost: 1 2 3 4 6 7-11 12 = 11 rows. December (everything but row 4): 10 rows, $29.00. To date: $129.00.
-Cash for December (31 days): Claude Max $100/month + one domain $12/year = $1 (charged to alpha) + electricity
-$0.17/kWh x (60 + 40 W x 24 h x 31 d / 1000 = 74.4 kWh) = $12.648  ->  $113.648. Multiple = 29 / 113.648 = 0.26.
+December (everything but row 4 and row 5): 10 costed rows, $29.00. To date: $129.00.
+Cash for December (31 days): Claude Max $100/month + one domain $12/year = $1 + electricity
+$0.17/kWh x (60 + 40 W x 24 h x 31 d / 1000 = 74.4 kWh) = $12.648  ->  $113.648. Multiple = 29 / 113.648 = 0.255.
 """
 import json
 import re
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
@@ -21,16 +21,15 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
-from taskdesk import deps, fin_db, finance, finance_spend, finance_view, quota
+from taskdesk import deps, fin_db, finance, finance_spend, finance_usage, finance_view, quota
 from taskdesk.app import create_app
 from taskdesk.config import Settings
 from taskdesk.db import Database, Filters
 from taskdesk.fin_db import FinanceStore
-from taskdesk.quota import Power, QuotaHistory
+from taskdesk.quota import Power
 
 EAST = ZoneInfo("America/New_York")
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=EAST)
-RESETS = datetime(2026, 12, 22, 20, 0, tzinfo=EAST)
 CSS = Path(__file__).resolve().parent.parent / "taskdesk" / "static" / "css"
 
 
@@ -50,15 +49,7 @@ def data(db, schema, test_dsn):
 
 @pytest.fixture
 def readings(monkeypatch):
-    """Fixed Prometheus readings: 100 W of UPS load; quota rises to 100 by Dec 7, resets Dec 8, 36% now."""
-    series, t = [], datetime(2026, 12, 2, 12, tzinfo=UTC)
-    while t <= NOW:
-        day = (t - datetime(2026, 12, 2, tzinfo=UTC)).days
-        series.append((t, min(100.0, 15 * day) if t < datetime(2026, 12, 8, 12, tzinfo=UTC)
-                       else 5.0 + 2.5 * (day - 6)))
-        t += timedelta(hours=6)
-    history = QuotaHistory(series, RESETS, 36.0, True, False)
-    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: history)
+    """Fixed power reading: 100 W of UPS load."""
     monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power(None, {"A": 60.0, "B": 40.0}, {}, False))
 
 
@@ -94,15 +85,15 @@ def world(db, data):
     task(db, None, "Claude Code Opus", 3, east(2026, 12, 12, 12))
     task(db, "alpha", "Claude Code Sonnet", None, status="queued", size="S")  # the routable open row
     task(db, "omega", "Claude Code Sonnet", None, status="queued", size=None)  # a project with no spend
-    ledger(db, item="Claude Max", amount_usd=100, confidence="confirmed")
-    ledger(db, item="a.com", category="domain", amount_usd=12, cadence="year", project="alpha")
-    ledger(db, item="power", category="electricity", amount_usd=0.17, cadence="per_kwh")
+    ledger(db, item="Claude Max", amount_usd=100, confidence="confirmed", source="billing receipt")
+    ledger(db, item="a.com", category="domain", amount_usd=12, cadence="year", project="alpha", source="registrar")
+    ledger(db, item="power", category="electricity", amount_usd=0.17, cadence="per_kwh", source="utility tariff")
     return data
 
 
-def ctx(world, readings, sel=None):
+def ctx(world, readings, sel=None, by=None):
     fin_db._CACHES.clear()
-    return finance_spend.context(FinanceStore(world), sel, now=NOW, lanes=finance.lanes_of(world.reg))
+    return finance_spend.context(FinanceStore(world), sel, now=NOW, lanes=finance.lanes_of(world.reg), by=by)
 
 
 # ---------------------------------------------------------------- KPI numbers
@@ -111,117 +102,134 @@ def test_kpi_numbers(world, readings):
     k = c["kpis"]
     assert c["ready"] is True
     assert k["metered"]["usd"] == pytest.approx(29.0)  # December: all metered rows but the Nov 30 23:30 Eastern one
-    assert k["metered"]["total"] == pytest.approx(129.0)  # to date adds its $100
+    assert k["metered"]["total"] == pytest.approx(129.0)
     assert k["metered"]["since"] == date(2026, 11, 30)
     assert k["cash"]["usd"] == pytest.approx(100 + 1 + 0.17 * 74.4)
-    assert k["cash"]["lines"] == 3 and k["cash"]["estimate"] is True
+    assert k["cash"]["lines"] == 3 and k["cash"]["estimate"] is True and k["cash"]["no_power"] is False
     assert k["multiple"] == pytest.approx(29 / (101 + 0.17 * 74.4))
-    assert k["quota"]["pct"] == 36.0 and k["quota"]["warn"] is False
-    assert k["quota"]["since"] == RESETS - timedelta(days=7)
     assert k["revenue"]["usd"] is None
+    assert "quota" not in k
     assert c["subtitle"].startswith("December: $114 cash and $29.00 of metered quota so far, from 10 done rows with")
     assert c["subtitle"].count("10") == 1
 
 
-def test_quota_stale_shows_no_reading(world, monkeypatch):
-    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory())
+def test_no_power_reading(world, monkeypatch):
     monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
     c = ctx(world, None)
-    assert c["kpis"]["quota"]["pct"] is None
     assert c["kpis"]["cash"]["no_power"] is True and c["kpis"]["cash"]["usd"] == pytest.approx(101)
 
 
-def test_quota_warns_above_80(world, monkeypatch, readings):
-    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory([], RESETS, 85.0, True, False))
-    assert ctx(world, None)["kpis"]["quota"]["warn"] is True
-
-
-def test_revenue_recorded(db, world, readings):
-    ledger(db, kind="revenue", category="other", item="sale", amount_usd=40, source="notes")
-    assert ctx(world, readings)["kpis"]["revenue"]["usd"] == 40
-    assert ctx(world, readings)["kpis"]["cash"]["lines"] == 3  # revenue is not cash out
-
-
-# ---------------------------------------------------------------- tables
-def col(rows, key):
-    return sum((r[key]["usd"] or 0) for r in rows)
-
-
-def test_projects_totals_add_up(world, readings):
+def test_revenue_absent_when_none_and_shown_when_recorded(db, world, readings, client):
+    assert "Revenue" not in client.get("/finance").text
+    ledger(db, kind="revenue", category="other", vendor="Store", item="sale", amount_usd=40, source="notes")
     c = ctx(world, readings)
-    rows = c["proj_rows"] + [c["none_row"]]
-    t = c["proj_total"]
-    assert col(rows, "month") == pytest.approx(t["month"]["usd"]) == pytest.approx(29)
-    assert col(rows, "todate") == pytest.approx(t["todate"]["usd"]) == pytest.approx(129)
-    cash = sum(r["cash"] or 0 for r in rows) + c["shared_cash"]
-    assert cash == pytest.approx(t["cash"]) == pytest.approx(c["kpis"]["cash"]["usd"])
-    assert sum(r["committed"]["usd"] for r in rows if r["committed"]) == pytest.approx(t["committed"]["usd"])
-    assert c["none_row"]["todate"]["usd"] == 3
-    assert c["none_row"]["todate"]["href"] == "/list?project=none&costed=1&state=done"
-    assert [r["key"] for r in c["proj_rows"]][:3] == ["beta", "alpha", "delta"]  # by to-date spend
-    assert "omega" not in [r["key"] for r in c["proj_rows"]]
+    assert c["kpis"]["revenue"]["usd"] == 40
+    assert c["kpis"]["cash"]["lines"] == 3  # revenue is not cash out
+    html = client.get("/finance").text
+    assert "Revenue" in html and "$40.00" in html
 
 
-def test_per_row_uses_the_to_date_period(world, readings):
-    c = ctx(world, readings)
-    beta = next(r for r in c["proj_rows"] if r["key"] == "beta")
-    # to date: 104 over 2 rows with a cost, out of 2 done rows (not the December 4 over 1 row)
-    assert beta["per_row"]["usd"] == pytest.approx(52) and (beta["per_row"]["nc"], beta["per_row"]["n"]) == (2, 2)
-    assert beta["month"]["usd"] == pytest.approx(4)
-
-
-def test_lanes_and_not_measured(world, readings):
-    c = ctx(world, readings)
-    lanes = {r["lane"]: r for r in c["lane_rows"]}
-    assert [r["lane"] for r in c["lane_rows"]][:3] == ["Claude Code Opus", "Claude Code Sonnet", "Local Qwen"]
-    opus = lanes["Claude Code Opus"]
-    assert opus["todate"]["usd"] == pytest.approx(118) and opus["month"]["usd"] == 18
-    for name in ("alpha main (Opus)", "alpha subagent (Opus)"):
-        assert lanes[name]["per_row"]["usd"] is None and lanes[name]["per_row"]["unmeasured"]
-    assert lanes["alpha main (Opus)"]["per_row"]["have"] == 100  # its one done row has a cost
-    for r in c["lane_rows"]:
-        assert r["unmeasured"] == (r["lane"] in ("alpha main (Opus)", "alpha subagent (Opus)"))
-    # cash: the subscription over the Claude lanes by December metered share (Opus 18, Sonnet 9, main 2 of 29)
-    assert lanes["Claude Code Opus"]["cash"] == pytest.approx(100 * 18 / 29 + 0)
-    assert lanes["Local Qwen"]["cash"] == pytest.approx(0.17 * 74.4)
-    assert sum(r["cash"] or 0 for r in c["lane_rows"]) + c["no_lane_cash"] == pytest.approx(c["lane_total"]["cash"])
-    assert c["no_lane_cash"] == pytest.approx(1)  # the domain
-    assert col(c["lane_rows"], "month") == pytest.approx(29) and col(c["lane_rows"], "todate") == pytest.approx(129)
-
-
-def test_other_projects_counts_only_projects_with_spend(world, readings):
-    c = ctx(world, readings)
-    legend = c["charts"]["project_legend"]
-    # spending projects: beta, alpha, delta, e1..e5 and the null project -> 5 named + Other (e3, e4, e5) + No project
-    assert [s["label"] for s in legend] == ["Beta", "Alpha", "Delta", "E1", "E2", "Other projects (3)", "No project"]
+# ---------------------------------------------------------------- chart & switch
+def test_one_chart_by_project_and_by_model(world, readings):
+    proj_ctx = ctx(world, readings)
+    assert proj_ctx["by"] == "project"
+    assert proj_ctx["switch"] == {
+        "by": "project",
+        "project_href": "/finance",
+        "model_href": "/finance?by=model",
+    }
+    assert proj_ctx["chart"]["desktop"]["has_quota"] is False
+    assert proj_ctx["chart"]["desktop"]["line"] == ""
+    assert proj_ctx["chart"]["desktop"]["bands"] == []
+    assert proj_ctx["chart"]["phone"]["has_quota"] is False
+    legend = proj_ctx["chart"]["legend"]
+    # 4-week window (Nov 30..Dec 17): beta ($104), alpha ($15), delta ($2), e1..e5 ($1), None ($3)
+    assert [s["label"] for s in legend] == [
+        "Beta", "Alpha", "Delta", "E1", "E2", "Other projects (3)", "No project"
+    ]
+    assert "Other projects (3)" in [s["label"] for s in legend]
+    assert "No project" in [s["label"] for s in legend]
     named = [s["colour"] for s in legend if s["key"] not in ("other", "none")]
     assert len(set(named)) == len(named)  # no two series share a colour
 
+    model_ctx = ctx(world, readings, by="model")
+    assert model_ctx["by"] == "model"
+    assert [s["key"] for s in model_ctx["chart"]["legend"]] == [
+        "Claude Code Opus", "Claude Code Sonnet", "alpha main (Opus)"
+    ]
+    assert model_ctx["chart"]["desktop"]["bars"]
 
-def test_subset_selection_filters_everything(world, readings):
-    c = ctx(world, readings, ["alpha", "beta"])
-    assert c["none_row"] is None
-    assert [r["key"] for r in c["proj_rows"]] == ["beta", "alpha"]
-    assert c["proj_total"]["name"] == "Selected projects"
-    assert c["proj_total"]["month"]["usd"] == pytest.approx(19)
-    assert c["proj_total"]["todate"]["usd"] == pytest.approx(119)
-    assert c["shared_cash"] == pytest.approx(100 + 0.17 * 74.4)  # shared stays, not split by project
-    assert c["proj_total"]["cash"] == pytest.approx(1)
-    for f in c["figures"]:  # every link carries the selection (or one project of it)
+    # anything other than "model" is treated as "project"
+    assert ctx(world, readings, by="other")["by"] == "project"
+
+
+def test_subset_selection_filters_chart_and_projects_and_keeps_by(world, readings):
+    c = ctx(world, readings, ["alpha", "beta"], by="model")
+    assert c["switch"]["project_href"] == "/finance?project=alpha%2Cbeta"
+    assert c["switch"]["model_href"] == "/finance?project=alpha%2Cbeta&by=model"
+    assert [r["key"] for r in c["proj_top"]] == ["alpha", "beta"]
+    assert c["proj_rest"] == []
+    assert sum(r["usd"] for r in c["proj_top"]) == pytest.approx(19.0)
+    for f in c["figures"]:
         keys = set(parse_qs(urlparse(f["href"]).query).get("project", [""])[0].split(","))
         assert keys and keys <= {"alpha", "beta"}, f["href"]
-    assert "e1" not in [s["key"] for s in c["charts"]["project_legend"]]
+
+    c_proj = ctx(world, readings, ["alpha", "beta"])
+    assert [s["key"] for s in c_proj["chart"]["legend"]] == ["beta", "alpha"]
 
 
-def test_ledger_lines_and_hardware_pending(db, world, readings):
+# ---------------------------------------------------------------- Projects: 8 lines + 1 closed line
+def test_projects_eight_lines_plus_closed_rest(world, readings):
     c = ctx(world, readings)
-    assert c["hardware_pending"] is True and c["ledger_lines"] == 3
-    basis = {r["item"]: r["basis"] for r in c["ledger"]}
-    assert basis["Claude Max"] == "$100.00 / month" and basis["power"].startswith("$0.17 per kWh, 74 kWh")
-    ledger(db, item="nas", category="hardware", amount_usd=360, cadence="once", spread_months=36)
+    all_proj = c["proj_top"] + c["proj_rest"]
+    # 9 projects have December spend: alpha ($15), beta ($4), None ($3), delta ($2), e1..e5 ($1 each)
+    assert len(c["proj_top"]) == 8
+    assert len(c["proj_rest"]) == 1
+    assert c["proj_top"][0]["key"] == "alpha"
+    assert c["proj_top"][0]["usd"] == pytest.approx(15.0)
+    assert c["proj_top"][0]["per_task"] == pytest.approx(7.5)  # Dec only: $15 over 2 tasks
+    assert c["proj_top"][0]["bar_pct"] == pytest.approx(100.0)
+    beta = next(r for r in c["proj_top"] if r["key"] == "beta")
+    # Same period rule: beta's December spend is $4 over 1 task (not $104 to date)
+    assert beta["usd"] == pytest.approx(4.0) and beta["per_task"] == pytest.approx(4.0)
+    assert sum(r["usd"] for r in all_proj) == pytest.approx(c["kpis"]["metered"]["usd"]) == pytest.approx(29.0)
+    assert sum(r["usd"] for r in c["proj_top"]) + c["proj_rest_usd"] == pytest.approx(29.0)
+    assert "omega" not in [r["key"] for r in all_proj]
+    assert "gamma" not in [r["key"] for r in all_proj]
+
+
+# ---------------------------------------------------------------- What I pay a month (3 closed groups)
+def test_ledger_three_groups_by_kind_add_up_to_cash_total(db, world, readings):
+    # Add an item whose name looks like another group to verify grouping is by category/cadence, not item name.
+    ledger(db, item="UPS battery subscription", category="subscription", amount_usd=5, source="hosting invoice")
+    ledger(db, item="Claude hardware box", category="hardware", amount_usd=360, cadence="once", spread_months=36,
+           source="parts receipt")
+    ledger(db, item="Google Play registration", category="account", amount_usd=36, cadence="once", spread_months=36,
+           source="store receipt")
     c = ctx(world, readings)
-    assert c["hardware_pending"] is False
-    assert next(r for r in c["ledger"] if r["item"] == "nas")["usd"] == pytest.approx(10)
+    groups = {g["key"]: g for g in c["ledger_groups"]}
+    assert list(groups) == ["subscriptions", "hardware", "power"]
+    assert [i["item"] for i in groups["subscriptions"]["items"]] == [
+        "Claude Max", "UPS battery subscription", "a.com", "Google Play registration"
+    ]
+    assert [i["item"] for i in groups["hardware"]["items"]] == ["Claude hardware box"]
+    assert [i["item"] for i in groups["power"]["items"]] == ["power"]
+    assert groups["subscriptions"]["usd"] == pytest.approx(100 + 5 + 1 + 1)
+    assert groups["hardware"]["usd"] == pytest.approx(10)
+    assert groups["power"]["usd"] == pytest.approx(0.17 * 74.4)
+    assert sum(g["usd"] for g in c["ledger_groups"]) == pytest.approx(c["kpis"]["cash"]["usd"])
+    # Every item keeps its source
+    for g in c["ledger_groups"]:
+        for item in g["items"]:
+            assert item["source"]
+
+
+def test_ledger_hardware_pending_when_empty(world, readings):
+    c = ctx(world, readings)
+    assert c["hardware_pending"] is True
+    hw = next(g for g in c["ledger_groups"] if g["key"] == "hardware")
+    assert hw["usd"] == 0 and hw["sub"] == "import pending"
+    assert sum(g["usd"] for g in c["ledger_groups"]) == pytest.approx(c["kpis"]["cash"]["usd"])
 
 
 # ---------------------------------------------------------------- drill-down counts
@@ -235,35 +243,25 @@ def list_count(db, href):
     return counts[q.get("state", "all")]
 
 
-@pytest.mark.parametrize("sel", [None, ["alpha", "beta"], ["e1"]])
-def test_every_link_lists_the_rows_it_sums(world, readings, sel):
-    c = ctx(world, readings, sel)
+@pytest.mark.parametrize(("sel", "by"), [(None, None), (None, "model"), (["alpha", "beta"], None),
+                                        (["alpha", "beta"], "model"), (["e1"], None)])
+def test_every_link_lists_the_rows_it_sums(world, readings, sel, by):
+    c = ctx(world, readings, sel, by=by)
     assert c["figures"], "no links"
     for fig in c["figures"]:
         assert list_count(world, fig["href"]) == fig["rows"], fig["href"]
-    # every bar segment and phone bar is among them
     hrefs = {f["href"] for f in c["figures"]}
-    for chart in ("project", "lane"):
-        bars = [b for b in c["charts"][chart]["bars"] if b["href"]]
+    for key in ("desktop", "phone"):
+        bars = [b for b in c["chart"][key]["bars"] if b["href"]]
         assert bars and all(b["href"] in hrefs for b in bars)
-    assert all(b["href"] in hrefs for b in c["phone"]["lanes"] + c["phone"]["projects"] if b["href"])
-    if sel is None:  # the "No project" segment now has a link via project=none
-        assert all(b["href"] is not None for b in c["charts"]["project"]["bars"])
-    for r in c["proj_rows"] + c["lane_rows"] + [c["proj_total"], c["lane_total"]]:
-        for key in ("month", "todate"):
-            assert (r[key]["href"] is None) == (r[key]["usd"] is None)
 
 
 def test_link_forms(world, readings):
     c = ctx(world, readings)
-    alpha = next(r for r in c["proj_rows"] if r["key"] == "alpha")
-    assert alpha["month"]["href"] == "/list?project=alpha&costed=1&done_month=2026-12"
-    assert alpha["todate"]["href"] == "/list?project=alpha&costed=1&state=done"
-    assert alpha["committed"]["href"] == "/list?project=alpha&routable=1"
-    opus = next(r for r in c["lane_rows"] if r["lane"] == "Claude Code Opus")
-    assert opus["todate"]["href"] == "/list?lane=Claude+Code+Opus&costed=1&state=done"
-    qwen = next(r for r in c["lane_rows"] if r["lane"] == "Local Qwen")
-    assert qwen["committed"]["href"] == "/list?likely=Local+Qwen&routable=1" and qwen["committed"]["rows"] == 1
+    alpha = next(r for r in c["proj_top"] if r["key"] == "alpha")
+    assert alpha["amount"]["href"] == "/list?project=alpha&costed=1&done_month=2026-12"
+    none_p = next(r for r in c["proj_top"] if r["key"] is None)
+    assert none_p["amount"]["href"] == "/list?project=none&costed=1&done_month=2026-12"
 
 
 # ---------------------------------------------------------------- chart helpers
@@ -273,11 +271,11 @@ def test_helpers():
     assert finance_view.fmt_money(None) == "–" and finance_view.fmt_money(138.4, True) == "$138"
     assert finance_view.eastern_month(east(2026, 12, 31, 23)).days == 31
     series = finance_view.project_series({"a": 5, "b": 4, "c": 3, "d": 0, None: 0}, {}, top_n=2, colour_of=lambda k: 1)
-    assert [s["label"] for s in series] == ["a", "b", "Other projects (1)"]  # d has no spend, so it is not counted
-    assert len({s["colour"] for s in series}) == 3  # both wanted slot 1; the second moved
+    assert [s["label"] for s in series] == ["a", "b", "Other projects (1)"]
+    assert len({s["colour"] for s in series}) == 3
 
 
-# ---------------------------------------------------------------- the page
+# ---------------------------------------------------------------- the page & /api/usage
 @pytest.fixture
 def client(world, readings, tmp_path, monkeypatch):
     monkeypatch.setenv("TASKDESK_CONFIG_DIR", str(tmp_path))
@@ -287,20 +285,44 @@ def client(world, readings, tmp_path, monkeypatch):
     return TestClient(app)
 
 
-def test_page_renders(client):
+def test_page_renders_and_old_sections_are_gone(client):
     page = client.get("/finance")
     assert page.status_code == 200, page.text
     html = page.text
-    for label in ("Cash out, December", "Metered, December", "Metered ÷ cash", "Claude Max, 7-day window", "Revenue",
-                  "Metered dollars by day and project", "The same dollars by lane", "How this is computed",
-                  "Hardware, 3-year spread", "All projects, simulated together"):
+    for label in ("Cash out, December", "Metered, December", "worth of quota used at API prices, not paid",
+                  "times the cash", "Where the quota went", "by project", "by model",
+                  "Projects", "1 more project", "What I pay a month",
+                  "Subscriptions and accounts", "Hardware", "Power",
+                  "billing receipt", "registrar", "utility tariff", "How this is computed"):
         assert label in html, label
-    assert "being built" not in html
+    for gone in ("Metered ÷ cash", "Claude Max, 7-day window", "The same dollars by lane", "Ways of working",
+                 "Per quota window", "Cash ledger", "qline", "qax", "being built"):
+        assert gone not in html, gone
     assert "/static/css/finance_spend.css" in html
-    assert "Other projects (3)" in html and 'colgroup' in html
-    assert len(re.findall(r"<colgroup>", html)) >= 3
-    sub = client.get("/finance?project=alpha&project=beta")
-    assert sub.status_code == 200 and "Selected projects" in sub.text and "No project</span>" not in sub.text
+    assert "<details class=\"sp-grp\"" in html
+    assert "<details class=\"sp-grp\" open" not in html
+    assert "<details class=\"sp-rest\"" in html
+    assert "<details class=\"sp-rest\" open" not in html
+
+    by_model = client.get("/finance?by=model")
+    assert by_model.status_code == 200
+    assert '<a href="/finance?by=model" data-text="by model" aria-current="page">' in by_model.text
+    assert '<input type="hidden" name="by" value="model">' in by_model.text
+
+    sub = client.get("/finance?project=alpha&project=beta&by=model")
+    assert sub.status_code == 200
+    assert "Alpha" in sub.text and "Beta" in sub.text
+    assert "more project" not in sub.text
+    assert 'href="/finance?project=alpha%2Cbeta"' in sub.text
+
+
+def test_subscriptions_helper_stays_for_api_usage(world, client, monkeypatch):
+    monkeypatch.setattr(quota, "quota_history", lambda *a, **kw: quota.QuotaHistory())
+    subs = finance_usage.subscriptions(FinanceStore(world), NOW.date())
+    assert subs["total"] == pytest.approx(100.0)
+    resp = client.get("/api/usage")
+    assert resp.status_code == 200
+    assert resp.json()["subscriptions_month_usd"] == pytest.approx(100.0)
 
 
 def test_css_has_no_hex_colours():

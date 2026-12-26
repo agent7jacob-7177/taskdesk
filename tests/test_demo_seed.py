@@ -223,7 +223,7 @@ def test_screen_has_no_empty_state(client, template):
     ("/task/{task}/attachments", ["Offline sync plan", "Sync test run", "Download"]),
     ("/notes/project/{project}", ["Testers asked for a way to print"]),
     ("/calendar/agenda", ["Overdue", "Release status report"]),
-    ("/scheduled", ["the host is asleep", "2 failed in a row", "Calendar · Agenda"]),
+    ("/scheduled", ["the host is asleep", "2 failed in a row", "Agenda"]),
     ("/finance/risk", ["Before Dec 14", "After Dec 14"]),
     ("/finance/paths", ["route-S-local", "apply sets label"]),
 ])
