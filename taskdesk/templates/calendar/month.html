@@ -1,43 +1,65 @@
-{# Calendar, Month view (task 1564; docs/CALENDAR.md). Context from views/calendar.month_context. Links only, no forms. #}
+{# Calendar, Month view (docs/CALENDAR.md, docs/PAGES.md). Context from views/calendar.month_context. Links only, no forms. #}
 {% extends "base.html" %}
 {% block title %}Calendar{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/calendar.css"><script src="/static/js/calendar.js" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css">{% endblock %}
 {% block content %}
 <div class="cal">
 {% include "calendar/_head.html" %}
+{% include "calendar/_today.html" %}
 
-<section class="card mwrap" aria-label="{{ range }}">
+{% if next_days %}
+<div class="cal-next7" aria-label="Next 7 days">
+  {% for nd in next_days %}
+  <section class="cal-daycard">
+    <div class="cal-dch">
+      <a href="{{ nd.href }}">{{ nd.label }}</a>
+      {% if nd.jobs_text %}<span>{{ nd.jobs_text }}</span>{% endif %}
+    </div>
+    {% for e in nd.entries %}
+    {% if e.href %}<a class="ct-row" href="{{ e.href }}">{% else %}<div class="ct-row">{% endif %}<time>{{ e.time }}</time><span class="x">{{ e.text }}{% if e.sub %}<small class="ct-note">{{ e.sub }}</small>{% endif %}</span>{% if e.href %}</a>{% else %}</div>{% endif %}
+    {% else %}
+    <p class="ct-empty">Nothing planned</p>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="mwrap" aria-label="{{ range }}">
   <div class="mgrid">
     {% for d in weekdays %}<div class="mh">{{ d }}</div>{% endfor %}
-    <div class="mh wkh">Week</div>
-    {% for w in weeks %}
-    <div class="mweek">
-    {% for c in w.cells %}
-    <div class="mc {{ c.kind }}{{ ' out' if c.out }}{{ ' blank' if not (c.n or c.chips or c.live or c.jobline) }}" data-date="{{ c.iso }}">
+    {% for row in weeks %}
+    {% for c in row %}
+    <div class="mc {{ c.kind }}{{ ' out' if c.out }}" data-date="{{ c.iso }}">
       {% if c.heat %}<div class="heat" style="--h:{{ c.heat }}%"></div>{% endif %}
-      <a class="dn" href="{{ c.href }}" title="Open the day"><span class="dw">{{ c.dow }} </span>{{ c.label }}</a>
-      {% if c.n is not none %}
-      <div class="n">{% if c.n %}<a href="{{ c.count_href }}" title="List the {{ c.n }} finished that day">{{ c.n }}</a>{% else %}0{% endif %}<small> {{ "done so far" if c.kind == "today" else "done" }}</small></div>
-      {% if c.segments %}<div class="lb">{% for s in c.segments %}<a href="{{ s.href }}" title="{{ s.title }}" style="flex:{{ s.n }};background:var(--pcs-{{ s.colour }})"></a>{% endfor %}</div>{% endif %}
-      {% if c.top %}<div class="tp">{{ c.top }}</div>{% endif %}
-      {% endif %}
-      {% if c.live %}<div class="live"><i></i>{{ c.live.running }} running · {{ c.live.queued }} queued</div>{% endif %}
-      {% for ch in c.chips %}{% if ch.href %}<a class="cchip {{ ch.css }}" href="{{ ch.href }}" title="{{ ch.text }}">{% else %}<span class="cchip {{ ch.css }}" title="{{ ch.text }}">{% endif %}<span class="ct"><b>{{ ch.glyph }}</b><span class="mono">{{ ch.time }}</span> {{ ch.text }}</span>{% if ch.href %}</a>{% else %}</span>{% endif %}{% endfor %}
+      <div class="mc-h">
+        <a class="dn" href="{{ c.href }}" title="Open the day"><span class="mmon">{{ c.mon }}</span>{{ c.day_num }}{% if c.kind == "today" %}<span class="today-tag"> · Today</span>{% endif %}</a>
+        {% if c.kind == "past" and c.n is not none %}
+          {% if c.n %}<a class="mc-cnt{{ ' best' if c.is_best }}" href="{{ c.count_href }}" title="List the {{ c.n }} finished that day">{{ c.n }} done{% if c.is_best %}, {{ best_label }}{% endif %}</a>
+          {% else %}<span class="mc-cnt">0 done</span>{% endif %}
+        {% elif c.kind == "today" and c.today_summary %}
+          <span class="mc-cnt">{{ c.today_summary }}</span>
+        {% elif c.kind == "future" and c.jobs_text %}
+          <span class="mc-cnt">{{ c.jobs_text }}</span>
+        {% endif %}
+      </div>
+      {% if c.segments %}<div class="lb">{% for s in c.segments %}<a href="{{ s.href }}" title="{{ s.title }}" style="flex:{{ s.n }};background:var(--g-{{ s.colour }})"></a>{% endfor %}</div>{% endif %}
+      {% for ch in c.chips %}
+      {% if ch.href %}<a class="cchip {{ ch.css }}" href="{{ ch.href }}" title="{{ ch.text }}">{% else %}<span class="cchip {{ ch.css }}" title="{{ ch.text }}">{% endif %}<span class="ct"><b>{{ ch.cell_time }}</b> {{ ch.text }}</span>{% if ch.href %}</a>{% else %}</span>{% endif %}
+      {% endfor %}
       {% if c.more %}<a class="more" href="{{ c.href }}">+{{ c.more }} more</a>{% endif %}
       {% if c.jobline %}<div class="bg">{{ c.jobline }}</div>{% endif %}
     </div>
     {% endfor %}
-    <a class="wk {{ w.kind }}" href="{{ w.href }}" title="Open the week">{% if w.show %}<b>{{ w.big }}</b> {{ w.text }}{% if w.extra %} <br>{{ w.extra }}{% endif %}{% endif %}</a>
-    </div>
     {% endfor %}
   </div>
   <div class="leg">
-    <span>Lane colours in the bar under each count:</span>
-    {% for l in legend_lanes %}<span title="{{ l.key }}"><i style="background:var(--pcs-{{ l.colour }})"></i>{{ l.label }}</span>{% endfor %}
-    <span class="grow"></span>
-    <span>Cell shade = tasks finished that day
-      {%- if has_jobs_hidden %} · nightly backups and the ~{{ high_runs }} daily timer runs are hidden (toggle “Jobs: every run”){% endif %}
-      {%- if stale %} · quota data unavailable{% endif %}</span>
+    {% for l in legend_lanes %}<span title="{{ l.key }}"><i style="background:var(--g-{{ l.colour }})"></i>{{ l.label }}</span>{% endfor %}
+    <span>Stronger colour = more finished</span>
+    <span><i class="s-todo" style="background:var(--c)"></i>starts</span>
+    <span><i class="s-prob" style="background:var(--c)"></i>due</span>
+    <span><i class="s-hold" style="background:var(--c)"></i>quota resets</span>
+    {% if stale %}<span>quota data unavailable</span>{% endif %}
   </div>
 </section>
 </div>

@@ -635,7 +635,7 @@ with sync_playwright() as p:
             boxes[name] = cp.locator(".cviews").bounding_box()
             cp.screenshot(path=OUT + f"/walk_calendar_{dev}_{name}.png", full_page=True)
             if dev == "desktop" and name in ("month", "week"):  # weeks run Sunday to Saturday (task 1622)
-                sel = ".mh:not(.wkh)" if name == "month" else ".tl-ax .tl-tk"
+                sel = ".mh" if name == "month" else ".tl-ax .tl-tk"
                 days = cp.evaluate(f"[...document.querySelectorAll('{sel}')].map(e => e.textContent.trim().slice(0, 3))")
                 check(f"calendar desktop {name}: weeks run Sunday to Saturday",
                       days == ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], days)
@@ -670,26 +670,30 @@ with sync_playwright() as p:
     ag = cp.evaluate("[document.querySelector('.tlcard').getBoundingClientRect().bottom, document.querySelector('.agenda').getBoundingClientRect().top]")
     check("calendar phone day: agenda below the timeline", ag[1] >= ag[0] - 1, ag)
 
-    # phone month: week groups, each headed by its total; every day kept; today highlighted
+    # phone month: Today strip, 7-day cards, then compact 7-column month grid with numbers only
     cp.goto(BASE + "/calendar"); cp.wait_for_timeout(600)
-    grp = cp.evaluate("""[...document.querySelectorAll('.mweek')].map(w => ({
-        days: w.querySelectorAll('.mc').length, total: w.querySelector('.wk').innerText.trim(),
-        headFirst: w.firstElementChild === w.querySelector('.wk') || w.querySelector('.wk').getBoundingClientRect().top <= w.querySelector('.mc').getBoundingClientRect().top,
-        shown: getComputedStyle(w.querySelector('.wk')).display !== 'none'}))""")
-    check("calendar phone month: week groups of 7 days", len(grp) in (4, 5, 6) and all(g["days"] == 7 for g in grp), grp)
-    check("calendar phone month: each week headed by its total, no orphan total lines",
-          all(g["headFirst"] and g["shown"] and re.match(r"^\d+ (done|dated)", g["total"]) for g in grp), grp)
-    check("calendar phone month: every day visible",
-          cp.evaluate("[...document.querySelectorAll('.mc')].every(e => e.getBoundingClientRect().height > 0)"))
+    order = cp.evaluate("""[
+        document.querySelector('.ctoday').getBoundingClientRect().bottom,
+        document.querySelector('.cal-next7').getBoundingClientRect().top,
+        document.querySelector('.cal-next7').getBoundingClientRect().bottom,
+        document.querySelector('.mgrid').getBoundingClientRect().top,
+    ]""")
+    check("calendar phone month: Today strip, then 7-day cards, then month grid",
+          order[0] <= order[1] + 1 and order[2] <= order[3] + 1 and cp.locator(".cal-daycard").count() == 7, order)
+    check("calendar phone month: every day visible as a compact number",
+          cp.evaluate("[...document.querySelectorAll('.mc')].every(e => e.getBoundingClientRect().height > 0)"
+                      " && [...document.querySelectorAll('.mc .mc-cnt, .mc .cchip')].every(e => getComputedStyle(e).display === 'none')"))
     check("calendar phone month: today highlighted",
           cp.evaluate("(() => { const t = document.querySelector('.mc.today'); return !!t && getComputedStyle(t).outlineWidth === '2px'; })()"))
-    clamp = cp.evaluate("[...document.querySelectorAll('.cchip .ct')].every(e => getComputedStyle(e).webkitLineClamp === '2')")
-    check("calendar phone month: chip text clamped to 2 lines", clamp)
     cp.close()
 
-    # desktop month with every run counted: the job line is in the flow below the chips, not on top of them
+    # desktop month: Today strip, Show menu, and every-run job line in the flow
     cp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
     cp.goto(BASE + "/calendar?show=done,running,plan,due,notable,every,quota"); cp.wait_for_timeout(600)
+    check("calendar desktop month: Show menu marks non-default count",
+          cp.locator(".showmenu summary").inner_text().strip() == "Show · 1")
+    clamp = cp.evaluate("[...document.querySelectorAll('.cchip .ct')].every(e => getComputedStyle(e).webkitLineClamp === '3')")
+    check("calendar desktop month: chip text clamped to 3 lines", clamp)
     # the live data may have no job line (no timer runs known), so a line is added to a cell with chips and measured
     ov = cp.evaluate("""(() => {
         const c = [...document.querySelectorAll('.mc.future')].find(x => x.querySelector('.cchip'));
@@ -706,10 +710,10 @@ with sync_playwright() as p:
     prev = cal_today.replace(day=1) - dt.timedelta(days=1)
     cp.goto(BASE + f"/calendar/month/{prev:%Y-%m}"); cp.wait_for_timeout(600)
     # Not nth(3) blindly: tracking began on Nov 28, so last month can have fewer than four counted days.
-    links = cp.locator(".mc.past:not(.out) .n a")
+    links = cp.locator(".mc.past:not(.out) a.mc-cnt")
     assert links.count(), "no counted past day in last month's calendar"
     a = links.nth(min(3, links.count() - 1))
-    n_cal, href = int(a.inner_text()), a.get_attribute("href")
+    n_cal, href = int(re.match(r"(\d+)", a.inner_text()).group(1)), a.get_attribute("href")
     cp.goto(BASE + href); cp.wait_for_timeout(1200)
     check("calendar past day: count = /list total it links to", list_total(cp) == n_cal, (n_cal, list_total(cp), href))
     cp.close()
