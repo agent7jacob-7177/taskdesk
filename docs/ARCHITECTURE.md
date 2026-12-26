@@ -214,8 +214,8 @@ class Database:
     def release_preview(self, task_id: int) -> list[dict]
         # rows waiting on task_id: {id, title, assignee, kind, will_release, still_waiting_on[], dispatcher_starts}
 
-    def lane_pauses(self, agent_keys: list[str] | None = None) -> list[dict]
-        # active lane pauses: {agent, paused_until, reason}; filterable by agent_keys
+    def lane_pauses(self) -> list[dict]
+        # active lane pauses: {agent, paused_until (None = until resumed), reason}
 
     # writes: thin wrappers over the SQL functions, actor = settings.actor
     def create(self, fields: dict) -> int
