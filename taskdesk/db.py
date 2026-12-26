@@ -306,6 +306,8 @@ class Database:
     def _configure(self, conn: psycopg.Connection) -> None:
         conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(self.settings.schema)))
         conn.execute("SET statement_timeout = '10s'")
+        # Short queries over views with high planner estimates otherwise trigger ~700 ms of JIT compilation.
+        conn.execute("SET jit = off")
 
     def close(self) -> None:
         self.pool.close()
@@ -435,6 +437,15 @@ class Database:
             "SELECT (SELECT count(*) FROM agent_task_dash WHERE state = ANY(%s))"
             " + (SELECT count(*) FROM agent_notes WHERE kind = 'ask' AND state = 'question') AS n",
             (list(self.reg.owner_states),))[0]["n"]
+
+    def done_count(self, days: int = 7) -> int:
+        """Done tasks in the last *days*, using the same _where rule as board()."""
+        where, params = self._where(Filters(), (
+            sql.SQL("d.state = 'done'"),
+            sql.SQL("d.updated_at >= now() - make_interval(days => %s)"),
+        ))
+        query = sql.SQL("SELECT count(*) AS n FROM agent_task_dash d{}").format(where)
+        return self._all(query, [*params, days])[0]["n"]
 
     def week_flow(self, days: int = 7, project: str | None = None) -> list[dict]:
         """Tasks worked on in the last *days* (task 976, Graph tab): created, or any state change.
