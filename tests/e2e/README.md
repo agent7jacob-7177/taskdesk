@@ -55,15 +55,17 @@ one of them, which reads as "only in new". A build from before `preview.py` has 
 
 # Browser walk
 
-`walk.py` and `walk_notes.py` drive the real app in Chromium and check each step against the database. CI runs both on
-made-up data for every pull request and push to main (job `e2e` in `ci.yml`). They are not part of the local gate.
+`walk.py`, `walk_notes.py`, `walk_wiki.py` and `walk_auth.py` (the last two have their own sections below) drive the
+real app in Chromium and check what it shows against the database. CI runs all four on made-up data for every pull
+request and push to main (job `e2e` in `ci.yml`). They are not part of the local gate.
 
 ## On made-up data (CI)
 
 `run_ci.sh` takes `E2E_DSN`, an empty database of a throwaway PostgreSQL on a loopback port, and has no default. It
 loads `db/seed/demo/` and `seed.sql`, makes `preview.py`'s wiki and Prometheus, starts `devapp.py` on a free port and
-runs both walks on the schema `public` of that database. It exits 1 when a check fails, when `walk.py` skips a part or
-when the app logs a Traceback, and then prints the app log. CI uploads the screenshots only when the job fails.
+runs the walks on the schema `public` of that database: `walk_wiki.py` on an app of its own with `wiki_fixture/wiki`,
+`walk_auth.py` with a password made for the run. It exits 1 when a check fails, when a walk skips a part or when an app
+logs a Traceback, and then prints the app log. CI uploads the screenshots only when the job fails.
 
 To run it here the way CI does (PostgreSQL 18 binaries, or Docker):
 
@@ -149,6 +151,32 @@ Steps of `walk_notes.py` (35 checks): projects card to the project page (no Edit
 Ctrl+Enter, edit, delete, the main agent's question on the owner's note answered by editing, the Ingested tray, a task chip,
 Read again, a project-level agent question answered from the Answer box at the top of the notes (the "N questions
 for you" heading and the Board badge update), a comment in the task panel, phone width, unknown project.
+
+## Wiki and task search walk
+
+`walk_wiki.py` needs the app on the demo data plus `seed.sql` in a throwaway database (schema `public`), with
+`wiki_fixture/wiki` as its wiki folder. Not a copy of that folder: the traversal checks ask for `outside.md` and
+`outside.svg`, which lie next to it. `TASKDESK_QMD_URL` points at a closed port, so that search scans the files and no
+real search server answers.
+
+```sh
+DSN="postgresql://...throwaway..."   # an empty database: never service=agent_db
+python3 db/apply.py --dsn "$DSN" --fresh --seed db/seed/demo      # uv run python if psycopg is not installed
+psql -X -v ON_ERROR_STOP=1 -d "$DSN" -f tests/e2e/seed.sql
+TASKDESK_DSN="$DSN" TASKDESK_SCHEMA=public TASKDESK_WIKI_DIR="$PWD/tests/e2e/wiki_fixture/wiki" \
+  TASKDESK_QMD_URL=http://127.0.0.1:9/mcp uv run uvicorn --app-dir tests/e2e devapp:app --host 127.0.0.1 --port 8799 &
+WALK_DSN="$DSN" WALK_SCHEMA=public uv run --with playwright python tests/e2e/walk_wiki.py "$(mktemp -d)"
+```
+
+It takes `--desktop` and `--phone` as the other walks do, and exits 0 only when every check passed. It covers:
+
+1. the Wiki index, a folder, a page with headings, a code block and a table, an internal link and Back, an image and a
+   file link through `/wiki-file`;
+2. `/wiki/search`: a known page found and opened, an empty search, a search without a match;
+3. the task search of the search box (Ctrl+K; the search button on a phone): a known task found and opened. There is
+   no `/tasks/search` page and no dependency picker, as Task Desk does not create tasks;
+4. `../` (also percent-encoded) under `/wiki/` and `/wiki-file/` answers 404;
+5. phone window: no horizontal overflow, no script errors.
 
 ## Switchover probe
 
