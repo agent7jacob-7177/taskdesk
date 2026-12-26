@@ -30,6 +30,10 @@ def _is_executable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
 
 
+def _has_pg_binaries(bin_dir: Path) -> bool:
+    return all(_is_executable(bin_dir / name) for name in ("initdb", "pg_ctl", "postgres"))
+
+
 def _parse_version(text: str) -> tuple[int, ...] | None:
     if not re.fullmatch(r"\d+(?:\.\d+)*", text):
         return None
@@ -44,10 +48,13 @@ def find_pg_binaries(
 ) -> tuple[Path, Path]:
     """Locate ``initdb`` and ``pg_ctl`` (PATH, then /usr/lib/postgresql/*/bin 16+, then Homebrew)."""
     search_path = os.environ.get("PATH") if path_env is None else path_env
-    initdb = shutil.which("initdb", path=search_path)
-    pg_ctl = shutil.which("pg_ctl", path=search_path)
-    if initdb and pg_ctl:
-        return Path(initdb), Path(pg_ctl)
+    if search_path:
+        for entry in search_path.split(os.pathsep):
+            if not entry:
+                continue
+            bin_dir = Path(entry).resolve()
+            if _has_pg_binaries(bin_dir):
+                return bin_dir / "initdb", bin_dir / "pg_ctl"
 
     candidates: list[tuple[tuple[int, ...], Path]] = []
     if linux_root.is_dir():
@@ -63,10 +70,8 @@ def find_pg_binaries(
                     candidates.append((ver, entry / "bin"))
 
     for _ver, bin_dir in sorted(candidates, key=lambda item: item[0], reverse=True):
-        cand_initdb = bin_dir / "initdb"
-        cand_pg_ctl = bin_dir / "pg_ctl"
-        if _is_executable(cand_initdb) and _is_executable(cand_pg_ctl):
-            return cand_initdb, cand_pg_ctl
+        if _has_pg_binaries(bin_dir):
+            return bin_dir / "initdb", bin_dir / "pg_ctl"
 
     raise PgTempError(MISSING_BINARIES_MSG)
 

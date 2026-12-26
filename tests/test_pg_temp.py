@@ -13,9 +13,9 @@ import pytest
 from taskdesk.pg import inline_service
 
 
-def _make_fake_bin(bin_dir):
+def _make_fake_bin(bin_dir, names=("initdb", "pg_ctl", "postgres")):
     bin_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("initdb", "pg_ctl"):
+    for name in names:
         exe = bin_dir / name
         exe.write_text("#!/bin/sh\nexit 0\n")
         exe.chmod(0o755)
@@ -114,6 +114,50 @@ def test_find_pg_binaries_homebrew_fallback(tmp_path):
     initdb, pg_ctl = pg_temp.find_pg_binaries(path_env="", linux_root=linux_root, homebrew_root=homebrew_root)
     assert initdb == homebrew_root / "postgresql@17" / "bin" / "initdb"
     assert pg_ctl == homebrew_root / "postgresql@17" / "bin" / "pg_ctl"
+
+
+def test_find_pg_binaries_skips_incomplete_path_dir_for_homebrew(tmp_path):
+    incomplete = tmp_path / "path_incomplete"
+    _make_fake_bin(incomplete, names=("initdb", "pg_ctl"))
+    homebrew_root = tmp_path / "homebrew"
+    _make_fake_bin(homebrew_root / "postgresql@18" / "bin")
+
+    initdb, pg_ctl = pg_temp.find_pg_binaries(
+        path_env=str(incomplete),
+        linux_root=tmp_path / "linux",
+        homebrew_root=homebrew_root,
+    )
+    assert initdb == homebrew_root / "postgresql@18" / "bin" / "initdb"
+    assert pg_ctl == homebrew_root / "postgresql@18" / "bin" / "pg_ctl"
+
+
+def test_find_pg_binaries_uses_complete_path_dir(tmp_path):
+    complete = tmp_path / "path_complete"
+    _make_fake_bin(complete)
+
+    initdb, pg_ctl = pg_temp.find_pg_binaries(
+        path_env=str(complete),
+        linux_root=tmp_path / "linux",
+        homebrew_root=tmp_path / "homebrew",
+    )
+    assert initdb == complete / "initdb"
+    assert pg_ctl == complete / "pg_ctl"
+
+
+def test_find_pg_binaries_only_incomplete_dirs_raises(tmp_path):
+    incomplete_path = tmp_path / "path_incomplete"
+    _make_fake_bin(incomplete_path, names=("initdb", "pg_ctl"))
+    linux_root = tmp_path / "linux"
+    _make_fake_bin(linux_root / "18" / "bin", names=("initdb", "pg_ctl"))
+    homebrew_root = tmp_path / "homebrew"
+    _make_fake_bin(homebrew_root / "postgresql@18" / "bin", names=("initdb", "pg_ctl"))
+
+    with pytest.raises(pg_temp.PgTempError, match=r"PostgreSQL 16\+.*PG_TEST_DSN"):
+        pg_temp.find_pg_binaries(
+            path_env=str(incomplete_path),
+            linux_root=linux_root,
+            homebrew_root=homebrew_root,
+        )
 
 
 def test_cleanup_stale_removes_dead_and_keeps_live(tmp_path):
