@@ -12,7 +12,7 @@ from taskdesk.config import Settings
 from taskdesk.db import Database, Filters
 from taskdesk.views.finance import list_href
 
-VIEWS = (("/finance", "Spend", 1593), ("/finance/risk", "Risk", 1594), ("/finance/paths", "Paths", 1595),
+VIEWS = (("/finance", "Spend", 1593), ("/finance/planned", "Planned", 2797),
          ("/finance/efficiency", "Efficiency", 2507))
 
 
@@ -56,10 +56,10 @@ def test_routes_render_with_active_switcher_link(client, db, path, name, task):
     assert page.status_code == 200, page.text
     html = page.text
     assert "<h1>Finance</h1>" in html
-    assert "This view is being built" not in html  # all three views are built (tasks 1593-1595)
+    assert "This view is being built" not in html  # every view is built
     current = re.findall(r'<a href="([^"]+)" data-label="(\w+)" aria-current="page"', html)
     assert current == [(path, name)]
-    assert len(re.findall(r'data-label="', html)) == 4
+    assert re.findall(r'data-label="(\w+)"', html) == ["Spend", "Planned", "Efficiency"]
     assert f"finance_{name.lower()}.css" in html
 
 
@@ -88,18 +88,18 @@ def test_dropdown_lists_projects_in_facts_and_all_on_by_default(client, db):
     html = client.get("/finance").text
     assert "All projects</summary>" in html
     assert re.findall(r'name="project" value="([^"]+)"( checked)?>', html) == [("a", " checked"), ("b", " checked")]
-    assert 'action="/finance"' in html and 'action="/finance/risk"' in client.get("/finance/risk").text
+    assert 'action="/finance"' in html and 'action="/finance/planned"' in client.get("/finance/planned").text
 
 
 def test_project_selection_round_trips(client, db):
     for p in "abc":
         add(db, p)
-    html = client.get("/finance/risk?project=a,b").text
+    html = client.get("/finance/planned?project=a,b").text
     assert "2 of 3 projects</summary>" in html
     assert re.findall(r'name="project" value="(\w)"( checked)?>', html) == [
         ("a", " checked"), ("b", " checked"), ("c", "")]
     # the switcher keeps the selection
-    assert 'href="/finance?project=a%2Cb"' in html and 'href="/finance/paths?project=a%2Cb"' in html
+    assert 'href="/finance?project=a%2Cb"' in html and 'href="/finance/efficiency?project=a%2Cb"' in html
     assert list_href(project=["b", "a"], state="done") == "/list?project=a%2Cb&state=done"
 
 

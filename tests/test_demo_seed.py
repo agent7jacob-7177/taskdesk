@@ -33,10 +33,8 @@ SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", 
            "/graph/now", "/graph/clock", "/graph/clock/wall", "/calendar",
            f"/calendar/week/{TODAY}", f"/calendar/day/{TODAY}", "/calendar/agenda", "/scheduled", "/scheduled/{job}",
            "/finance",
-           "/finance/risk", "/finance/paths", "/task/{task}/attachments", "/notes/task/{task}",
+           "/finance/planned", "/task/{task}/attachments", "/notes/task/{task}",
            "/notes/project/{project}"]
-# What only Prometheus can give (README.md "What SQL cannot give").
-NEEDS_PROMETHEUS = {"/finance/risk": ["No quota reading"], "/finance/paths": ["No quota reading"]}
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +90,7 @@ def plain(markup):
 def empty_states(markup):
     """The text of every empty state: the empty_state macro, Finance's blocks and the short "No ..." lines."""
     blocks = re.findall(r'<div class="(?:empty|empty-st)">(.*?)</div>', markup, re.S)
-    lines = [m for m in re.findall(r'<(?:p|em) class="none"[^>]*>(.*?)</(?:p|em)>', markup, re.S)
+    lines = [m for m in re.findall(r'<(?:p|em) class="(?:none|pl-r pl-empty)"[^>]*>(.*?)</(?:p|em)>', markup, re.S)
              if re.match(r"\s*(No |Nothing|There is no)", m)]
     return [plain(x) for x in blocks + lines]
 
@@ -213,8 +211,7 @@ def test_attachment_rows_match_the_files(demo):
 @pytest.mark.parametrize("template", SCREENS)
 def test_screen_has_no_empty_state(client, template):
     found = empty_states(page(client, template))
-    expected = NEEDS_PROMETHEUS.get(template, [])
-    assert [text for text in found if not any(text.startswith(e) for e in expected)] == []
+    assert found == []
 
 
 @pytest.mark.parametrize("template, texts", [
@@ -224,10 +221,32 @@ def test_screen_has_no_empty_state(client, template):
     ("/notes/project/{project}", ["Testers asked for a way to print"]),
     ("/calendar/agenda", ["Overdue", "Release status report"]),
     ("/scheduled", ["the host is asleep", "2 failed in a row", "Agenda"]),
-    ("/finance/risk", ["Before Dec 14", "After Dec 14"]),
-    ("/finance/paths", ["route-S-local", "apply sets label"]),
+    ("/finance/planned", ["Local Qwen, then Sonnet", "open S tasks from Claude Code Sonnet to Local Qwen first",
+                          "usually under"]),
 ])
 def test_screen_shows(client, template, texts):
     shown = plain(page(client, template))
     for text in texts:
         assert text in shown, text
+
+
+def test_the_walk_seed_adds_what_the_walks_need(demo):
+    """tests/e2e/seed.sql (task 887) loads on top of the demo data and holds the states the walks use."""
+    seed = (DB_DIR.parent / "tests" / "e2e" / "seed.sql").read_text()
+
+    def count(query):
+        return demo.execute(query).fetchone()["n"]
+
+    waits = ("SELECT count(*) AS n FROM agent_task_dash d JOIN agent_task_deps x ON x.depends_on = d.id"
+             " WHERE d.state = 'todo' AND d.project IS NOT NULL")
+    last_month = ("SELECT count(DISTINCT day) AS n FROM calendar_done_daily("
+                  "(date_trunc('month', now() AT TIME ZONE 'America/New_York') - interval '1 month')::date,"
+                  " date_trunc('month', now() AT TIME ZONE 'America/New_York')::date)")
+    with demo.transaction(force_rollback=True):  # the other tests count the demo rows
+        assert count(waits) == 0  # when the demo data gets one, the seed no longer needs its own
+        demo.execute(seed)
+        assert count(waits) == 1
+        assert count(last_month) >= 4
+        assert count("SELECT count(*) AS n FROM agent_tasks WHERE project = 'taskdesk' AND status = 'queued'") == 1
+        assert count("SELECT count(*) AS n FROM agent_task_events WHERE at > now()") == 0
+    assert count("SELECT count(*) AS n FROM agent_projects WHERE key = 'taskdesk'") == 0

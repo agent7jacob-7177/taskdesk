@@ -1,8 +1,8 @@
-"""Finance tab (task 1592): Spend, Risk, Paths, Usage and Efficiency. Read-only GET pages (docs/FINANCE.md).
+"""Finance tab (task 1592): Spend, Planned, Usage and Efficiency. Read-only GET pages (docs/FINANCE.md).
 
 The projects dropdown works like the Graph tab's: nothing or every project chosen is the default (``sel`` None);
-otherwise ``sel`` is the sorted list of chosen keys. Tasks 1593-1595 fill in the three ``context`` functions; the
-page, the header and this module stay as they are. Every drill-down goes through ``list_href``.
+otherwise ``sel`` is the sorted list of chosen keys. Each view's module has a ``context`` function. Every drill-down
+goes through ``list_href``.
 """
 from collections import Counter
 from datetime import date, datetime
@@ -10,9 +10,9 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from taskdesk import deps, finance, finance_efficiency, finance_paths, finance_risk, finance_spend, finance_usage
+from taskdesk import deps, finance, finance_efficiency, finance_paths, finance_planned, finance_spend, finance_usage
 from taskdesk.db import Database, Filters, project_keys
 from taskdesk.fin_db import FinanceStore
 from taskdesk.registry import Registry
@@ -22,8 +22,7 @@ router = APIRouter(dependencies=[Depends(deps.require_login)])
 
 VIEWS = {
     "spend": ("/finance", finance_spend, 1593),
-    "risk": ("/finance/risk", finance_risk, 1594),
-    "paths": ("/finance/paths", finance_paths, 1595),
+    "planned": ("/finance/planned", finance_planned, 2797),
     "usage": ("/finance/usage", finance_usage, 1796),
     "efficiency": ("/finance/efficiency", finance_efficiency, 2507),
 }
@@ -73,7 +72,7 @@ def _page(request: Request, db: Database, reg: Registry, view: str):
     extra = {}
     if module is finance_spend:
         extra["by"] = request.query_params.get("by")
-    elif module is finance_paths:  # Paths also names the Finance epic (setting finance_epic)
+    elif module is finance_planned:  # Planned also names the Finance epic (setting finance_epic)
         extra["finance_task"] = finance_paths.finance_epic(reg)
     elif module is finance_efficiency:
         extra["kind"] = request.query_params.get("kind")
@@ -92,14 +91,17 @@ def finance_spend_page(request: Request, db: Db, reg: Reg):
     return _page(request, db, reg, "spend")
 
 
-@router.get("/finance/risk", response_class=HTMLResponse)
-def finance_risk_page(request: Request, db: Db, reg: Reg):
-    return _page(request, db, reg, "risk")
+@router.get("/finance/planned", response_class=HTMLResponse)
+def finance_planned_page(request: Request, db: Db, reg: Reg):
+    return _page(request, db, reg, "planned")
 
 
-@router.get("/finance/paths", response_class=HTMLResponse)
-def finance_paths_page(request: Request, db: Db, reg: Reg):
-    return _page(request, db, reg, "paths")
+@router.get("/finance/risk")
+@router.get("/finance/paths")
+def finance_old_address(request: Request):
+    """Risk and Paths are one page now (task 2797); the chosen projects stay."""
+    query = request.url.query
+    return RedirectResponse("/finance/planned" + (f"?{query}" if query else ""), status_code=303)
 
 
 @router.get("/finance/usage", response_class=HTMLResponse)

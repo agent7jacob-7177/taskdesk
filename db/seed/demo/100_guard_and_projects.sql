@@ -14,7 +14,6 @@ UPDATE entity_agents SET runs_on = v.host, program = v.program
        AS v(key, host, program)
  WHERE entity_agents.key = v.key;
 
--- "books" is the key the Finance Risk "Practice change" section reads (taskdesk/finance_risk.py).
 INSERT INTO agent_projects (key, name, repo, status, description, created_at, updated_at)
 SELECT v.key, v.name, 'example/' || v.key, v.status, v.description,
        now() - make_interval(days => v.age), now() - make_interval(days => 2)

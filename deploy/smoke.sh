@@ -5,7 +5,7 @@
 #   /login               the login page: 200 with a password field, or 303 home (open LAN mode signs
 #                        loopback in, task 947)
 #   /board /list /projects /wiki /graph /graph/now /graph/inout /graph/lanes /graph/clock /graph/clock/wall /scheduled
-#   /live /live/wall /finance/usage /finance/efficiency
+#   /live /live/wall /finance/usage /finance/efficiency /finance/planned
 #                        (/scheduled and the /graph/* views may 404 on an older build; /finance/usage is titled
 #                        "Finance" on a build before task 2713)
 #                        (/graph, /graph/inout and /graph/lanes are pages on an older build and redirect since tasks 2684, 2776)
@@ -14,6 +14,8 @@
 #                        searched for error words: task texts may contain them; install.sh checks the
 #                        service journal for tracebacks instead). Run it on the Task Desk host: open LAN mode signs
 #                        loopback requests in; with TASKDESK_OPEN_LAN=0 these redirect to /login and fail.
+#   /finance/risk /finance/paths
+#                        303 to /finance/planned (their own pages, 200, on an older build)
 #   /tasks               303 to /board (until the Needs you page is built, then 200), or 404 on an older build
 #   /find?q=             200 with JSON (pages, tasks, projects, wiki); 404 = not in this build
 #   /api/summary         200 with JSON (needs_you, questions, build, server_time); 404 = not in this build
@@ -56,7 +58,7 @@ else
   check /login 0 "HTTP $code ${loc}"
 fi
 
-for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/calendar/agenda:Calendar" "/scheduled:Scheduled" "/finance:Finance" "/finance?by=model:Finance" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" \
+for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/graph:Graph" "/live:Live flow" "/live/wall:Live flow wall" "/calendar:Calendar" "/calendar/agenda:Calendar" "/scheduled:Scheduled" "/finance:Finance" "/finance?by=model:Finance" "/finance/usage:(Usage|Finance)" "/finance/efficiency:Finance" "/finance/planned:Finance" \
             "/graph/now:[^<]+ now" "/graph/inout:[^<]+ week" "/graph/lanes:[^<]+ lanes" \
             "/graph/clock:[^<]+ clock" "/graph/clock/wall:[^<]+ clock wall"; do
   path=${page%%:*}
@@ -64,7 +66,7 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
   get "$path"
   if [ "$code" = 404 ] && { [ "$path" = /scheduled ] || [ "$path" = /calendar/agenda ]; }; then
     check "$path" 1 "404: not in this build, skipped"
-  elif [ "$code" = 404 ] && { [ "$path" = /live ] || [ "$path" = /live/wall ] || [ "$path" = /finance/efficiency ]; }; then
+  elif [ "$code" = 404 ] && { [ "$path" = /live ] || [ "$path" = /live/wall ] || [ "$path" = /finance/efficiency ] || [ "$path" = /finance/planned ]; }; then
     check "$path" 1 "404: not in this build, skipped"
   elif [ "$code" = 404 ] && [ "${path#/graph/}" != "$path" ]; then
     # The flow views (tasks 1030, 1031) are newer than some commits this script judges on a rollback.
@@ -79,6 +81,18 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
     check "$path" 0 "title '$title · Task Desk' missing"
   else
     check "$path" 1 "HTTP 200, $(wc -c < "$BODY") bytes"
+  fi
+done
+
+# Risk and Paths are one page, Planned (task 2797): 303 to it; an older build serves the two pages.
+for path in /finance/risk /finance/paths; do
+  get "$path"
+  if [ "$code" = 303 ] && [ "${loc%/finance/planned}" != "$loc" ]; then
+    check "$path" 1 "303 to $loc"
+  elif [ "$code" = 200 ] && grep -qE "<title>Finance[^<]*Task Desk</title>" "$BODY"; then
+    check "$path" 1 "HTTP 200: a build before Planned"
+  else
+    check "$path" 0 "HTTP $code ${loc}"
   fi
 done
 

@@ -1,0 +1,21 @@
+{# Finance, Planned (task 2797; contract docs/PAGES.md "Planned"). Context: finance_planned.context(). #}
+{% from "finance/_macros.html" import money %}
+<div class="fin-main fin-planned">
+<p class="pl-sent">
+{% if open.n %}
+  <a href="{{ open.href }}"><b>{{ open.n }} open task{{ "" if open.n == 1 else "s" }}</b></a> will use
+  {% if open.most %}about <b>{{ money(open.expected) }}</b> of quota, very likely less than {{ money(open.most) }}.
+  {% else %}nothing from the quota.{% endif %}
+{% else %}
+  No open task is waiting for a machine.
+{% endif %}
+{% if late %}
+  <a href="#late"><b>{{ late|length }} started task{{ "" if late|length == 1 else "s" }}</b></a> {{ "takes" if late|length == 1 else "take" }} much longer than usual.
+{% endif %}
+</p>
+{% include "finance/_planned_uses.html" %}
+{% include "finance/_planned_late.html" %}
+{% include "finance/_planned_sizes.html" %}
+{% include "finance/_planned_suggestions.html" %}
+{% include "finance/_planned_how.html" %}
+</div>

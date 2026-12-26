@@ -236,7 +236,7 @@ def test_ledger_hardware_pending_when_empty(world, readings):
 def list_count(db, href):
     """How many rows /list shows for the link: the same Filters and the same counting function as the list page."""
     q = {k: v[0] for k, v in parse_qs(urlparse(href).query).items()}
-    f = Filters(project=q.get("project"), lane=q.get("lane"), likely=q.get("likely"),
+    f = Filters(project=q.get("project"), kind=q.get("kind"), lane=q.get("lane"), likely=q.get("likely"),
                 costed=q.get("costed") == "1", routable=q.get("routable") == "1", done_month=q.get("done_month"),
                 done_on=date.fromisoformat(q["done_on"]) if q.get("done_on") else None)
     counts = db.counts(replace(f, state=None))
@@ -256,12 +256,22 @@ def test_every_link_lists_the_rows_it_sums(world, readings, sel, by):
         assert bars and all(b["href"] in hrefs for b in bars)
 
 
+@pytest.mark.parametrize("by", [None, "model"])
+def test_an_epic_with_a_cost_is_in_no_sum_and_no_list(world, readings, db, by):
+    tid = task(db, "alpha", "Claude Code Opus", 7, east(2026, 12, 10, 12))
+    db.execute("UPDATE agent_tasks SET kind = 'epic' WHERE id = %s", (tid,))
+    figures = ctx(world, readings, by=by)["figures"]
+    assert any("done_on=2026-12-10" in f["href"] for f in figures)
+    for fig in figures:
+        assert list_count(world, fig["href"]) == fig["rows"], fig["href"]
+
+
 def test_link_forms(world, readings):
     c = ctx(world, readings)
     alpha = next(r for r in c["proj_top"] if r["key"] == "alpha")
-    assert alpha["amount"]["href"] == "/list?project=alpha&costed=1&done_month=2026-12"
+    assert alpha["amount"]["href"] == "/list?project=alpha&kind=task&costed=1&done_month=2026-12"
     none_p = next(r for r in c["proj_top"] if r["key"] is None)
-    assert none_p["amount"]["href"] == "/list?project=none&costed=1&done_month=2026-12"
+    assert none_p["amount"]["href"] == "/list?project=none&kind=task&costed=1&done_month=2026-12"
 
 
 # ---------------------------------------------------------------- chart helpers

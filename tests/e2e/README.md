@@ -92,6 +92,10 @@ reading and the wiki without `TASKDESK_WIKI_DIR`; the summary names what it skip
 (a To do task with a brief and history; the newest `taskdesk` task), so run step 1 again before a fresh walk: the
 walks leave comments, notes, answered questions and one row set to running behind.
 
+`seed.sql` holds what the walks need and the demo data lacks: the project `taskdesk`, a To do task that another one
+waits for, finished tasks last month, a short name for the main agent. Loaded once after `db/seed/demo/` on a throwaway
+database (`WALK_SCHEMA=public`), both walks pass without any live data. The preview and the site's pictures leave it out.
+
 Steps of `walk.py` (Calendar checks added in step 11, task 1567; count in its last line; Task Desk is read-only except notes, comments and answers since task 973):
 
 1. board loads; the Board badge and the Needs you count equal the DB (tasks waiting on the owner, `needs owner` or before 031 `needs <owner key>`, plus open agent questions);
