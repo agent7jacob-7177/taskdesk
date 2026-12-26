@@ -1,7 +1,7 @@
 """053_task_indexes.sql and 054_rule_violations_speed.sql (task 2693): indexes and rule_violations speed."""
 
-from tests.conftest import SQL_DIR
-from tests.test_rule_violations import CLAUDE, LOCAL, hits, rv, task  # noqa: F401  (rv is a fixture)
+from conftest import SQL_DIR
+from test_rule_violations import CLAUDE, LOCAL, hits, rv, task  # noqa: F401  (rv is a fixture)
 
 MIGRATION_047 = SQL_DIR / "047_rule_r10_comments.sql"
 MIGRATION_053 = SQL_DIR / "053_task_indexes.sql"
