@@ -309,7 +309,24 @@ them (`within`, `close`, `changed`, `changed_within`, `changed_close`). The grou
 those of `worker_efficiency` (the view has no task ids): change both together. `tests/test_finance_efficiency.py`
 compares every group's list with the view.
 
-## Not in this build
+- **Not in this build**
 - Spend B (Sankey), Risk B (curves), Paths A (decision list): not picked. Their code stays in `build.py` as reference only.
 - Development triangle and chain ladder: not in the picked Risk A.
 - The hardware line shows "import pending" until task 1601 imports the items the owner confirms.
+
+## Spend view (task 2795, phase "19 Reimagined"), as built
+Updated Spend (`/finance`) per `docs/PAGES.md` "Spend":
+- **KPI strip:** Cash out (monthly cash total and ledger line count), Metered (monthly API-equivalent quota with
+  lane-mix bar, stating it is not paid and how many times the cash it is), and Revenue (shown only when recorded
+  monthly revenue > 0). The 7-day quota window tile and separate `Metered ÷ cash` tile are removed.
+- **One chart ("Where the quota went"):** 4-week daily stacked bars (`--g-*` fills, rounded bars, no outlines), with a
+  `by project` / `by model` (`?by=model`) switch. Choosing projects keeps `?by=model` (via hidden input in
+  `_header.html` and `static/js/finance.js`) and switching keeps the chosen projects. No quota line, no second axis,
+  and no window bands (on desktop or phone; phones render a compact 4-week daily bar SVG).
+- **Projects:** top 8 projects by this month's metered spend (name, bar, monthly amount linking to `/list`, and
+  same-period cost per task), with any remaining projects collapsed in one closed `<details>` line showing their sum.
+  The old 7-column Projects table and Ways of working table are removed.
+- **What I pay a month:** three closed `<details>` groups from `fin_ledger` (`Subscriptions and accounts`, `Hardware`,
+  `Power`), grouped by `category` / `cadence` (never by item or vendor name), whose sums equal the page's monthly cash
+  figure. Each opened item retains its basis and `source`. The separate flat Cash ledger and Subscriptions tables are
+  removed from Spend; `finance_usage.subscriptions()` stays unchanged for `/api/usage`.

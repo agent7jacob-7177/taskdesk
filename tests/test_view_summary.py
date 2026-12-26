@@ -50,6 +50,7 @@ def test_summary_returns_200(client, data, db):
     body = resp.json()
     assert "needs_you" in body
     assert "questions" in body
+    assert "waiting" in body
     assert "build" in body
     assert "server_time" in body
 
@@ -168,3 +169,91 @@ def test_summary_needs_you_empty(client, data, db):
     body = client.get("/api/summary").json()
     assert body["needs_you"] == 0
     assert body["questions"] == []
+    assert body["waiting"] == []
+
+
+def test_summary_waiting_matches_tasks_page_and_order(client, data, db):
+    """waiting returns the exact Needs you items and order from /tasks, with all required fields."""
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    later_task = task(data, "Later task", project="demo", assignee="owner")
+    blocking_task = task(data, "Blocking task", project="other", assignee="owner")
+    waiting_task = task(data, "Dependent task", project="other", assignee="worker")
+    worker_task = task(data, "Worker task", project="demo", assignee="worker")
+
+    db.execute("INSERT INTO agent_task_deps (task_id, depends_on) VALUES (%s, %s)",
+               (waiting_task, blocking_task))
+    q_proj = ask(db, "Project question?", project="demo")
+    q_task = ask(db, "Task question?", task_id=worker_task)
+
+    # Set distinct timestamps so order is deterministic: oldest first within each group
+    db.execute("UPDATE agent_tasks SET updated_at = %s WHERE id = %s", (now - timedelta(hours=5), later_task))
+    db.execute("UPDATE agent_tasks SET updated_at = %s WHERE id = %s", (now - timedelta(hours=4), blocking_task))
+    db.execute("UPDATE agent_notes SET created_at = %s, updated_at = %s WHERE id = %s",
+               (now - timedelta(hours=3), now - timedelta(hours=3), q_proj))
+    db.execute("UPDATE agent_notes SET created_at = %s, updated_at = %s WHERE id = %s",
+               (now - timedelta(hours=2), now - timedelta(hours=2), q_task))
+
+    html = client.get("/tasks").text
+    page_hrefs = re.findall(r'<a class="ny-li" href="([^"]+)"', html)
+
+    body = client.get("/api/summary").json()
+    assert body["needs_you"] == 4
+    assert len(body["waiting"]) == 4
+    assert [item["url"] for item in body["waiting"]] == page_hrefs
+
+    by_url = {item["url"]: item for item in body["waiting"]}
+    assert by_url[f"/tasks/{blocking_task}"] == {
+        "id": blocking_task,
+        "kind": "task",
+        "task_id": blocking_task,
+        "project": "other",
+        "project_name": "Other",
+        "title": "Blocking task",
+        "group": "work waits",
+        "holds_up": waiting_task,
+        "url": f"/tasks/{blocking_task}",
+    }
+    assert by_url[f"/tasks/q/{q_proj}"] == {
+        "id": q_proj,
+        "kind": "question",
+        "task_id": None,
+        "project": "demo",
+        "project_name": "Demo",
+        "title": "Project question?",
+        "group": "work waits",
+        "holds_up": None,
+        "url": f"/tasks/q/{q_proj}",
+    }
+    assert by_url[f"/tasks/{worker_task}"] == {
+        "id": q_task,
+        "kind": "question",
+        "task_id": worker_task,
+        "project": "demo",
+        "project_name": "Demo",
+        "title": "Worker task",
+        "group": "work waits",
+        "holds_up": None,
+        "url": f"/tasks/{worker_task}",
+    }
+    assert by_url[f"/tasks/{later_task}"] == {
+        "id": later_task,
+        "kind": "task",
+        "task_id": later_task,
+        "project": "demo",
+        "project_name": "Demo",
+        "title": "Later task",
+        "group": "when you have time",
+        "holds_up": None,
+        "url": f"/tasks/{later_task}",
+    }
+
+
+def test_summary_waiting_limits_to_20(client, data, db):
+    """waiting is capped at 20 items while needs_you still reports the full count."""
+    for i in range(25):
+        task(data, f"Owner task {i}", project="demo", assignee="owner")
+    body = client.get("/api/summary").json()
+    assert body["needs_you"] == 25
+    assert len(body["waiting"]) == 20
