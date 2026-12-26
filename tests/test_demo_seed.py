@@ -14,7 +14,7 @@ from conftest import DB_DIR, SCHEMA, SQL_DIR, SQL_FILES, _connect, get_dsn
 from fastapi.testclient import TestClient
 from psycopg import sql
 
-from taskdesk import deps
+from taskdesk import deps, live, live_db
 from taskdesk.app import create_app
 from taskdesk.config import Settings
 from taskdesk.db import Database
@@ -23,10 +23,10 @@ DEMO = DB_DIR / "seed" / "demo"
 DEMO_SCHEMA = f"taskdesk_test_{SCHEMA.split('_')[2]}_{int(SCHEMA.split('_')[3]) + 1}"
 ANCHORS = dict(re.findall(r"^anchor: (.+?) = (.+?)\s*$", (DEMO / "README.md").read_text(), re.M))
 
-STATUSES = {"done": 95, "running": 6, "queued": 14, "hold": 12, "failed": 3, "blocked": 3, "cancelled": 4}
-ROWS = {"agent_tasks": 137, "agent_task_events": 405, "agent_task_deps": 5, "agent_task_runs": 53,
-        "agent_notes": 18, "agent_project_events": 8, "agent_projects": 7, "agent_task_attachments": 2,
-        "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1}
+STATUSES = {"done": 98, "running": 9, "queued": 20, "hold": 24, "failed": 3, "blocked": 3, "cancelled": 4}
+ROWS = {"agent_tasks": 161, "agent_task_events": 462, "agent_task_deps": 7, "agent_task_runs": 55,
+        "agent_notes": 19, "agent_project_events": 8, "agent_projects": 7, "agent_task_attachments": 3,
+        "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1, "resources": 5}
 
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
@@ -124,6 +124,62 @@ def test_nothing_is_dated_in_the_future(demo):
 
 def test_no_task_sits_unnoticed(demo):
     assert demo.execute("SELECT subject_id, detail FROM rule_violations WHERE rule = 'R10'").fetchall() == []
+
+
+def test_the_owner_has_items_and_some_hold_up_work(demo):
+    """Tasks: at least 4 items for the owner, 2 or more of them with other open tasks waiting, one open question."""
+    open_after = ("EXISTS (SELECT 1 FROM agent_task_deps d JOIN agent_tasks w ON w.id = d.task_id"
+                  " WHERE d.depends_on = t.id AND w.status NOT IN ('done', 'cancelled'))")
+    tasks = demo.execute(f"SELECT {open_after} AS holds FROM agent_tasks t"  # noqa: S608 - fixed text
+                         " WHERE t.assignee = 'owner' AND t.status = 'queued'").fetchall()
+    questions = demo.execute(f"SELECT {open_after} AS holds FROM agent_notes n JOIN agent_tasks t"  # noqa: S608
+                             " ON t.id = n.task_id WHERE n.kind = 'ask' AND n.state = 'question'").fetchall()
+    assert len(questions) == 1
+    items = tasks + questions
+    assert len(items) >= 4
+    assert sum(r["holds"] for r in items) >= 2
+    coming = demo.execute("SELECT count(*) AS n FROM agent_tasks WHERE assignee = 'owner' AND status = 'hold'"
+                          " AND start_after > now() AND due_at IS NOT NULL").fetchone()["n"]
+    assert coming >= 3
+
+
+def test_live_has_every_state_on_three_machines(demo):
+    database = Database(Settings(dsn=get_dsn(), schema=DEMO_SCHEMA, actor="owner"))
+    try:
+        found = live.build(live_db.LiveStore(database).snapshot(dt.datetime.now(dt.UTC)))
+    finally:
+        database.close()
+    machines = {"demo-gpu-01", "demo-nfs-01", "demo-compute-01"}
+
+    def on(state, quiet=False):
+        return {c["machine"] for c in found["cards"] if c["state"] == state and c["quiet"] is quiet}
+
+    assert on("running") == on("running", quiet=True) == on("waiting") == on("review") == machines
+    strip = {s["kind"]: s["value"] for s in found["strip"]}
+    assert all(strip.values()), strip  # every tile has something to count
+    assert [(r["rule"], r["subject_type"]) for r in found["rules"]] == [("R2", "task")]
+
+
+def test_the_next_14_days_have_starts_and_due_dates(demo):
+    for column in ("start_after", "due_at"):
+        days = demo.execute(sql.SQL(
+            "SELECT count(DISTINCT ({c} AT TIME ZONE 'America/New_York')::date) AS n FROM agent_tasks"
+            " WHERE status NOT IN ('done', 'cancelled') AND {c} > now() AND {c} < now() + interval '14 days'"
+        ).format(c=sql.Identifier(column))).fetchone()["n"]
+        assert days >= 5, column
+    today = demo.execute("SELECT count(*) AS n FROM agent_tasks WHERE start_after > now() AND (start_after AT TIME ZONE"
+                         " 'America/New_York')::date = (now() AT TIME ZONE 'America/New_York')::date").fetchone()["n"]
+    assert today >= 1
+    one_day = demo.execute("SELECT count(*) AS n FROM agent_tasks WHERE (start_after AT TIME ZONE 'America/New_York')"
+                           "::date = (due_at AT TIME ZONE 'America/New_York')::date").fetchone()["n"]
+    assert one_day >= 1
+
+
+def test_wiki_pins_are_pages_of_the_wiki(demo):
+    pins = demo.execute("SELECT value FROM entity_settings WHERE key = 'wiki_pins'").fetchone()["value"].split("\n")
+    assert pins
+    for path in pins:
+        assert (DEMO / "wiki" / path).is_file(), path
 
 
 def test_anchors_resolve(demo):

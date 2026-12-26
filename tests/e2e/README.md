@@ -1,3 +1,58 @@
+# Looking at a change
+
+Three tools: a Task Desk on demo data, pictures of its pages, and a check that the wall screens did not change. None
+of them is part of the gate or CI, and none touches a database that already runs. The pictures and the wall check need
+Chromium once: `uv run --with playwright python -m playwright install chromium`.
+
+## Preview on demo data
+
+```sh
+uv run python tests/e2e/preview.py                # http://127.0.0.1:18790/ ; --port N for a second one
+```
+
+It starts a throwaway PostgreSQL (16 or later, `tests/conftest.py`), loads the schema and `db/seed/demo/`, makes a
+wiki repository with five commits from `db/seed/demo/wiki/`, starts a made-up Prometheus and the app on 127.0.0.1,
+prints the address and runs until Ctrl+C or SIGTERM, then removes all of it. No login: a loopback browser gets a
+session. `PG_TEST_DSN` and `TASKDESK_*` in your environment are ignored.
+
+The quota readings in it give one allowance window for every verdict of the Usage page (`docs/PAGES.md`). The GitHub
+Actions minutes reset with the calendar month, so their verdict depends on the day. Times are relative to the start:
+within the hour, finished work and recent bars start to leave Live and the clock. Start it again for fresh data.
+
+## Page pictures
+
+```sh
+uv run --with playwright python tests/e2e/page_shots.py http://127.0.0.1:18790 /tmp/shots /live /board /wiki
+```
+
+One full-page PNG per path at 1470x923, 820x1180 and 390x844, dark and light. It prints what a picture can hide and
+exits 1 on: sideways overflow, a script error (a refusal by the content security policy included), a response of 400
+or more, and text cut off with neither an ellipsis nor a title. A box that scrolls cuts nothing; an ellipsis in a box
+too narrow to show it does not count. Wall pages get their theme from the address (`?theme=`).
+
+Open the pictures: the checks do not see alignment, spacing, overlap or empty areas.
+
+## Wall check
+
+For every change to a shared style, a Graph template or the registry (`docs/PAGES.md` "The wall keeps working"). Run
+the build before the change next to yours, on the same data:
+
+```sh
+git worktree add /tmp/taskdesk-before origin/main
+uv run python /tmp/taskdesk-before/tests/e2e/preview.py --port 18791 &
+uv run python tests/e2e/preview.py &
+uv run --with playwright python tests/e2e/wall_check.py http://127.0.0.1:18791 http://127.0.0.1:18790
+```
+
+It loads `/graph/clock/wall` (24 h and 1 h) and `/live/wall` from both, dark and light, waits until each has drawn its
+data, and compares the computed style of every visible element. It exits 1 on a difference, on an element that only one
+build has, on a page error, and on a wall that drew nothing. Texts, times, and what scripts or data set (an element's
+own `style`, SVG geometry) are left out.
+
+Start both previews one right after the other: with demo data of different ages, a bar or a finished card can have left
+one of them, which reads as "only in new". A build from before `preview.py` has no preview; start its app by hand
+(`db/seed/demo/README.md`).
+
 # Browser walk
 
 `walk.py` and `walk_notes.py` drive the real app in Chromium and check each step against the database. They are not

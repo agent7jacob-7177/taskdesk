@@ -194,9 +194,10 @@ class _Stub(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
         now = time.time()
         if url.path == "/api/v1/query":
-            result = [{"metric": m, "value": [now, str(v)]} for m, v in stub_series(q.get("query", ""), now)]
+            result = [{"metric": m, "value": [now, str(v)]} for m, v in self.server.series(q.get("query", ""), now)]
         elif url.path == "/api/v1/query_range":
-            result = stub_range(q.get("query", ""), float(q["start"]), float(q["end"]), float(q["step"]), now)
+            result = self.server.series_range(q.get("query", ""), float(q["start"]), float(q["end"]), float(q["step"]),
+                                              now)
         else:
             self.send_error(404)
             return
@@ -212,8 +213,10 @@ class _Stub(BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def prometheus_stub():
+def prometheus_stub(series=stub_series, series_range=stub_range):
+    """A made-up Prometheus on a free loopback port; tests/e2e/preview.py passes its own readings."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Stub)
+    server.series, server.series_range = series, series_range
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -257,8 +260,8 @@ def free_port() -> int:
 
 
 @contextlib.contextmanager
-def app_server(env: dict[str, str], log: Path):
-    port = free_port()
+def app_server(env: dict[str, str], log: Path, port: int | None = None):
+    port = port or free_port()
     base = f"http://127.0.0.1:{port}"
     with log.open("w") as out:
         proc = subprocess.Popen(  # noqa: S603 - fixed arguments

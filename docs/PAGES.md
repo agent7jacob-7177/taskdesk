@@ -184,3 +184,12 @@ For every piece, in both themes, at 1470x923, 820x1180 and 390x844:
 ## Built differently, gaps
 
 Each piece adds what it did differently, and why.
+
+### T0 (task 2703): preview, pictures, wall check
+
+- `tests/e2e/page_shots.py` and `tests/e2e/wall_check.py`, listed under L1 in "Files and owners", are made here with
+  `tests/e2e/preview.py`, because every later piece needs them. L1 changes them where it has to.
+- `wall_check.py` compares computed values (not used ones), so that texts and times may differ. It also loads the 1-hour
+  clock face and the light theme.
+- `page_shots.py` finds, on the pages as they are before the redesign: the "$ a day" axis label on Spend; at 820 px its
+  month column header and ledger tags; on the live wall the model names of a busy machine, squeezed to one letter.

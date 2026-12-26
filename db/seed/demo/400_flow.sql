@@ -70,13 +70,14 @@ SELECT 'demo-' || d || '-' || n AS item, lane, label, out_at,
        CASE WHEN (d * 13 + n) % 17 = 0 THEN 'failed' ELSE 'done' END AS outcome, d * 17 + n AS pick
   FROM timed WHERE out_at <= now()
 UNION ALL
--- the last hours, so "now" and the 1-hour clock face always have something, open hand-offs included
+-- the last hours, so "now" and the 1-hour clock face always have something, open hand-offs included. None within
+-- 20 minutes of the hour's edge, so that two previews started one after the other draw the same kinds of bar
 SELECT 'demo-recent-' || n, lane, label, now() - make_interval(mins => ago),
        CASE WHEN mins IS NOT NULL THEN now() - make_interval(mins => ago - mins) END, 'done', n * 3
   FROM (VALUES
     (1, 'claude-code', 190, 70,        NULL),
-    (2, 'cli',         58,  5,         'search the docs'),
-    (3, 'qwen',        47,  16,        NULL),
+    (2, 'cli',         40,  5,         'search the docs'),
+    (3, 'qwen',        38,  16,        NULL),
     (4, 'subagent',    33,  11,        'check the sync tests'),
     (5, 'beta',        26,  NULL::int, NULL),
     (6, 'claude-code', 19,  NULL,      NULL),
