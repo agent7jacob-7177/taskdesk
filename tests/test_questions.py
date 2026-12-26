@@ -201,7 +201,6 @@ def test_needs_you_lists_question_cards_and_counts_them(client, data, db):
     task_card = re.search(rf'<article class="card qcard[^>]*data-question="{tq}".*?</article>', col, re.S).group(0)
     assert f'hx-get="/task/{t}"' in task_card and 'hx-target="#panel"' in task_card
     assert 'hx-swap="innerHTML"' in task_card and f"#{t}</span> Pick a name" in task_card
-    assert 'data-shown="needs"' in html
 
 
 def test_question_cards_follow_the_project_filter(client, data, db):
@@ -213,10 +212,10 @@ def test_question_cards_follow_the_project_filter(client, data, db):
     assert needs_count(client.get("/board/columns?project=demo").text) == 1
 
 
-def test_a_question_alone_starts_the_phone_on_needs_you(client, db):
+def test_a_question_alone_keeps_needs_you_non_empty(client, db):
     ask(db, "Q?", project="demo")
     html = client.get("/board/columns").text
-    assert 'data-shown="needs"' in html and "Nothing here" not in needs_column(html)
+    assert needs_count(html) == 1 and "Nothing needs you" not in needs_column(html)
 
 
 # -- nav badge and project page ----------------------------------------------------------------

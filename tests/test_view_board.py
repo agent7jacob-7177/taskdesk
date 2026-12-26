@@ -3,6 +3,7 @@ import datetime as dt
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,10 +12,10 @@ from taskdesk import deps
 from taskdesk.app import create_app
 from taskdesk.config import Settings
 from taskdesk.db import Database
-from taskdesk.views.board import lane_state, pause_end
+from taskdesk.views.board import _pause_reason, lane_state, pause_end
 
 COLUMNS = ["needs", "todo", "prog", "hold", "prob", "done"]
-LABELS = ["Needs you", "To do", "In progress", "On hold", "Problem", "Done (7 days)"]
+LABELS = ["Needs you", "To do", "In progress", "On hold", "Problem", "Done, 7 days"]
 STATIC = Path(__file__).resolve().parents[1] / "taskdesk" / "static"
 
 
@@ -46,48 +47,89 @@ def set_status(db, task_id, status):
 
 
 class Board(HTMLParser):
-    """Columns in document order, each with its header label, count and cards (attribute dicts)."""
+    """Columns in document order, each with its header label, count, cards, quiet lines, hold rows, rail state."""
 
     def __init__(self, html):
         super().__init__()
         self.columns: list[dict] = []
         self._in_h2 = False
         self._in_count = False
+        self._in_rail_lbl = False
+        self._in_rail_n = False
+        self._in_hold_row = False
+        self._in_hold_t = False
+        self._in_hold_n = False
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag == "section" and "col" in (a.get("class") or "").split():
-            self.columns.append({"key": a["data-key"], "label": "", "count": None, "cards": [], "empty": False,
-                                 "more": None})
+        cls = set((a.get("class") or "").split())
+        if tag == "section" and "col" in cls:
+            self.columns.append({
+                "key": a["data-key"], "label": "", "count": None, "count_text": "",
+                "cards": [], "quiet_lines": [], "hold_rows": [], "empty": False, "more": None,
+                "rail": "col-rail" in cls, "done_href": None,
+            })
         elif not self.columns:
             return
+        elif tag == "a" and "rail-link" in cls:
+            self.columns[-1]["done_href"] = a.get("href")
         elif tag == "h2":
             self._in_h2 = True
-        elif tag == "b" and self._in_h2:
+        elif tag == "b" and "n" in cls:
             self._in_count = True
-        elif tag == "article":
+        elif tag == "span" and "rail-lbl" in cls:
+            self._in_rail_lbl = True
+        elif tag == "article" and "card" in cls:
             self.columns[-1]["cards"].append(a)
-        elif tag == "div" and a.get("class") == "empty":
+        elif tag == "a" and "qline" in cls:
+            self.columns[-1]["quiet_lines"].append(a)
+        elif tag == "a" and "hrow" in cls:
+            self._in_hold_row = True
+            self.columns[-1]["hold_rows"].append({"key": a["data-hold"], "href": a["href"], "label": "", "count": None})
+        elif self._in_hold_row and tag == "span" and "ht" in cls:
+            self._in_hold_t = True
+        elif self._in_hold_row and tag == "b" and "hn" in cls:
+            self._in_hold_n = True
+        elif tag == "p" and "col-empty" in cls:
             self.columns[-1]["empty"] = True
-        elif tag == "a" and a.get("class") == "more":
+        elif tag == "a" and "more" in cls:
             self.columns[-1]["more"] = a["href"]
 
     def handle_endtag(self, tag):
         if tag == "h2":
             self._in_h2 = False
-        elif tag == "b":
+        elif tag == "b" and self._in_count:
             self._in_count = False
+        elif tag == "span" and self._in_rail_lbl:
+            self._in_rail_lbl = False
+        elif tag == "a" and self._in_hold_row:
+            self._in_hold_row = False
+        elif tag == "span" and self._in_hold_t:
+            self._in_hold_t = False
+        elif tag == "b" and self._in_hold_n:
+            self._in_hold_n = False
 
     def handle_data(self, text):
+        if not self.columns:
+            return
+        col = self.columns[-1]
         if self._in_count:
-            self.columns[-1]["count"] = int(text)
+            col["count_text"] += text.strip()
+            if text.strip().isdigit():
+                col["count"] = int(text.strip())
         elif self._in_h2:
-            self.columns[-1]["label"] += text.strip()
+            col["label"] += text.strip()
+        elif self._in_rail_lbl:
+            col["label"] += text.strip()
+        elif self._in_hold_t:
+            col["hold_rows"][-1]["label"] += text
+        elif self._in_hold_n:
+            col["hold_rows"][-1]["count"] = int(text.strip())
 
     def ids(self, key=None):
         cols = [c for c in self.columns if key is None or c["key"] == key]
-        return [int(card["data-id"]) for c in cols for card in c["cards"]]
+        return [int(el["data-id"]) for c in cols for el in (*c["cards"], *c["quiet_lines"])]
 
     def col(self, key):
         return next(c for c in self.columns if c["key"] == key)
@@ -132,7 +174,7 @@ def test_board_requires_login(data, tmp_path, monkeypatch):
             assert response.status_code == 303 and response.headers["location"].startswith("/login?next="), path
 
 
-def test_six_columns_in_order_with_counts(client, data, db):
+def test_six_columns_in_order_with_counts_and_done_strip(client, data, db):
     made = one_of_each(data, db)
     extra_todo = make(data, "todo two")
     cancelled = make(data, "gone")
@@ -146,18 +188,32 @@ def test_six_columns_in_order_with_counts(client, data, db):
     assert [c["label"] for c in board.columns] == LABELS
     assert [c["count"] for c in board.columns] == [1, 2, 1, 1, 1, 1]
     assert sorted(board.ids("todo")) == sorted([made["todo"], extra_todo])
-    for key in ("needs", "prog", "hold", "prob", "done"):
+    for key in ("needs", "prog", "prob"):
         assert board.ids(key) == [made[key]]
+    # On hold shows three counts, not cards; Done is always a strip linking to the list.
+    assert board.ids("hold") == [] and board.ids("done") == []
+    assert board.col("done")["rail"] is True
+    assert board.col("done")["done_href"] == "/list?state=done"
     assert cancelled not in board.ids() and old_done not in board.ids()
-    # Every column carries its state dot and state class.
     for key in COLUMNS:
-        assert re.search(rf'<section class="col s-{key}" id="col-{key}"', html)
+        assert re.search(rf'<section class="col[^"]*s-{key}" id="col-{key}"', html)
+
+
+def test_empty_todo_and_problem_shrink_to_rails_while_needs_prog_hold_stay_columns(client, data):
+    _, board = get_board(client)
+    assert [c["count"] for c in board.columns] == [0] * 6
+    assert board.col("needs")["rail"] is False and board.col("needs")["empty"] is True
+    assert board.col("prog")["rail"] is False and board.col("prog")["empty"] is True
+    assert board.col("hold")["rail"] is False
+    assert board.col("todo")["rail"] is True
+    assert board.col("prob")["rail"] is True
+    assert board.col("done")["rail"] is True
 
 
 def test_cards_carry_id_state_and_panel_link(client, data, db):
     made = one_of_each(data, db)
     _, board = get_board(client)
-    for key in COLUMNS:
+    for key in ("needs", "todo", "prog", "prob"):
         card = board.col(key)["cards"][0]
         assert card["data-id"] == str(made[key])
         assert card["data-state"] == key
@@ -167,32 +223,56 @@ def test_cards_carry_id_state_and_panel_link(client, data, db):
         assert card["hx-push-url"] == "true"
 
 
-def test_locked_row_shows_running_strip(client, data, db):
-    one_of_each(data, db)
+def test_in_progress_shows_moving_cards_with_running_time_then_quiet_lines(client, data, db):
+    moving = make(data, "moving work", assignee="beta")
+    db.execute("UPDATE agent_tasks SET status = 'running', started_at = now() - interval '95 minutes' WHERE id = %s",
+               (moving,))
+    quiet = make(data, "quiet work", assignee="alpha")
+    db.execute("UPDATE agent_tasks SET status = 'running', lease_until = NULL, claimed_by = 'alpha', "
+               "started_at = now() - interval '5 hours' WHERE id = %s", (quiet,))
+    db.execute("UPDATE agent_task_events SET at = now() - interval '5 hours' WHERE task_id = %s", (quiet,))
+
     html, board = get_board(client)
-    locked = board.col("prog")["cards"][0]
-    assert locked["data-locked"] == "1"
-    assert "running" in locked["class"].split()
-    assert "data-locked" not in board.col("todo")["cards"][0]
-    assert re.search(r'<div class="note run">.*?claimed.*?class="lk"', html, re.S)
+    prog = board.col("prog")
+    assert prog["count_text"] == "1 moving, 1 quiet"
+    assert [int(c["data-id"]) for c in prog["cards"]] == [moving]
+    assert [int(q["data-id"]) for q in prog["quiet_lines"]] == [quiet]
+    assert re.search(r'<span class="rtime" title="Running time">1 h 3\d min</span>', html)
+    assert '<h3 class="qhead">Quiet</h3>' in html
+    assert 'class="qline"' in html and f'hx-get="/task/{quiet}"' in html
 
 
-def test_waiting_and_manual_hold_notes(client, data, db):
-    first = make(data, "first")
-    second = make(data, "second")
-    waiting = make(data, "waiting", depends_on=[first, second])
-    manual = make(data, "by hand", hold=True)
-    html, board = get_board(client)
-    assert set(board.ids("hold")) == {waiting, manual}
-    assert f"waits on #{first}, #{second}" in html
-    assert html.count("held by hand") == 1
+def test_on_hold_three_counts_equal_the_lists_they_open(client, data, db):
+    dep = make(data, "dep", project="demo")
+    make(data, "manual demo", hold=True, project="demo")
+    make(data, "manual other", hold=True, project="other")
+    make(data, "deps demo", depends_on=[dep], project="demo")
+    sched = make(data, "sched demo", project="demo")
+    db.execute("SELECT task_schedule(%s, 'tester', '{\"start_after\": \"2035-01-01T00:00:00Z\"}'::jsonb)", (sched,))
+
+    for url in ("/board", "/board?project=demo"):
+        _, board = get_board(client, url)
+        hold = board.col("hold")
+        rows = hold["hold_rows"]
+        assert [(r["key"], r["label"]) for r in rows] == [
+            ("manual", "Held by hand"),
+            ("deps", "Waiting for another task"),
+            ("scheduled", "Waiting for a date"),
+        ]
+        assert sum(r["count"] for r in rows) == hold["count"]
+        for r in rows:
+            list_html = client.get(r["href"]).text
+            listed = len(re.findall(r'<tr id="row-\d+"', list_html))
+            assert listed == r["count"], (url, r)
+            assert parse_qs(urlsplit(r["href"]).query)["hold"] == [r["key"]]
 
 
-def test_project_filter_narrows_cards(client, data, db):
+def test_project_filter_narrows_cards_and_counts(client, data, db):
     made = one_of_each(data, db)
     _, board = get_board(client, "/board?project=demo")
-    assert sorted(board.ids()) == sorted([made["needs"], made["todo"], made["done"]])
+    assert sorted(board.ids()) == sorted([made["needs"], made["todo"]])
     assert board.col("todo")["count"] == 1 and board.col("prog")["count"] == 0
+    assert board.col("hold")["count"] == 0 and board.col("done")["count"] == 1
 
 
 def test_phase_assignee_and_kind_filters_narrow_cards(client, data, db):
@@ -200,27 +280,31 @@ def test_phase_assignee_and_kind_filters_narrow_cards(client, data, db):
     assert sorted(get_board(client, "/board?phase=1+Setup")[1].ids()) == sorted([made["needs"], made["todo"]])
     assert get_board(client, "/board?assignee=opus")[1].ids() == [made["prob"]]
     assert get_board(client, "/board?kind=admin")[1].ids() == [made["todo"]]
-    # Empty values from the no-JS form mean no filter.
-    assert len(get_board(client, "/board?project=&phase=&assignee=&kind=&q=")[1].ids()) == 6
+    assert sorted(get_board(client, "/board?project=&phase=&assignee=&kind=&q=")[1].ids()) == sorted(
+        [made["needs"], made["todo"], made["prog"], made["prob"]])
 
 
 def test_search_by_text_and_by_id(client, data, db):
     made = one_of_each(data, db)
     assert get_board(client, "/board?q=PROB")[1].ids() == [made["prob"]]
-    assert get_board(client, f"/board?q=%23{made['hold']}")[1].ids() == [made["hold"]]
+    assert get_board(client, f"/board?q=%23{made['todo']}")[1].ids() == [made["todo"]]
     html, _ = get_board(client, "/board?q=prob")
     assert re.search(r'<input type="search" id="q" name="q" form="filters" value="prob"', html)
 
 
-def test_filter_controls_reflect_the_current_filters(client, data, db):
+def test_filters_sit_in_one_line_and_show_only_what_is_set(client, data, db):
     one_of_each(data, db)
-    html, _ = get_board(client, "/board?project=demo&assignee=opus")
-    chips = re.findall(r'<a class="chip( on)?" href="([^"]*)" data-project="([^"]*)"', html)
-    assert [(c[2], bool(c[0])) for c in chips] == [("", False), ("demo", True), ("other", False)]
-    assert dict((c[2], c[1]) for c in chips)["other"] == "/board?project=other&amp;assignee=opus"
-    assert '<option value="opus" selected title="opus">opus</option>' in html
-    assert re.search(r'<select name="kind"[^>]*>\s*<option value="">Kind</option>', html)
-    assert re.search(r'<form id="filters"[^>]*method="get" action="/board"', html)
+    plain, _ = get_board(client)
+    assert 'class="bfilters-active"' in plain
+    assert 'data-clear=' not in plain  # nothing set -> no active filter chips shown
+
+    filtered, _ = get_board(client, "/board?project=demo&assignee=opus")
+    assert '<option value="demo" selected' in filtered
+    assert '<option value="opus" selected title="opus">opus</option>' in filtered
+    assert re.search(r'<select[^>]*name="kind"[^>]*>\s*<option value="">All kinds</option>', filtered)
+    assert re.search(r'<form id="filters"[^>]*method="get" action="/board"', filtered)
+    chips = re.findall(r'data-clear="(\w+)"[^>]*>([^<]+)</a>', filtered)
+    assert chips == [("project", "Demo ×"), ("assignee", "Assignee: opus ×")]
 
 
 def test_title_is_escaped(client, data):
@@ -239,7 +323,7 @@ def test_columns_partial_is_only_the_columns(client, data, db):
     assert html.lstrip().startswith('<div id="columns"')
     assert 'hx-get="/board/columns?project=demo"' in html
     assert 'hx-trigger="every 10s, task-changed from:body"' in html
-    assert sorted(Board(html).ids()) == sorted([made["needs"], made["todo"], made["done"]])
+    assert sorted(Board(html).ids()) == sorted([made["needs"], made["todo"]])
     assert "HX-Push-Url" not in response.headers
 
 
@@ -271,37 +355,15 @@ def test_exactly_50_cards_has_no_show_all_link(client, data):
     assert len(board.col("todo")["cards"]) == 50 and board.col("todo")["more"] is None
 
 
-def test_empty_board_shows_empty_states(client, data):
-    html, board = get_board(client)
-    assert [c["count"] for c in board.columns] == [0] * 6
-    assert all(c["empty"] for c in board.columns)
-    assert board.ids() == []
-
-
-def test_column_with_cards_has_no_empty_state(client, data, db):
-    one_of_each(data, db)
-    _, board = get_board(client)
-    assert not any(c["empty"] for c in board.columns)
-
-
-def test_phone_tabs_list_each_column_with_its_count(client, data, db):
-    one_of_each(data, db)
-    make(data, "todo two")
-    html, _ = get_board(client)
-    tabs = re.findall(r'data-show="(\w+)" aria-controls="col-\1"\s*aria-selected="(true|false)">'
-                      r'<i aria-hidden="true"></i>([^<]+) <b>(\d+)</b>', html)
-    assert [(t[0], t[2], int(t[3])) for t in tabs] == list(zip(COLUMNS, LABELS, [1, 2, 1, 1, 1, 1], strict=True))
-    assert [t[0] for t in tabs if t[1] == "true"] == ["needs"]
-
-
-def test_page_shell_assets_and_no_external_urls(client, data, db):
+def test_board_has_tasks_switcher_and_shell_assets(client, data, db):
     one_of_each(data, db)
     html, _ = get_board(client)
+    assert '<nav class="tviews" aria-label="Tasks view">' in html
+    assert re.search(r'<a href="/board" aria-current="page">', html)
     assert '<link rel="stylesheet" href="/static/css/board.css?v=2">' in html
     assert '<script src="/static/js/board.js?v=2" defer></script>' in html
-    assert "/new" not in html and "Sortable" not in html
+    assert "/new" not in html and "Sortable" not in html and "ptabs" not in html
     assert re.search(r'<a class="navlink" href="/tasks" aria-current="page">', html)
-    # The only absolute URL allowed in the shell is the Grafana link from settings.
     grafana = client.app.state.settings.grafana_url
     urls = [u for u in re.findall(r'(?:src|href|action|hx-get)="((?:https?:)?//[^"]*)"', html) if u != grafana]
     assert urls == []
@@ -317,6 +379,9 @@ def test_board_assets_are_served_and_self_contained(client):
         assert not re.search(r"https?://", response.text), path
     css = (STATIC / "css" / "board.css").read_text()
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css), "screen CSS must use tokens, not hex colours"
+    assert "margin: -32px" not in css and "mask-image" not in css
+    phone = css.split("@media (max-width: 719.98px)")[1]
+    assert "flex-direction: column" in phone and ".col.is-empty" in phone
     js = (STATIC / "js" / "board.js").read_text()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|eval\(", js)
 
@@ -328,8 +393,6 @@ def test_board_js_has_no_drag_and_drop_or_writes():
 
 
 def test_cards_do_not_inherit_the_columns_outer_swap(client, data):
-    """#columns refreshes itself with hx-swap="outerHTML"; htmx attributes are inherited, so a card that
-    loads the panel must set its own swap or it would replace the #panel container itself."""
     data.create({"title": "t", "assignee": "worker"})
     html = client.get("/board").text
     start = html.index('hx-target="#panel"')
@@ -337,97 +400,23 @@ def test_cards_do_not_inherit_the_columns_outer_swap(client, data):
     assert 'hx-target="#panel"' in card and 'hx-swap="innerHTML"' in card
 
 
-# -- lane pause banner (task 1469) ---------------------------------------------------------------
+# -- combined one-line lane alerts (paused or down only) ----------------------------------------
 
 @pytest.fixture
 def pause(db):
-    """Pause a lane; *ends* is a Postgres interval from now, None = until resumed."""
-    def add(agent, ends, reason="maintenance"):
+    def add(agent, ends, reason="maintenance", actor="owner"):
         db.execute("INSERT INTO agent_lane_pause (agent, paused_until, reason, actor) "
-                   "VALUES (%s, now() + %s::interval, %s, 'owner')", (agent, ends, reason))
+                   "VALUES (%s, now() + %s::interval, %s, %s)", (agent, ends, reason, actor))
     db.execute("DELETE FROM agent_lane_pause")
     yield add
     db.execute("DELETE FROM agent_lane_pause")
 
 
-def banners(client, path="/board"):
-    html = client.get(path).text
-    assert html.index('id="columns"') < html.index('class="ptabs"')
-    return re.findall(r'<div class="lane-pause" role="status"[^>]*>(.*?)</div>', html, re.S)
-
-
-def test_no_pause_and_expired_pause_show_no_banner(client, pause):
-    assert banners(client) == []
-    pause("alpha", "-1 minute")
-    assert banners(client) == []
-
-
-def test_pause_banner_on_the_page_and_in_the_poll(client, data, pause):
-    pause("alpha", None, "hardware fault")
-    label = data.reg.agent("alpha").label
-    assert banners(client) == [f"Paused: {label} until resumed (hardware fault)"]
-    assert banners(client, "/board/columns") == banners(client)
-
-
-def test_timed_pauses_of_two_lanes(client, pause):
-    pause("beta", "10 days", "second")
-    pause("alpha", "1 minute", "first")
-    first, second = banners(client)
-    assert first.endswith("(first)") and second.endswith("(second)")
-    assert re.search(r" until \d{1,2} [A-Z][a-z]{2} \d\d:\d\d \(", second)
-
-
-def test_pause_reason_is_escaped(client, pause):
-    pause("alpha", None, "<script>x</script>")
-    assert "&lt;script&gt;x&lt;/script&gt;" in banners(client)[0]
-
-
-@pytest.mark.parametrize("until, text", [
-    (None, "resumed"),
-    ((2030, 1, 2, 19, 30), "14:30"),       # the same day in New York
-    ((2030, 1, 3, 4, 59), "23:59"),        # already the next day in UTC
-    ((2030, 1, 3, 19, 30), "Thu 14:30"),
-    ((2030, 1, 8, 19, 30), "Tue 14:30"),   # 6 days
-    ((2030, 1, 9, 19, 30), "9 Jan 14:30"),  # 7 days: the weekday would read as today
-])
-def test_pause_end(monkeypatch, until, text):
-    monkeypatch.setenv("TASKDESK_TZ", "America/New_York")
-    now = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
-    assert pause_end(until and dt.datetime(*until, tzinfo=dt.UTC), now) == text
-
-
-# -- lanes strip (task 1470) ----------------------------------------------------------------------
-
-LANES = ["alpha", "beta", "gamma", "delta"]  # the demo registry's agents of kind agent, in its sort order
-MIN = dt.timedelta(minutes=1)
-NOW = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
-
-
-@pytest.mark.parametrize("paused, inbox, run, power, state", [
-    (True, 0, 0, "always_on", "paused"),
-    (False, 2, None, "always_on", "up"),
-    (False, 40, 2, "always_on", "up"),        # silent inbox, but the running task beats
-    (False, None, 2, None, "up"),
-    (False, 3, None, "always_on", "stale"),
-    (False, 15, None, "on_demand", "stale"),
-    (False, None, 10, "always_on", "stale"),  # no inbox row: the task's heartbeat
-    (False, 16, None, "on_demand", "off"),
-    (False, 16, None, "always_on", "down"),
-    (False, 16, None, None, "down"),          # a host that is not recorded
-    (False, 20, 10, "always_on", "down"),     # the inbox row counts, not an older task heartbeat
-    (False, None, None, "on_demand", "unknown"),
-])
-def test_lane_state(paused, inbox, run, power, state):
-    assert lane_state(NOW, paused=paused, inbox_at=None if inbox is None else NOW - inbox * MIN,
-                      run_heartbeat_at=None if run is None else NOW - run * MIN, power=power) == state
-
-
 @pytest.fixture
 def lanes(db, pause):
-    """A clean strip: no heartbeats, pauses or host rows of the lanes. Returns ``beat(agent, minutes_ago)``."""
     def clean():
         db.execute("DELETE FROM agent_heartbeats")
-        db.execute("DELETE FROM entity_hosts WHERE key = ANY(%s)", (LANES,))
+        db.execute("DELETE FROM entity_hosts WHERE key = ANY(%s)", (["alpha", "beta", "gamma", "delta"],))
 
     def beat(agent, minutes_ago):
         db.execute("INSERT INTO agent_heartbeats (agent, component, at) "
@@ -437,80 +426,94 @@ def lanes(db, pause):
     clean()
 
 
-def strip(client, path="/board"):
-    """Lane key -> the markup of its item."""
+def alert_items(client, path="/board"):
     html = client.get(path).text
-    return dict(re.findall(r'<li class="lane is-\w+" data-lane="([^"]+)">(.*?)</li>', html, re.S))
+    return [(k, state, body) for state, k, body in
+            re.findall(r'<li class="lane is-(\w+)" data-lane="([^"]+)">(.*?)</li>', html, re.S)]
 
 
 def text(item):
     return " ".join(re.sub(r"<[^>]*>", " ", item).split())
 
 
-def test_strip_of_lanes_without_any_data(client, lanes):
-    found = strip(client)
-    assert list(found) == LANES
-    assert [text(found[k]) for k in LANES] == [f"unknown {k}" for k in LANES]
-    assert "<a " not in "".join(found.values())
-
-
-def test_strip_on_the_page_and_in_the_poll_above_the_tabs(client, lanes):
-    for path in ("/board", "/board/columns", "/board?assignee=alpha&q=nothing"):
-        html = client.get(path).text
-        assert html.index('id="columns"') < html.index('class="lanes" aria-label="Lanes"') < html.index('class="ptabs"')
-        assert list(strip(client, path)) == LANES
-
-
-def test_strip_states_from_heartbeats_and_host_power(client, db, lanes):
+def test_no_alerts_when_all_lanes_are_up_stale_off_or_unknown(client, db, lanes, pause):
     db.execute("INSERT INTO entity_hosts (key, label, os, role, power) "
                "VALUES ('delta', 'd', 'linux', 'x', 'on_demand')")
     lanes("alpha", 0)
     lanes("beta", 8)
-    lanes("gamma", 60)
     lanes("delta", 60)
-    assert [text(v).split(" ")[0] for v in strip(client).values()] == ["up", "stale", "down", "off"]
-    assert text(strip(client)["delta"]) == "off (part-time) delta"
+    # gamma has no heartbeat -> unknown; none are paused or down
+    assert 'class="lanes"' not in client.get("/board").text
+    assert 'class="lanes"' not in client.get("/board/columns").text
 
 
-def test_strip_running_task_and_last_claim(client, data, db, lanes):
-    old = make(data, "older", "alpha")
-    new = make(data, 'say "<script>x</script>"', "alpha")
-    for task, ago in ((old, "2 hours"), (new, "12 minutes")):
-        db.execute("UPDATE agent_tasks SET status = 'running', started_at = now() - %s::interval, "
-                   "heartbeat_at = now() - interval '1 hour' WHERE id = %s", (ago, task))
-        db.execute("INSERT INTO agent_task_events (task_id, at, kind, actor) "
-                   "VALUES (%s, now() - %s::interval, 'claimed', 'alpha')", (task, ago))
-    db.execute("UPDATE agent_tasks SET heartbeat_at = now() WHERE id = %s", (old,))  # any of them beating: up
-    item = strip(client)["alpha"]
-    assert text(item) == f"up alpha #{new} last claim 12 min ago"
-    assert f'href="/task/{new}"' in item and f'hx-get="/task/{new}"' in item
-    assert 'hx-target="#panel"' in item and 'hx-swap="innerHTML"' in item
-    assert "<script>" not in item and 'title="say &#34;&lt;script&gt;x&lt;/script&gt;&#34;"' in item
+def test_alerts_show_only_paused_and_down_lanes_in_one_line(client, db, lanes, pause):
+    lanes("alpha", 0)   # up -> omitted
+    lanes("beta", 8)    # stale -> omitted
+    lanes("gamma", 60)  # down -> shown
+    pause("delta", None, "hardware fault")  # paused -> shown
+    items = alert_items(client)
+    assert [(k, state) for k, state, _ in items] == [("gamma", "down"), ("delta", "paused")]
+    assert text(items[0][2]) == "gamma down · 1 h 00 min"
+    assert text(items[1][2]) == "delta paused until resumed (hardware fault)"
+    assert alert_items(client, "/board/columns") == items
 
 
-def test_strip_queued_count_equals_the_linked_list(client, data, db, lanes):
-    make(data, "one", "alpha")
-    requeued = make(data, "requeued", "alpha")  # shows as in progress, still queued
-    db.execute("UPDATE agent_tasks SET started_at = now() WHERE id = %s", (requeued,))
-    make(data, "gate", "alpha", kind="gate")
-    make(data, "other lane", "beta")
-    set_status(db, make(data, "finished", "alpha"), "done")
-    item = strip(client)["alpha"]
-    assert "2 queued" in text(item)
-    href = re.search(r'<a class="queued" href="([^"]+)"', item).group(1).replace("&amp;", "&")
-    page = client.get(href).text
-    assert len(re.findall(r'<tr id="row-\d+"', page)) == 2
-    assert f'id="row-{requeued}"' in page and "Queued ×" in page
-    assert '<input type="hidden" form="list-search" name="queued" value="1">' in page
+def test_pause_reason_is_escaped_and_cleans_raw_file_names(client, pause):
+    pause("alpha", None, "<script>x</script>")
+    html = client.get("/board").text
+    assert "&lt;script&gt;x&lt;/script&gt;" in html
+
+    assert _pause_reason("~/.hermes/dispatcher.pause") == "paused on host"
+    assert _pause_reason("/home/user/.hermes/dispatcher.pause") == "paused on host"
+    assert _pause_reason("dispatcher.pause") == "paused on host"
+    assert _pause_reason("pause file: (no text)") == "paused on host"
+    assert _pause_reason("pause file: ~/.hermes/dispatcher.pause") == "paused on host"
+    assert _pause_reason("pause file: role-switch 1798002204") == "role switch"
+    assert _pause_reason("pause file: ios-fallback") == "ios-fallback"
+    assert _pause_reason("hardware fault") == "hardware fault"
 
 
-def test_strip_pauses_and_model_down(client, db, lanes, pause):
-    lanes("alpha", 0)
-    pause("alpha", None, "model unavailable: no answer")  # by a person: says nothing about the model
-    db.execute("INSERT INTO agent_lane_pause (agent, paused_until, reason, actor) VALUES "
-               "('beta', now() + interval '1 hour', 'model unavailable: no answer', 'dispatcher:beta'), "
-               "('gamma', now() - interval '1 minute', 'model unavailable', 'dispatcher:gamma')")
-    found = strip(client)
-    assert text(found["alpha"]) == "paused alpha"
-    assert text(found["beta"]) == "paused beta model down"
-    assert text(found["gamma"]) == "unknown gamma"
+def test_model_down_and_timed_pauses(client, lanes, pause):
+    pause("alpha", None, "model unavailable: no answer", actor="owner")
+    pause("beta", "10 days", "model unavailable: HTTP 503", actor="dispatcher:beta")
+    html = client.get("/board").text
+    items = {k: text(body) for k, body in re.findall(r'data-lane="([^"]+)">(.*?)</li>', html, re.S)}
+    assert "model down" not in items["alpha"]
+    assert "model down" in items["beta"]
+    assert re.search(r"paused until \d{1,2} [A-Z][a-z]{2} \d\d:\d\d \(", items["beta"])
+
+
+@pytest.mark.parametrize("until, expected", [
+    (None, "resumed"),
+    ((2030, 1, 2, 19, 30), "14:30"),
+    ((2030, 1, 3, 4, 59), "23:59"),
+    ((2030, 1, 3, 19, 30), "Thu 14:30"),
+    ((2030, 1, 8, 19, 30), "Tue 14:30"),
+    ((2030, 1, 9, 19, 30), "9 Jan 14:30"),
+])
+def test_pause_end(monkeypatch, until, expected):
+    monkeypatch.setenv("TASKDESK_TZ", "America/New_York")
+    now = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
+    assert pause_end(until and dt.datetime(*until, tzinfo=dt.UTC), now) == expected
+
+
+@pytest.mark.parametrize("paused, inbox, run, power, state", [
+    (True, 0, 0, "always_on", "paused"),
+    (False, 2, None, "always_on", "up"),
+    (False, 40, 2, "always_on", "up"),
+    (False, None, 2, None, "up"),
+    (False, 3, None, "always_on", "stale"),
+    (False, 15, None, "on_demand", "stale"),
+    (False, None, 10, "always_on", "stale"),
+    (False, 16, None, "on_demand", "off"),
+    (False, 16, None, "always_on", "down"),
+    (False, 16, None, None, "down"),
+    (False, 20, 10, "always_on", "down"),
+    (False, None, None, "on_demand", "unknown"),
+])
+def test_lane_state(paused, inbox, run, power, state):
+    now = dt.datetime(2030, 1, 2, 15, 0, tzinfo=dt.UTC)
+    minute = dt.timedelta(minutes=1)
+    assert lane_state(now, paused=paused, inbox_at=None if inbox is None else now - inbox * minute,
+                      run_heartbeat_at=None if run is None else now - run * minute, power=power) == state

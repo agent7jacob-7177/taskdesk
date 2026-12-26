@@ -11,7 +11,7 @@ from taskdesk.db import Database, Filters
 ROW_KEYS = {"id", "title", "project", "project_name", "phase", "kind", "assignee", "state", "status", "hold_reason",
             "labels", "size", "priority", "worker", "cost_usd", "waiting_on", "updated_at", "started_at", "locked",
             "start_after", "due_at", "attachments", "attachments_review"}
-COLUMNS = ("needs", "todo", "prog", "hold", "prob", "done")
+COLUMNS = ("needs", "todo", "prog", "prob")
 
 
 @pytest.fixture
@@ -68,6 +68,8 @@ def test_board_groups_each_state_and_marks_locked_rows(data, db):
     data.cancel(cancelled)
     board = data.board(Filters())
     assert {key: ids(rows) for key, rows in board.items()} == {key: [made[key]] for key in COLUMNS}
+    assert board.hold_counts == {"total": 1, "manual": 1, "deps": 0, "scheduled": 0}
+    assert board.done_count == 1
     assert set(board["todo"][0]) == ROW_KEYS | {"idle_hours"}
     assert board["prog"][0]["locked"] is True
     assert board["todo"][0]["locked"] is False
@@ -84,14 +86,14 @@ def test_board_leaves_out_done_older_than_seven_days(data, db):
     for task_id, age in ((old, "8 days"), (recent, "6 days")):
         data.done(task_id, "ok", None, None)
         db.execute("UPDATE agent_tasks SET updated_at = now() - %s::interval WHERE id = %s", (age, task_id))
-    assert ids(data.board(Filters())["done"]) == [recent]
+    assert data.board(Filters()).done_count == 1
 
 
 def test_counts_cover_all_rows_and_ignore_the_state_filter(data, db):
     made = one_of_each(data, db)
     db.execute("UPDATE agent_tasks SET updated_at = now() - interval '30 days' WHERE id = %s", (made["done"],))
     data.cancel(make(data, "gone"))
-    expected = {key: 1 for key in COLUMNS} | {"cancelled": 1, "all": 7}
+    expected = {key: 1 for key in (*COLUMNS, "hold", "done")} | {"cancelled": 1, "all": 7}
     assert data.counts(Filters()) == expected
     assert data.counts(Filters(state="todo")) == expected
     assert data.counts(Filters(assignee="owner"))["all"] == 1
@@ -515,5 +517,22 @@ def test_done_count_matches_board(data, db):
     data.done(recent, "ok", None, None)
     data.done(old, "ok", None, None)
     db.execute("UPDATE agent_tasks SET updated_at = now() - interval '8 days' WHERE id = %s", (old,))
-    assert data.done_count() == len(data.board(Filters())["done"])
+    assert data.done_count() == data.board(Filters()).done_count
     assert data.done_count() == 1
+
+
+def test_filter_hold_reasons_and_board_counts_match(data, db):
+    dep = make(data, "dep")
+    manual = make(data, "manual", hold=True, project="demo")
+    by_deps = make(data, "deps", depends_on=[dep], project="demo")
+    sched = make(data, "sched", project="other")
+    db.execute("SELECT task_schedule(%s, 'tester', '{\"start_after\": \"2035-01-01T00:00:00Z\"}'::jsonb)", (sched,))
+
+    assert ids(data.tasks(Filters(hold="manual"))) == [manual]
+    assert ids(data.tasks(Filters(hold="deps"))) == [by_deps]
+    assert ids(data.tasks(Filters(hold="scheduled"))) == [sched]
+
+    board = data.board(Filters())
+    assert board.hold_counts == {"total": 3, "manual": 1, "deps": 1, "scheduled": 1}
+    demo_board = data.board(Filters(project="demo"))
+    assert demo_board.hold_counts == {"total": 2, "manual": 1, "deps": 1, "scheduled": 0}

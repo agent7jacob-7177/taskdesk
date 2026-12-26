@@ -122,6 +122,8 @@
 .card:focus-within { border-color: var(--acc); }
 .card .r1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
 .card .r1 .proj { margin-left: auto; }
+.card .r1:has(.rtime) .proj { margin-left: 0; }
+.card .rtime { margin-left: auto; font: 650 var(--fs-xs) var(--font-mono); color: var(--tx); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .id { font-size: var(--fs-xs); color: var(--mut); font-weight: 600; }
 .id.big { font-size: var(--fs-base); }
 .card .t { display: block; font-size: var(--fs-md); font-weight: 560; line-height: 1.36; margin-bottom: 8px; color: var(--tx); overflow-wrap: anywhere; }
@@ -433,24 +435,28 @@
 .tviews .tv-l { display: inline-flex; flex-direction: column; align-items: center; }
 .tviews .tv-l::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
 .tviews .tv-n { color: var(--needs); font-variant-numeric: tabular-nums; }
+.topbar:has(> .tviews) { align-items: flex-start; }
+@media (min-width: 720px) and (max-width: 1099.98px) {
+  .topbar:has(> .tviews) .search { width: 200px; }
+}
 @media (max-width: 719.98px) {
   .tviews { order: -1; }
   .tviews a { padding: 5px 10px; font-size: var(--fs-sm); }
+  .topbar:has(> .tviews) .search { flex: 1 1 100%; width: 100%; }
 }
 
 /* ---------- surfaces of the page sheets ----------
    The page sheets load after this one, so the selectors start with :root:root: one class more than a page's plain
    ".box { border }", and still less than its state rules (".box.problem"), which keep their outline. */
-:root:root :where(section.col, .lane-pause, .fchip, .cviews, .cstats > div, .kpi, .u-card, .gauge, .szwrap > .sz, .pcwrap,
+:root:root :where(.fchip, .cviews, .cstats > div, .kpi, .u-card, .gauge, .szwrap > .sz, .pcwrap,
   .hc, .tree-row, .sug, .grp, .ef-size, .ef-kind, .psec, .pcard, .twrap, .shostwarn, .sprompt,
   .predbox, .resbox, .dchip, .nitem, .nchip, .wlist ul, .wresults, .att, .att-view pre, .gcard, .empty-st, .tl-jc) {
   border-color: transparent;
 }
-:root:root :where(section.col, .kpi, .u-card, .gauge, .szwrap > .sz, .pcwrap, .tree-row, .sug, .grp, .psec, .pcard, .ptile, .twrap,
+:root:root :where(.kpi, .u-card, .gauge, .szwrap > .sz, .pcwrap, .tree-row, .sug, .grp, .psec, .pcard, .ptile, .twrap,
   .wlist ul, .wresults, .wmd, .gcard, .cstats > div, .sitem) { box-shadow: var(--shadow-card); }
 /* a left edge in a state colour means something and stays */
 :root:root :where(.ptile, .sitem) { border-block-color: transparent; border-right-color: transparent; }
-:root:root .col.s-needs { border-color: transparent; }
 :root:root .pdesc .md, :root:root .pdesc > .none { border-color: transparent; box-shadow: var(--shadow-card); }
 #pwork { display: flex; flex-direction: column; gap: 16px; }  /* two boxes: without outlines they need the space */
 :root:root .nitem.asked, :root:root .nq.answered { border-color: transparent; }

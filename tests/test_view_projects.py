@@ -178,3 +178,9 @@ def test_no_external_urls(client, data, db):
 def test_login_is_required(client):
     del client.app.dependency_overrides[deps.require_login]
     assert client.get("/projects", follow_redirects=False).status_code == 303
+
+
+def test_projects_has_tasks_switcher(client):
+    page = get(client)
+    assert '<nav class="tviews" aria-label="Tasks view">' in page
+    assert re.search(r'<a href="/projects" aria-current="page">', page)
