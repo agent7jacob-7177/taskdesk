@@ -35,18 +35,18 @@ apply_mod = _load_apply()
 
 
 def _can_create_roles():
-    with psycopg.connect(inline_service(conftest.DSN), autocommit=True) as conn:
+    with psycopg.connect(inline_service(conftest.get_dsn()), autocommit=True) as conn:
         return conn.execute("SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user").fetchone()[0]
 
 
 def _can_build_fresh():
-    with psycopg.connect(inline_service(conftest.DSN), autocommit=True) as conn:
+    with psycopg.connect(inline_service(conftest.get_dsn()), autocommit=True) as conn:
         return conn.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'taskdesk_owner') "
                             "AND pg_has_role(current_user, 'taskdesk_owner', 'SET')").fetchone()[0]
 
 
 def _is_superuser():
-    with psycopg.connect(inline_service(conftest.DSN), autocommit=True) as conn:
+    with psycopg.connect(inline_service(conftest.get_dsn()), autocommit=True) as conn:
         return conn.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()[0]
 
 
@@ -62,7 +62,7 @@ ORDER = apply_mod.read_order(DB)
 @pytest.fixture
 def scratch():
     name = f"dbapply_{os.getpid()}_{next(_counter)}"
-    conn = psycopg.connect(inline_service(conftest.DSN), autocommit=True)
+    conn = psycopg.connect(inline_service(conftest.get_dsn()), autocommit=True)
     conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(name)))
     yield name, conn
     conn.execute("SET client_min_messages = warning")
@@ -73,7 +73,7 @@ def scratch():
 def run(schema, *flags, db_dir=None, dsn=None):
     if "--fresh" in flags and not FRESH_OK:
         pytest.skip("--fresh builds as taskdesk_owner: needs CREATEROLE, or that role and SET on it")
-    argv = ["--dsn", dsn or conftest.DSN, "--schema", schema, *flags]
+    argv = ["--dsn", dsn or conftest.get_dsn(), "--schema", schema, *flags]
     if db_dir:
         argv += ["--db-dir", str(db_dir)]
     return apply_mod.main(argv)
@@ -445,7 +445,7 @@ def test_fresh_build_is_owned_by_taskdesk_owner_not_a_superuser(scratch, capsys)
 @needs_roles
 def test_fresh_creates_a_missing_schema_for_the_owner(capsys):
     name = f"dbapply_{os.getpid()}_{next(_counter)}"
-    conn = psycopg.connect(inline_service(conftest.DSN), autocommit=True)
+    conn = psycopg.connect(inline_service(conftest.get_dsn()), autocommit=True)
     try:
         assert run(name, "--fresh", "--no-seed") == 0
         assert f"created  schema {name} (owner taskdesk_owner)" in capsys.readouterr().out
@@ -477,7 +477,7 @@ def test_failed_fresh_build_exits_1_and_the_connection_does_not_keep_the_role(sc
 
 def _as_role(role):
     from psycopg.conninfo import make_conninfo
-    return make_conninfo(inline_service(conftest.DSN), options=f"-c role={role}")
+    return make_conninfo(inline_service(conftest.get_dsn()), options=f"-c role={role}")
 
 
 @needs_super

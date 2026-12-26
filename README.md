@@ -140,8 +140,9 @@ uv run ruff check . && uv run pytest -q
 ```
 
 Database tests create and drop a throwaway schema `taskdesk_test_<pid>`, built from the migrations in `db/migrations`
-in the order of `db/ORDER` (the baseline, then later files), followed by the example seed. They need a connection string in
-`PG_TEST_DSN` (default `service=agent_db`) and never touch the `public` schema. GitHub Actions runs the same checks on
+in the order of `db/ORDER` (the baseline, then later files), followed by the example seed. When `PG_TEST_DSN` is
+unset, they start a throwaway local PostgreSQL 16+ instance for the session (`tests/pg_temp.py`) and never fall back
+to `service=agent_db`; when `PG_TEST_DSN` is set, they use that database and never touch the `public` schema. GitHub Actions runs the same checks on
 every push and pull request (`.github/workflows/ci.yml`) against a `postgres:18` service; the schema comes from this
 repository's `db/`, so CI needs no other checkout or secret. A second job, `fresh-install`, runs `deploy/setup.sh`
 on an empty database of PostgreSQL 16, 17 and 18 as a non-superuser admin, checks that `taskdesk_owner` owns every

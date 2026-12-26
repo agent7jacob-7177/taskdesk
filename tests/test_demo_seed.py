@@ -10,7 +10,7 @@ import shutil
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import DB_DIR, DSN, SCHEMA, SQL_DIR, SQL_FILES, _connect
+from conftest import DB_DIR, SCHEMA, SQL_DIR, SQL_FILES, _connect, get_dsn
 from fastapi.testclient import TestClient
 from psycopg import sql
 
@@ -68,7 +68,7 @@ def client(demo, tmp_path_factory):
         patch.setenv("TASKDESK_ATTACH_DIR", str(store))
         patch.setenv("TASKDESK_PROMETHEUS_URL", "http://127.0.0.1:9")  # nothing listens: no quota readings
         patch.setenv("TASKDESK_GRAFANA_FALLBACK_URL", "")
-        database = Database(Settings(dsn=DSN, schema=DEMO_SCHEMA, actor="owner"))
+        database = Database(Settings(dsn=get_dsn(), schema=DEMO_SCHEMA, actor="owner"))
         app = create_app()
         app.state.db = database
         app.dependency_overrides[deps.require_login] = lambda: "owner"
