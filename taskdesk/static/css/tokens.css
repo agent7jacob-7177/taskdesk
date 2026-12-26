@@ -1,29 +1,30 @@
-/* Task Desk design tokens. Source: build.py of the approved mockups, in the private design archive; table in docs/DESIGN_SYSTEM.md.
+/* Task Desk design tokens. Source: look.css of the approved redesign, in the private design kit; table in docs/DESIGN_SYSTEM.md.
    Theme: no data-theme attribute = Auto (dark, or light when the system prefers light);
    data-theme="dark" / "light" = the user's pick. Screen CSS uses these properties only: no new hex colours. */
 
 /* ---------- theme-independent ---------- */
 :root {
-  --font-sans: "Noto Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "DejaVu Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Atkinson Hyperlegible (static/fonts/, @font-face in base.css): similar names stay apart */
+  --font-sans: "Atkinson Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Atkinson Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --fs-2xs: 10px;   /* size badge */
-  --fs-xs: 10.5px;  /* nav labels, card meta, section heads */
-  --fs-sm: 11.5px;  /* labels, pills */
-  --fs-md: 12.5px;  /* card title, table cells */
-  --fs-base: 13px;  /* body */
-  --fs-lg: 16px;    /* dialog title */
-  --fs-xl: 19px;    /* panel title */
-  --fs-2xl: 21px;   /* page title */
-  --fs-3xl: 24px;   /* login title */
+  --fs-2xs: 10.5px;   /* size badge */
+  --fs-xs: 11.5px;  /* nav labels, card meta, section heads */
+  --fs-sm: 12.5px;  /* labels, pills */
+  --fs-md: 13.5px;  /* card title, table cells */
+  --fs-base: 14px;  /* body */
+  --fs-lg: 17px;    /* dialog title */
+  --fs-xl: 20px;    /* panel title */
+  --fs-2xl: 24px;   /* page title */
+  --fs-3xl: 27px;   /* login title */
 
   --r-xs: 5px;      /* kbd, size badge, code */
   --r-sm: 7px;      /* inline notes on cards */
   --r-md: 9px;      /* inputs, small buttons */
   --r-btn: 10px;    /* buttons, search, nav items */
-  --r-card: 11px;   /* task cards */
-  --r-lg: 14px;     /* columns, table wrap */
-  --r-xl: 16px;     /* dialog, project cards */
+  --r-card: 12px;   /* task cards */
+  --r-lg: 16px;     /* columns, table wrap */
+  --r-xl: 18px;     /* dialog, project cards */
   --r-2xl: 20px;    /* login card */
   --r-pill: 99px;
 
@@ -59,42 +60,54 @@
   --pcs-6: #bb2672;
   --pcs-7: #565f75;
 
+  /* chart fills, the same in both themes; text never sits on them */
+  --g-0: #8d7df0;
+  --g-1: #5b97e6;
+  --g-2: #49aed0;
+  --g-3: #4fb98a;
+  --g-4: #d2b04e;
+  --g-5: #dd8a5d;
+  --g-6: #d873a3;
+  --g-7: #8b899c;
+
   --i: 0;          /* stagger index, set per element by screens */
+  --p: 0;          /* a progress ring's percent, set per element */
   --c: var(--hold);
   --pc: var(--pc-7);
   --pcs: var(--pcs-7);
+  --g: var(--g-7);
 }
 
 /* ---------- dark (default) ---------- */
 :root {
   color-scheme: dark;
-  --bg: #0c0e14;
-  --surf: #141722;
-  --surf2: #1b1f2d;
-  --surf3: #232839;
-  --bd: #272c3d;
-  --tx: #e8eaf2;
-  --mut: #9aa2b8;
-  --acc: #9a8bff;
-  --acc-bg: #6a58f0;
-  --acc-bg2: #5845dc;
-  --needs: #f6b445;
-  --todo: #5ea6ff;
-  --prog: #9a8bff;
-  --hold: #8f99ae;
-  --prob: #ff7676;
-  --done: #3fcf8e;
-  --pc-0: #9a8bff;
-  --pc-1: #5ea6ff;
-  --pc-2: #55c4f5;
-  --pc-3: #63dba0;
-  --pc-4: #f2cc4d;
-  --pc-5: #f59a66;
-  --pc-6: #ff7db8;
-  --pc-7: #aab1c4;
-  --colbg: rgba(255, 255, 255, .025);
-  --shadow: 0 12px 40px rgba(0, 0, 0, .5);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 2px 6px rgba(0, 0, 0, .14);
+  --bg: #14131a;
+  --surf: #1c1b24;
+  --surf2: #24232e;
+  --surf3: #2d2b39;
+  --bd: #2f2d3c;
+  --tx: #eceaf3;
+  --mut: #aba8bb;
+  --acc: #b3a6ff;
+  --acc-bg: #6a58de;
+  --acc-bg2: #5b4ac9;
+  --needs: #f3bb6c;
+  --todo: #86b8f7;
+  --prog: #b3a6ff;
+  --hold: #a4a1b5;
+  --prob: #f8938d;
+  --done: #78d5a7;
+  --pc-0: #b3a6ff;
+  --pc-1: #86b8f7;
+  --pc-2: #7dcdec;
+  --pc-3: #83dcb0;
+  --pc-4: #e9cf7e;
+  --pc-5: #f1ab84;
+  --pc-6: #f3a0c5;
+  --pc-7: #b6b4c6;
+  --colbg: rgba(255, 255, 255, .02);
+  --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .25);
   --shadow-panel: -24px 0 60px rgba(0, 0, 0, .45);
   --scrim: rgba(5, 6, 10, .62);
   --scrim-soft: rgba(5, 6, 10, .45);
@@ -104,33 +117,33 @@
 /* ---------- light: picked by the user ---------- */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f4f9;
+  --bg: #f3f2f7;
   --surf: #ffffff;
-  --surf2: #f6f7fb;
-  --surf3: #eceef5;
-  --bd: #dfe3ee;
-  --tx: #191c28;
-  --mut: #565e76;
-  --acc: #5a49e0;
-  --acc-bg: #5a49e0;
-  --acc-bg2: #4a3ad0;
+  --surf2: #f7f6fb;
+  --surf3: #ebe9f2;
+  --bd: #e3e0ec;
+  --tx: #24222e;
+  --mut: #5d5a6e;
+  --acc: #5846d6;
+  --acc-bg: #5846d6;
+  --acc-bg2: #4a39c0;
   --needs: #8a5200;
   --todo: #1a5fbf;
-  --prog: #5a49e0;
-  --hold: #555e72;
-  --prob: #bb2d2d;
+  --prog: #5846d6;
+  --hold: #5a586b;
+  --prob: #b62d2d;
   --done: #0b7547;
-  --pc-0: #5a49e0;
+  --pc-0: #5846d6;
   --pc-1: #1a5fbf;
   --pc-2: #0a6a94;
   --pc-3: #0b7547;
   --pc-4: #7d6000;
   --pc-5: #a84d14;
   --pc-6: #b8236f;
-  --pc-7: #535c72;
-  --colbg: rgba(20, 25, 60, .035);
-  --shadow: 0 12px 40px rgba(30, 35, 60, .18);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(30, 35, 60, .08);
+  --pc-7: #5a586b;
+  --colbg: rgba(40, 34, 80, .035);
+  --shadow: 0 18px 50px rgba(40, 34, 80, .18);
+  --shadow-card: 0 1px 2px rgba(40, 34, 80, .07), 0 4px 14px rgba(40, 34, 80, .05);
   --shadow-panel: -24px 0 60px rgba(30, 35, 60, .22);
   --scrim: rgba(20, 24, 40, .5);
   --scrim-soft: rgba(30, 35, 60, .28);
@@ -141,33 +154,33 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
-    --bg: #f3f4f9;
+    --bg: #f3f2f7;
     --surf: #ffffff;
-    --surf2: #f6f7fb;
-    --surf3: #eceef5;
-    --bd: #dfe3ee;
-    --tx: #191c28;
-    --mut: #565e76;
-    --acc: #5a49e0;
-    --acc-bg: #5a49e0;
-    --acc-bg2: #4a3ad0;
+    --surf2: #f7f6fb;
+    --surf3: #ebe9f2;
+    --bd: #e3e0ec;
+    --tx: #24222e;
+    --mut: #5d5a6e;
+    --acc: #5846d6;
+    --acc-bg: #5846d6;
+    --acc-bg2: #4a39c0;
     --needs: #8a5200;
     --todo: #1a5fbf;
-    --prog: #5a49e0;
-    --hold: #555e72;
-    --prob: #bb2d2d;
+    --prog: #5846d6;
+    --hold: #5a586b;
+    --prob: #b62d2d;
     --done: #0b7547;
-    --pc-0: #5a49e0;
+    --pc-0: #5846d6;
     --pc-1: #1a5fbf;
     --pc-2: #0a6a94;
     --pc-3: #0b7547;
     --pc-4: #7d6000;
     --pc-5: #a84d14;
     --pc-6: #b8236f;
-    --pc-7: #535c72;
-    --colbg: rgba(20, 25, 60, .035);
-    --shadow: 0 12px 40px rgba(30, 35, 60, .18);
-    --shadow-card: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(30, 35, 60, .08);
+    --pc-7: #5a586b;
+    --colbg: rgba(40, 34, 80, .035);
+    --shadow: 0 18px 50px rgba(40, 34, 80, .18);
+    --shadow-card: 0 1px 2px rgba(40, 34, 80, .07), 0 4px 14px rgba(40, 34, 80, .05);
     --shadow-panel: -24px 0 60px rgba(30, 35, 60, .22);
     --scrim: rgba(20, 24, 40, .5);
     --scrim-soft: rgba(30, 35, 60, .28);
@@ -184,12 +197,12 @@
 .s-done { --c: var(--done); }
 .s-cancelled { --c: var(--hold); }
 
-/* ---------- project colour: data-pc="0..7" (ui.project_colour) sets --pc (text-safe) and --pcs (solid) ---------- */
-[data-pc="0"] { --pc: var(--pc-0); --pcs: var(--pcs-0); }
-[data-pc="1"] { --pc: var(--pc-1); --pcs: var(--pcs-1); }
-[data-pc="2"] { --pc: var(--pc-2); --pcs: var(--pcs-2); }
-[data-pc="3"] { --pc: var(--pc-3); --pcs: var(--pcs-3); }
-[data-pc="4"] { --pc: var(--pc-4); --pcs: var(--pcs-4); }
-[data-pc="5"] { --pc: var(--pc-5); --pcs: var(--pcs-5); }
-[data-pc="6"] { --pc: var(--pc-6); --pcs: var(--pcs-6); }
-[data-pc="7"] { --pc: var(--pc-7); --pcs: var(--pcs-7); }
+/* ---------- project colour: data-pc="0..7" (ui.project_colour) sets --pc (text), --pcs (under white text), --g (chart fill) ---------- */
+[data-pc="0"] { --pc: var(--pc-0); --pcs: var(--pcs-0); --g: var(--g-0); }
+[data-pc="1"] { --pc: var(--pc-1); --pcs: var(--pcs-1); --g: var(--g-1); }
+[data-pc="2"] { --pc: var(--pc-2); --pcs: var(--pcs-2); --g: var(--g-2); }
+[data-pc="3"] { --pc: var(--pc-3); --pcs: var(--pcs-3); --g: var(--g-3); }
+[data-pc="4"] { --pc: var(--pc-4); --pcs: var(--pcs-4); --g: var(--g-4); }
+[data-pc="5"] { --pc: var(--pc-5); --pcs: var(--pcs-5); --g: var(--g-5); }
+[data-pc="6"] { --pc: var(--pc-6); --pcs: var(--pcs-6); --g: var(--g-6); }
+[data-pc="7"] { --pc: var(--pc-7); --pcs: var(--pcs-7); --g: var(--g-7); }

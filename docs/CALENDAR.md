@@ -159,7 +159,7 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
 - **Phone month (< 720 px):** a list of week groups (`.mweek`, `display: contents` on desktop so the 8-column grid is unchanged). Each
   group starts with its total ("370 done", "341 done so far + 1 dated ahead", "3 dated + weekly jobs"); a total that is switched off
   (Done toggle off) is not drawn at all, so there are no orphan lines. Every day of the grid is kept, with its weekday; an empty future day is one
-  muted line; out-of-month days are shaded `--surf2` (not faded with opacity, which broke contrast). Today is outlined only (a tint under the heat took text below 4.5:1). Chips use the
+  muted line; out-of-month days are a fainter tile (`--surf` 45 %, not faded with opacity, which broke contrast). Today is outlined only (a tint under the heat took text below 4.5:1). Chips use the
   same inner `.ct` 2-line clamp as desktop.
 - Month "Jobs: every run" line (`.mc .bg`) is in the flow, pushed to the bottom of the cell (`margin-top: auto`), no longer absolute.
 - **Phone week/day:** the timeline scrolls inside `.tl-scroll` with sticky lane names (`--lw` 104 px); the page itself does not scroll sideways
@@ -173,23 +173,24 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
 
 | Pair | Text token | Dark | Light |
 | --- | --- | --- | --- |
-| muted text on surf | `--mut` | 7.0 | 6.4 |
-| muted text on surf2 | `--mut` | 6.4 | 6.0 |
-| muted text on busiest month cell | `--mut` | 6.0 | 4.8 |
-| text on busiest month cell | `--tx` | 12.7 | 12.5 |
-| text on surface | `--tx` | 14.9 | 17.0 |
-| today's day number | `--tx` | 14.9 | 17.0 |
-| today's day number on busiest cell | `--tx` | 12.7 | 12.5 |
-| '+N more' link | `--tx` | 14.9 | 17.0 |
-| '+N more' link on busiest cell | `--tx` | 12.7 | 12.5 |
-| Month \| Week \| Day, current | `--tx` | 12.2 | 14.6 |
-| filter chip, on | `--tx` | 13.7 | 15.8 |
-| due chip, ⚑ | `--pc-6` | 6.9 | 4.8 |
-| one-off chip, ◆ | `--pc-4` | 10.3 | 4.9 |
-| planned chip, ▷ | `--pc-1` | 7.1 | 6.1 |
-| planned chip on busiest cell | `--pc-1` | 6.1 | 4.5 |
-| weekly-job chip, ↻ | `--mut` | 6.4 | 6.0 |
-| quota chip, ⟳ | `--mut` | 7.0 | 6.4 |
+| muted text on surf | `--mut` | 7.3 | 6.7 |
+| muted text on surf2 | `--mut` | 6.7 | 6.2 |
+| muted text on busiest month cell | `--mut` | 6.3 | 4.9 |
+| text on busiest month cell | `--tx` | 12.2 | 11.6 |
+| text on surface | `--tx` | 14.3 | 15.6 |
+| today's day number | `--tx` | 14.3 | 15.6 |
+| today's day number on busiest cell | `--tx` | 12.2 | 11.6 |
+| '+N more' link | `--tx` | 14.3 | 15.6 |
+| '+N more' link on busiest cell | `--tx` | 12.2 | 11.6 |
+| Month \| Week \| Day, current | `--tx` | 11.6 | 13.0 |
+| filter chip, on | `--tx` | 13.0 | 14.5 |
+| due chip, ⚑ | `--pc-6` | 7.9 | 4.8 |
+| one-off chip, ◆ | `--pc-4` | 9.9 | 4.9 |
+| planned chip, ▷ | `--pc-1` | 8.3 | 6.1 |
+| planned chip on busiest cell | `--pc-1` | 7.1 | 4.5 |
+| weekly-job chip, ↻ | `--mut` | 6.0 | 5.5 |
+| quota chip, ⟳ | `--mut` | 6.0 | 5.5 |
+| out-of-month day | `--mut` | 7.7 | 6.3 |
 | timeline bar label, lane colour pcs-0 | `--on-acc` | 6.0 | 6.0 |
 | timeline bar label, lane colour pcs-1 | `--on-acc` | 5.8 | 5.8 |
 | timeline bar label, lane colour pcs-2 | `--on-acc` | 5.9 | 5.9 |
@@ -199,24 +200,24 @@ API cost card ($0.00) is a placeholder until the cost column is filled for Claud
 | timeline bar label, lane colour pcs-6 | `--on-acc` | 5.8 | 5.8 |
 | timeline bar label, lane colour pcs-7 | `--on-acc` | 6.4 | 6.4 |
 | now pill | `--on-acc` | 5.8 | 5.8 |
-| marker label (planned, quota) | `--tx` | 14.9 | 17.0 |
-| marker label, due | `--pc-6` | 7.6 | 6.0 |
-| past quota marker label | `--mut` | 7.0 | 6.4 |
-| lane name, sub-line | `--mut` | 7.0 | 6.4 |
-| '+N stacked' | `--pc-6` | 7.6 | 6.0 |
-| axis tick labels | `--mut` | 7.0 | 6.4 |
-| job band (≈ runs/day) | `--mut` | 4.7 | 4.7 |
-| job band, failed | `--pc-6` | 7.0 | 5.0 |
-| job chip | `--mut` | 6.4 | 6.0 |
-| one-off job chip | `--pc-4` | 10.1 | 4.7 |
-| agenda: due | `--pc-6` | 7.0 | 5.0 |
-| agenda: due, time | `--mut` | 6.5 | 5.3 |
-| agenda: one-off | `--pc-4` | 10.5 | 5.0 |
-| agenda: one-off, time | `--mut` | 6.4 | 5.5 |
-| agenda: planned | `--pc-1` | 7.1 | 6.1 |
-| agenda: weekly job | `--tx` | 13.7 | 15.8 |
-| agenda: weekly job, time | `--mut` | 6.4 | 6.0 |
-| agenda: quota | `--mut` | 7.0 | 6.4 |
+| marker label (planned, quota) | `--tx` | 14.3 | 15.6 |
+| marker label, due | `--pc-6` | 8.6 | 6.0 |
+| past quota marker label | `--mut` | 7.3 | 6.7 |
+| lane name, sub-line | `--mut` | 7.3 | 6.7 |
+| '+N stacked' | `--pc-6` | 8.6 | 6.0 |
+| axis tick labels | `--mut` | 7.3 | 6.7 |
+| job band (≈ runs/day) | `--mut` | 4.8 | 4.8 |
+| job band, failed | `--pc-6` | 8.0 | 5.0 |
+| job chip | `--mut` | 6.7 | 6.2 |
+| one-off job chip | `--pc-4` | 9.7 | 4.7 |
+| agenda: due | `--pc-6` | 8.0 | 5.0 |
+| agenda: due, time | `--mut` | 6.8 | 5.5 |
+| agenda: one-off | `--pc-4` | 10.1 | 5.0 |
+| agenda: one-off, time | `--mut` | 6.7 | 5.7 |
+| agenda: planned | `--pc-1` | 8.3 | 6.1 |
+| agenda: weekly job | `--tx` | 11.6 | 13.0 |
+| agenda: weekly job, time | `--mut` | 6.0 | 5.5 |
+| agenda: quota | `--mut` | 6.0 | 5.5 |
 
 - **Review schema:** when `taskdesk_review` belongs to another role, `make_review_schema.sh` reads `REVIEW_SCHEMA` and
   `walklib.py` reads `WALK_SCHEMA` (default unchanged).

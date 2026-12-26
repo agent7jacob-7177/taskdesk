@@ -77,8 +77,9 @@ def pairs():
         add(k, fg, ("mix", tok, 14, "surf"))
     add("planned chip, ▷", "pc-1", "surf")
     add("planned chip on busiest cell", "pc-1", heat())
-    add("weekly-job chip, ↻", "mut", "surf2")
-    add("quota chip, ⟳", "mut", "surf")
+    add("weekly-job chip, ↻", "mut", "surf3")
+    add("quota chip, ⟳", "mut", "surf3")
+    add("out-of-month day", "mut", ("mix", "surf", 45, "bg"))
     for i in range(8):
         add(f"timeline bar label, lane colour pcs-{i}", "on-acc", f"pcs-{i}")
     add("now pill", "on-acc", "pcs-6")
@@ -97,9 +98,9 @@ def pairs():
     add("agenda: one-off", "pc-4", ("mix", "pcs-4", 12, "surf"))
     add("agenda: one-off, time", "mut", ("mix", "pcs-4", 12, "surf"))
     add("agenda: planned", "pc-1", "surf")
-    add("agenda: weekly job", "tx", "surf2")
-    add("agenda: weekly job, time", "mut", "surf2")
-    add("agenda: quota", "mut", "surf")
+    add("agenda: weekly job", "tx", "surf3")
+    add("agenda: weekly job, time", "mut", "surf3")
+    add("agenda: quota", "mut", "surf3")
     return out
 
 

@@ -14,7 +14,8 @@ uv run python -c "from taskdesk.ui import templates; print(templates.get_templat
 | `taskdesk/static/css/tokens.css` | every colour, radius, shadow, size, timing and font stack; dark and light; `.s-*` and `[data-pc]` mappings |
 | `taskdesk/static/css/wall_tokens.css` | the two wall screens' own copy of the values they use; `tokens.css` does not reach them (`docs/PAGES.md`) |
 | `taskdesk/static/css/base.css` | reset, typography, shell layout (sidebar; top bar and bottom nav below 720px), focus ring, keyframes, reduced motion |
-| `taskdesk/static/css/components.css` | the components below |
+| `taskdesk/static/css/components.css` | the components below; the surfaces of the page sheets |
+| `taskdesk/static/fonts/` | Atkinson Hyperlegible Next and Mono (woff2, weights 200-800) with `OFL.txt`; the text face is preloaded |
 | `taskdesk/static/js/theme.js` | loaded in `<head>` without `defer`; applies the saved theme before first paint |
 | `taskdesk/static/js/app.js` | deferred; theme switch, CSRF header, toasts, overlays, `/` shortcut |
 | `taskdesk/static/vendor/` | htmx, minified, with its licence (SortableJS removed in task 973) |
@@ -40,24 +41,24 @@ change with the theme.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| `--font-sans` | `"Noto Sans", "Segoe UI", system-ui, -apple-system, sans-serif` | same | body text |
-| `--font-mono` | `"DejaVu Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` | same | ids, code, kbd, time, costs, counts |
-| `--fs-2xs` | `10px` | same | size badge |
-| `--fs-xs` | `10.5px` | same | nav labels, card meta, section heads, project pill |
-| `--fs-sm` | `11.5px` | same | labels, state pill, code |
-| `--fs-md` | `12.5px` | same | panel field values, toasts |
-| `--fs-base` | `13px` | same | body, buttons |
-| `--fs-lg` | `16px` | same | dialog title (h3) |
-| `--fs-xl` | `19px` | same | panel title (h2) |
-| `--fs-2xl` | `21px` | same | page title (h1) |
-| `--fs-3xl` | `24px` | same | login title |
+| `--font-sans` | `"Atkinson Next", system-ui, -apple-system, "Segoe UI", sans-serif` | same | body text: Atkinson Hyperlegible Next (static/fonts/) |
+| `--font-mono` | `"Atkinson Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` | same | ids, code, kbd, time, costs: Atkinson Hyperlegible Mono |
+| `--fs-2xs` | `10.5px` | same | size badge |
+| `--fs-xs` | `11.5px` | same | nav labels, card meta, section heads, project pill |
+| `--fs-sm` | `12.5px` | same | labels, state pill, code |
+| `--fs-md` | `13.5px` | same | card title, table cells, panel field values, toasts |
+| `--fs-base` | `14px` | same | body, buttons |
+| `--fs-lg` | `17px` | same | dialog title (h3) |
+| `--fs-xl` | `20px` | same | panel title (h2) |
+| `--fs-2xl` | `24px` | same | page title (h1) |
+| `--fs-3xl` | `27px` | same | login title |
 | `--r-xs` | `5px` | same | kbd, size badge, code |
 | `--r-sm` | `7px` | same | notes on cards, skeleton |
 | `--r-md` | `9px` | same | inputs, icon buttons, segmented |
 | `--r-btn` | `10px` | same | buttons, search, nav items |
-| `--r-card` | `11px` | same | task cards, markdown box, toast |
-| `--r-lg` | `14px` | same | columns, table wrap, empty state |
-| `--r-xl` | `16px` | same | dialog, project cards |
+| `--r-card` | `12px` | same | task cards, markdown box, toast |
+| `--r-lg` | `16px` | same | columns, table wrap, empty state |
+| `--r-xl` | `18px` | same | dialog, project cards |
 | `--r-2xl` | `20px` | same | login card |
 | `--r-pill` | `99px` | same | pills, chips, toggles |
 | `--sidebar-w` | `76px` | same | desktop sidebar |
@@ -87,37 +88,47 @@ change with the theme.
 | `--pcs-5` | `#b04f12` | same | project hue 5, solid: avatar background (white text) |
 | `--pcs-6` | `#bb2672` | same | project hue 6, solid: avatar background (white text) |
 | `--pcs-7` | `#565f75` | same | project hue 7, solid: avatar background (white text) |
+| `--g-0` | `#8d7df0` | same | chart fill, project hue 0: bars, rings (no text on it) |
+| `--g-1` | `#5b97e6` | same | chart fill, project hue 1: bars, rings (no text on it) |
+| `--g-2` | `#49aed0` | same | chart fill, project hue 2: bars, rings (no text on it) |
+| `--g-3` | `#4fb98a` | same | chart fill, project hue 3: bars, rings (no text on it) |
+| `--g-4` | `#d2b04e` | same | chart fill, project hue 4: bars, rings (no text on it) |
+| `--g-5` | `#dd8a5d` | same | chart fill, project hue 5: bars, rings (no text on it) |
+| `--g-6` | `#d873a3` | same | chart fill, project hue 6: bars, rings (no text on it) |
+| `--g-7` | `#8b899c` | same | chart fill, project hue 7: bars, rings (no text on it) |
 | `--i` | `0` | same | stagger index (set per element) |
+| `--p` | `0` | same | percent of a progress ring (set per element) |
 | `--c` | `var(--hold)` | same | current state colour (set by .s-*) |
 | `--pc` | `var(--pc-7)` | same | current project colour, text-safe (set by data-pc) |
 | `--pcs` | `var(--pcs-7)` | same | current project colour, solid (set by data-pc) |
-| `--bg` | `#0c0e14` | `#f3f4f9` | page background, input background |
-| `--surf` | `#141722` | `#ffffff` | sidebar, cards, dialogs, panel |
-| `--surf2` | `#1b1f2d` | `#f6f7fb` | buttons, notes, table head, markdown box |
-| `--surf3` | `#232839` | `#eceef5` | code, labels, selected segment, counts |
-| `--bd` | `#272c3d` | `#dfe3ee` | borders and dividers |
-| `--tx` | `#e8eaf2` | `#191c28` | main text |
-| `--mut` | `#9aa2b8` | `#565e76` | secondary text, labels, placeholders |
-| `--acc` | `#9a8bff` | `#5a49e0` | accent text, links, focus ring, selected nav |
-| `--acc-bg` | `#6a58f0` | `#5a49e0` | primary button top, toggle on |
-| `--acc-bg2` | `#5845dc` | `#4a3ad0` | primary button bottom |
-| `--needs` | `#f6b445` | `#8a5200` | state: Needs you |
-| `--todo` | `#5ea6ff` | `#1a5fbf` | state: To do |
-| `--prog` | `#9a8bff` | `#5a49e0` | state: In progress, running note |
-| `--hold` | `#8f99ae` | `#555e72` | state: On hold / Cancelled |
-| `--prob` | `#ff7676` | `#bb2d2d` | state: Problem, danger button, errors |
-| `--done` | `#3fcf8e` | `#0b7547` | state: Done, good button, cost |
-| `--pc-0` | `#9a8bff` | `#5a49e0` | project hue 0: pill text and dot (data-pc="0") |
-| `--pc-1` | `#5ea6ff` | `#1a5fbf` | project hue 1: pill text and dot (data-pc="1") |
-| `--pc-2` | `#55c4f5` | `#0a6a94` | project hue 2: pill text and dot (data-pc="2") |
-| `--pc-3` | `#63dba0` | `#0b7547` | project hue 3: pill text and dot (data-pc="3") |
-| `--pc-4` | `#f2cc4d` | `#7d6000` | project hue 4: pill text and dot (data-pc="4") |
-| `--pc-5` | `#f59a66` | `#a84d14` | project hue 5: pill text and dot (data-pc="5") |
-| `--pc-6` | `#ff7db8` | `#b8236f` | project hue 6: pill text and dot (data-pc="6") |
-| `--pc-7` | `#aab1c4` | `#535c72` | project hue 7: pill text and dot (data-pc="7") |
-| `--colbg` | `rgba(255, 255, 255, .025)` | `rgba(20, 25, 60, .035)` | board column background |
-| `--shadow` | `0 12px 40px rgba(0, 0, 0, .5)` | `0 12px 40px rgba(30, 35, 60, .18)` | dialogs, menus, toasts, login card |
-| `--shadow-card` | `0 1px 0 rgba(255, 255, 255, .03) inset, 0 2px 6px rgba(0, 0, 0, .14)` | `0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(30, 35, 60, .08)` | task card |
+| `--g` | `var(--g-7)` | same | current project's chart fill (set by data-pc) |
+| `--bg` | `#14131a` | `#f3f2f7` | page background, input background |
+| `--surf` | `#1c1b24` | `#ffffff` | sidebar, cards, dialogs, panel |
+| `--surf2` | `#24232e` | `#f7f6fb` | buttons, notes, table head, markdown box |
+| `--surf3` | `#2d2b39` | `#ebe9f2` | code, labels, selected segment, counts |
+| `--bd` | `#2f2d3c` | `#e3e0ec` | borders and dividers |
+| `--tx` | `#eceaf3` | `#24222e` | main text |
+| `--mut` | `#aba8bb` | `#5d5a6e` | secondary text, labels, placeholders |
+| `--acc` | `#b3a6ff` | `#5846d6` | accent text, links, focus ring, selected nav |
+| `--acc-bg` | `#6a58de` | `#5846d6` | primary button top, toggle on |
+| `--acc-bg2` | `#5b4ac9` | `#4a39c0` | primary button bottom |
+| `--needs` | `#f3bb6c` | `#8a5200` | state: Needs you |
+| `--todo` | `#86b8f7` | `#1a5fbf` | state: To do |
+| `--prog` | `#b3a6ff` | `#5846d6` | state: In progress, running note |
+| `--hold` | `#a4a1b5` | `#5a586b` | state: On hold / Cancelled |
+| `--prob` | `#f8938d` | `#b62d2d` | state: Problem, danger button, errors |
+| `--done` | `#78d5a7` | `#0b7547` | state: Done, good button, cost |
+| `--pc-0` | `#b3a6ff` | `#5846d6` | project hue 0: pill text and dot (data-pc="0") |
+| `--pc-1` | `#86b8f7` | `#1a5fbf` | project hue 1: pill text and dot (data-pc="1") |
+| `--pc-2` | `#7dcdec` | `#0a6a94` | project hue 2: pill text and dot (data-pc="2") |
+| `--pc-3` | `#83dcb0` | `#0b7547` | project hue 3: pill text and dot (data-pc="3") |
+| `--pc-4` | `#e9cf7e` | `#7d6000` | project hue 4: pill text and dot (data-pc="4") |
+| `--pc-5` | `#f1ab84` | `#a84d14` | project hue 5: pill text and dot (data-pc="5") |
+| `--pc-6` | `#f3a0c5` | `#b8236f` | project hue 6: pill text and dot (data-pc="6") |
+| `--pc-7` | `#b6b4c6` | `#5a586b` | project hue 7: pill text and dot (data-pc="7") |
+| `--colbg` | `rgba(255, 255, 255, .02)` | `rgba(40, 34, 80, .035)` | board column background |
+| `--shadow` | `0 18px 50px rgba(0, 0, 0, .45)` | `0 18px 50px rgba(40, 34, 80, .18)` | dialogs, menus, toasts, login card |
+| `--shadow-card` | `0 1px 2px rgba(0, 0, 0, .25)` | `0 1px 2px rgba(40, 34, 80, .07), 0 4px 14px rgba(40, 34, 80, .05)` | every box that no longer has an outline |
 | `--shadow-panel` | `-24px 0 60px rgba(0, 0, 0, .45)` | `-24px 0 60px rgba(30, 35, 60, .22)` | slide-in panel |
 | `--scrim` | `rgba(5, 6, 10, .62)` | `rgba(20, 24, 40, .5)` | dialog scrim |
 | `--scrim-soft` | `rgba(5, 6, 10, .45)` | `rgba(30, 35, 60, .28)` | panel scrim |
@@ -132,59 +143,57 @@ project key modulo 8, so two projects can share a hue.
 
 WCAG 2 contrast of every text colour on the surface it is used on, computed from `tokens.css` by
 `tests/test_ui.py::test_text_colours_have_at_least_4_5_contrast_in_both_themes` (it fails below 4.5). "X N% on Y"
-is `color-mix(in srgb, X N%, Y)`, which is how pills, notes and tinted buttons are drawn (they mix onto `--surf`,
-so the background is opaque and the ratio is exact). Lowest ratio: 4.63.
+is `color-mix(in srgb, X N%, Y)`, which is how pills, notes and tinted buttons are drawn (they mix onto an opaque
+surface, so the ratio is exact; for a radial tint it is the ratio at its strongest point). Lowest ratio: 4.56.
+The calendar has its own table in `docs/CALENDAR.md`.
 
-Changes from the mockup made to pass 4.5:1: dark `--acc` is `#9a8bff` (mockup `#8b7bff`, 4.36 on the selected nav
-item); the primary button uses `--acc-bg`/`--acc-bg2` (`#6a58f0`/`#5845dc` dark) because white on `#8b7bff` is 3.3;
-dark `--hold` `#8f99ae` and `--prob` `#ff7676`; light `--mut`, `--needs`, `--todo`, `--hold`, `--prob`, `--done` and
-the light project hues are a little darker; avatar colours are the `--pcs-*` scale (white on the mockup's orange
-`#e08a1e` is 2.8).
+The palette is the redesign's as it came: no value was changed to pass. Avatar colours stay the `--pcs-*` scale
+(white text). The chart fills `--g-*` carry no text.
 
 | Text | Background | Dark | Light |
 |---|---|---|---|
-| `--tx` | --bg | 16.06 | 15.44 |
-| `--tx` | --surf | 14.87 | 16.96 |
-| `--tx` | --surf2 | 13.65 | 15.84 |
-| `--tx` | --surf3 | 12.19 | 14.63 |
-| `--mut` | --bg | 7.56 | 5.87 |
-| `--mut` | --surf | 7.01 | 6.44 |
-| `--mut` | --surf2 | 6.43 | 6.02 |
-| `--mut` | --surf3 | 5.74 | 5.56 |
-| `--acc` | --surf | 6.39 | 6.06 |
-| `--acc` | --bg | 6.90 | 5.52 |
-| `--acc` | --acc 16% on --surf | 4.98 | 4.78 |
-| `--on-acc` | --acc-bg | 4.92 | 6.06 |
-| `--on-acc` | --acc-bg2 | 6.36 | 7.48 |
-| `--bg` | --tx | 16.06 | 15.44 |
-| `--needs` | --needs 14% on --surf | 7.45 | 5.20 |
-| `--todo` | --todo 14% on --surf | 5.66 | 4.97 |
-| `--prog` | --prog 14% on --surf | 5.16 | 4.93 |
-| `--hold` | --hold 14% on --surf | 5.05 | 5.33 |
-| `--prob` | --prob 14% on --surf | 5.61 | 4.77 |
-| `--done` | --done 14% on --surf | 6.91 | 4.70 |
-| `--needs` | --needs 15% on --surf | 7.27 | 5.12 |
-| `--todo` | --todo 15% on --surf | 5.56 | 4.90 |
-| `--prog` | --prog 15% on --surf | 5.07 | 4.86 |
-| `--prob` | --prob 15% on --surf | 5.51 | 4.69 |
-| `--done` | --done 15% on --surf | 6.76 | 4.63 |
-| `--tx` | --hold 30% on --surf | 8.89 | 10.84 |
-| `--prob` | --prob 12% on --surf | 5.80 | 4.93 |
-| `--prog` | --prog 12% on --surf | 5.34 | 5.08 |
-| `--done` | --done 9% on --surf | 7.67 | 5.06 |
-| `--done` | --surf | 8.96 | 5.75 |
-| `--prob` | --surf | 6.90 | 5.96 |
-| `--prob` | --bg | 7.45 | 5.42 |
-| `--needs` | --surf | 9.81 | 6.39 |
-| `--needs` | --surf2 | 9.01 | 5.97 |
-| `--pc-0` | --pc-0 13% on --surf | 5.25 | 5.01 |
-| `--pc-1` | --pc-1 13% on --surf | 5.77 | 5.05 |
-| `--pc-2` | --pc-2 13% on --surf | 7.06 | 4.96 |
-| `--pc-3` | --pc-3 13% on --surf | 7.94 | 4.77 |
-| `--pc-4` | --pc-4 13% on --surf | 8.67 | 4.94 |
-| `--pc-5` | --pc-5 13% on --surf | 6.59 | 4.67 |
-| `--pc-6` | --pc-6 13% on --surf | 6.14 | 4.86 |
-| `--pc-7` | --pc-7 13% on --surf | 6.58 | 5.54 |
+| `--tx` | --bg | 15.49 | 14.04 |
+| `--tx` | --surf | 14.31 | 15.63 |
+| `--tx` | --surf2 | 13.01 | 14.54 |
+| `--tx` | --surf3 | 11.63 | 13.01 |
+| `--mut` | --bg | 7.95 | 5.98 |
+| `--mut` | --surf | 7.35 | 6.66 |
+| `--mut` | --surf2 | 6.68 | 6.19 |
+| `--mut` | --surf3 | 5.97 | 5.54 |
+| `--acc` | --surf | 7.97 | 6.44 |
+| `--acc` | --bg | 8.63 | 5.78 |
+| `--acc` | --acc 16% on --surf | 5.84 | 5.05 |
+| `--on-acc` | --acc-bg | 5.17 | 6.44 |
+| `--on-acc` | --acc-bg2 | 6.43 | 7.96 |
+| `--bg` | --tx | 15.49 | 14.04 |
+| `--needs` | --needs 14% on --surf | 7.28 | 5.20 |
+| `--todo` | --todo 14% on --surf | 6.31 | 4.97 |
+| `--prog` | --prog 14% on --surf | 6.10 | 5.21 |
+| `--hold` | --hold 14% on --surf | 5.33 | 5.63 |
+| `--prob` | --prob 14% on --surf | 6.01 | 4.94 |
+| `--done` | --done 14% on --surf | 7.16 | 4.70 |
+| `--needs` | --needs 15% on --surf | 7.11 | 5.12 |
+| `--todo` | --todo 15% on --surf | 6.17 | 4.90 |
+| `--prog` | --prog 15% on --surf | 5.97 | 5.13 |
+| `--prob` | --prob 15% on --surf | 5.88 | 4.86 |
+| `--done` | --done 15% on --surf | 6.99 | 4.63 |
+| `--tx` | --hold 30% on --surf | 8.11 | 9.88 |
+| `--prob` | --prob 12% on --surf | 6.26 | 5.10 |
+| `--prog` | --prog 12% on --surf | 6.36 | 5.38 |
+| `--done` | --done 9% on --surf | 8.05 | 5.06 |
+| `--done` | --surf | 9.64 | 5.75 |
+| `--prob` | --surf | 7.75 | 6.17 |
+| `--prob` | --bg | 8.39 | 5.54 |
+| `--needs` | --surf | 9.85 | 6.39 |
+| `--needs` | --surf2 | 8.96 | 5.94 |
+| `--pc-0` | --pc-0 13% on --surf | 6.23 | 5.30 |
+| `--pc-1` | --pc-1 13% on --surf | 6.45 | 5.05 |
+| `--pc-2` | --pc-2 13% on --surf | 7.29 | 4.96 |
+| `--pc-3` | --pc-3 13% on --surf | 7.81 | 4.77 |
+| `--pc-4` | --pc-4 13% on --surf | 8.22 | 4.94 |
+| `--pc-5` | --pc-5 13% on --surf | 6.83 | 4.67 |
+| `--pc-6` | --pc-6 13% on --surf | 6.69 | 4.86 |
+| `--pc-7` | --pc-7 13% on --surf | 6.50 | 5.71 |
 | `--on-acc` | --pcs-0 | 6.02 | 6.02 |
 | `--on-acc` | --pcs-1 | 5.77 | 5.77 |
 | `--on-acc` | --pcs-2 | 5.90 | 5.90 |
@@ -193,24 +202,79 @@ the light project hues are a little darker; avatar colours are the `--pcs-*` sca
 | `--on-acc` | --pcs-5 | 5.29 | 5.29 |
 | `--on-acc` | --pcs-6 | 5.78 | 5.78 |
 | `--on-acc` | --pcs-7 | 6.38 | 6.38 |
+| `--needs` | --surf3 | 8.00 | 5.31 |
+| `--todo` | --surf3 | 6.74 | 5.09 |
+| `--prog` | --surf3 | 6.47 | 5.36 |
+| `--hold` | --surf3 | 5.50 | 5.74 |
+| `--prob` | --surf3 | 6.30 | 5.13 |
+| `--done` | --surf3 | 7.83 | 4.79 |
+| `--done` | --done 16% on --surf | 6.82 | 4.56 |
+| `--tx` | --needs 17% on --surf | 9.82 | 12.15 |
+| `--mut` | --needs 17% on --surf | 5.04 | 5.18 |
+| `--needs` | --needs 17% on --surf | 6.76 | 4.96 |
+| `--tx` | --todo 17% on --surf | 10.18 | 12.14 |
+| `--mut` | --todo 17% on --surf | 5.23 | 5.17 |
+| `--todo` | --todo 17% on --surf | 5.90 | 4.75 |
+| `--tx` | --prog 17% on --surf | 10.26 | 12.08 |
+| `--mut` | --prog 17% on --surf | 5.26 | 5.15 |
+| `--prog` | --prog 17% on --surf | 5.71 | 4.97 |
+| `--tx` | --needs 11% on --surf2 | 10.24 | 12.43 |
+| `--mut` | --needs 11% on --surf2 | 5.26 | 5.30 |
+| `--needs` | --needs 11% on --surf2 | 7.05 | 5.08 |
+| `--tx` | --todo 11% on --surf2 | 10.47 | 12.42 |
+| `--mut` | --todo 11% on --surf2 | 5.37 | 5.29 |
+| `--todo` | --todo 11% on --surf2 | 6.06 | 4.86 |
+| `--tx` | --prog 11% on --surf2 | 10.51 | 12.39 |
+| `--mut` | --prog 11% on --surf2 | 5.40 | 5.28 |
+| `--prog` | --prog 11% on --surf2 | 5.85 | 5.10 |
+| `--tx` | --hold 11% on --surf2 | 10.75 | 12.45 |
+| `--mut` | --hold 11% on --surf2 | 5.52 | 5.30 |
+| `--hold` | --hold 11% on --surf2 | 5.09 | 5.50 |
+| `--tx` | --prob 11% on --surf2 | 10.64 | 12.26 |
+| `--mut` | --prob 11% on --surf2 | 5.46 | 5.22 |
+| `--prob` | --prob 11% on --surf2 | 5.76 | 4.84 |
+| `--tx` | --done 11% on --surf2 | 10.28 | 12.47 |
+| `--mut` | --done 11% on --surf2 | 5.28 | 5.31 |
+| `--done` | --done 11% on --surf2 | 6.92 | 4.59 |
+| `--tx` | --needs 9% on --surf | 11.92 | 13.72 |
+| `--mut` | --needs 9% on --surf | 6.12 | 5.84 |
+| `--needs` | --needs 9% on --surf | 8.20 | 5.60 |
+| `--tx` | --needs 12% on --surf | 11.11 | 13.11 |
+| `--mut` | --needs 12% on --surf | 5.70 | 5.59 |
+| `--needs` | --needs 12% on --surf | 7.65 | 5.36 |
 
 ## Type scale
 
-Body `13px/1.45 var(--font-sans)` (13.5px on a phone). Monospace (`--font-mono`) for ids, code, kbd, time, costs, counts.
+Body `var(--fs-base)/1.45 var(--font-sans)` (14px; 14.5px on a phone). Monospace (`--font-mono`) for ids, code, kbd,
+time, costs. Counts and table figures use tabular figures, so they do not shift when they change.
 
 | Use | Size / weight |
 |---|---|
-| Page title `h1` | 21px / 680, letter-spacing -.2px (20px in the phone bar) |
-| Panel title `h2`, `.ptitle` | 19px / 680 |
-| Dialog title `h3` | 16px / 650 |
-| Login title | 24px / 700 |
-| Card title `.card .t` | 12.6px / 560, line-height 1.36 |
-| Body, buttons | 13px; buttons 600 |
-| Table cells | 12.6px |
-| Labels, state pill | 11.5px / 600-650 |
-| Section heads `h4`, table heads, field labels | 10.5px / 600-650, uppercase, letter-spacing .6px |
-| Card meta, nav labels, project pill | 10.5px |
-| Size badge | 10px mono / 600 |
+| Page title `h1` | 24px / 680, letter-spacing -.4px (20px in the phone bar) |
+| Panel title `h2`, `.ptitle` | 20px / 680 |
+| Dialog title `h3` | 17px / 650 |
+| Login title | 27px / 700 |
+| Card title `.card .t` | 13.5px / 560, line-height 1.36 |
+| Body, buttons | 14px; buttons 600 |
+| Table cells | 13.5px |
+| Labels, state pill | 12.5px / 600-650 |
+| Section heads `h4`, table heads, field labels | 11.5px / 600-650, uppercase, letter-spacing .6px |
+| Card meta, nav labels, project pill | 11.5px |
+| Size badge | 10.5px mono / 600 |
+
+The font files are a subset (Latin, digits, punctuation); a glyph they lack (arrows, ⚑ ◆ ▷) comes from the next
+font in the stack.
+
+## Surfaces
+
+A box is a tone and, where it lifts off the page, `--shadow-card`. An outline means something: "selected" or
+"problem" (also the accent ring of focus, the dashed ghost chip, and a state colour at a card's left edge).
+
+- Page sheets load after `components.css`. The block "surfaces of the page sheets" at its end takes their box
+  outlines off with `:root:root :where(...)`: stronger than a page's plain `.box { border }`, weaker than its state
+  rules (`.box.problem`). Name a box there with a selector no utility class shares (`section.col`, not `.col`).
+- Work glows: a running task card and a Live box at work carry a radial tint of their state colour; idle is plain.
+- Charts: project fills are `--g` (bars, rings), ribbons and arcs are quiet until pointed at, bar ends are round.
 
 ## Layout
 
@@ -221,8 +285,8 @@ Body `13px/1.45 var(--font-sans)` (13.5px on a phone). Monospace (`--font-mono`)
   is hidden because `.mbar` shows the title.
 - Overlays: `#panel` and `#dialog` (class `overlay`, hidden while empty) sit after the shell; `#toasts`
   (`role="status"`, `aria-live="polite"`) at the bottom centre.
-- Motion: cards rise (`--t-rise`, staggered by `--i` × 38ms), dialogs pop, the panel slides in from the right,
-  scrims fade. `prefers-reduced-motion: reduce` turns every animation and transition off.
+- Motion: the page eases in once (.28 s), bars grow once (.6 s), cards rise (`--t-rise`, staggered by `--i` × 38ms,
+  at most five steps), dialogs pop, the panel slides in from the right, scrims fade. `prefers-reduced-motion: reduce` turns every animation and transition off.
 - Focus: `:focus-visible` draws a 2px `--acc` outline; inputs show a 3px accent glow instead.
 
 ## Components

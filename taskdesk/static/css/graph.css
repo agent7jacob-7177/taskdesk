@@ -1,5 +1,5 @@
 /* Graph tab, "This week" (tasks 976, 1000). Colours come from tokens.css only. */
-.gcard { background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-xl); padding: 16px 18px; min-width: 0; margin-bottom: 18px; }
+.gcard { background: var(--surf); border-radius: var(--r-xl); box-shadow: var(--shadow-card); padding: 16px 18px; min-width: 0; margin-bottom: 18px; }
 .gcard h2 { font-size: var(--fs-md); color: var(--mut); font-weight: 600; margin: 0 0 10px; letter-spacing: 0; }
 .gcard h2 a { color: var(--tx); }
 .gcard h2 a:hover { color: var(--acc); text-decoration: underline; }
@@ -7,10 +7,10 @@
 /* full width: the SVG scales with the card */
 .sankey { display: block; width: 100%; height: auto; }
 .sankey a { cursor: pointer; outline: none; }
-.sankey .rib { fill: var(--c); fill-opacity: .36; stroke: var(--c); stroke-opacity: .55; stroke-width: .8; transition: fill-opacity var(--t-fast, .15s); animation: gfade var(--t-rise) var(--ease-out) both; animation-delay: calc(var(--i) * var(--stagger)); }
-.sankey a:hover .rib, .sankey a:focus-visible .rib { fill-opacity: .7; }
+.sankey .rib { fill: var(--c); fill-opacity: .26; transition: fill-opacity var(--t-fast, .15s); animation: gfade var(--t-rise) var(--ease-out) both; animation-delay: calc(min(var(--i), 5) * var(--stagger)); }
+.sankey a:hover .rib, .sankey a:focus-visible .rib { fill-opacity: .5; }
 .sankey a:focus-visible .rib, .sankey a:focus-visible .node { stroke: var(--tx); stroke-width: 2; }
-.sankey .node { fill: var(--c); }
+.sankey .node { fill: var(--c); rx: 5px; }
 .sankey .node.src { fill: var(--mut); }
 .sankey a.nl:hover .node { filter: brightness(1.2); }
 .sankey a.nl:hover .lab { text-decoration: underline; }
@@ -40,8 +40,8 @@
 .gpop { right: 0; left: auto; width: min(340px, 90vw); display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; }
 .gpop-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--mut); padding: 0 4px 6px; border-bottom: 1px solid var(--bd); }
 .gpop-h span { flex: 1; }
-.gpop-t { background: none; border: 1px solid var(--bd); border-radius: var(--r-pill); color: var(--tx); font: inherit; padding: 2px 9px; cursor: pointer; }
-.gpop-t:hover { border-color: var(--acc); color: var(--acc); }
+.gpop-t { background: var(--surf2); border: 1px solid transparent; border-radius: var(--r-pill); color: var(--tx); font: inherit; padding: 2px 9px; cursor: pointer; }
+.gpop-t:hover { background: var(--surf3); color: var(--acc); }
 .gpop ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .gpop label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--r-md); font-size: var(--fs-md); cursor: pointer; }
 .gpop label:hover { background: color-mix(in srgb, var(--tx) 6%, transparent); }
@@ -53,7 +53,7 @@
 
 /* view switcher in the top bar: Tasks this week | <main agent> now | <main agent> week (task 1030); the clock's window switch,
    24 h | 1 h (task 1312), looks the same and sits left of it, like the projects menu */
-.gviews, .gwin { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--bd); border-radius: var(--r-btn); background: var(--surf); }
+.gviews, .gwin { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-btn); background: var(--surf); box-shadow: var(--shadow-card); }
 .gviews a, .gwin a { padding: 5px 12px; border-radius: var(--r-md); color: var(--mut); font-size: var(--fs-md); white-space: nowrap; }
 .gviews a:hover, .gwin a:hover { color: var(--tx); text-decoration: none; }
 .gviews a[aria-current="page"], .gwin a[aria-current="page"] { background: var(--surf3); color: var(--tx); font-weight: 600; }

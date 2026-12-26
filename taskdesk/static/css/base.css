@@ -1,6 +1,16 @@
 /* Reset, typography and the app shell (sidebar on desktop; top bar and bottom nav below 720px).
    Uses only custom properties from tokens.css. */
 
+/* Atkinson Hyperlegible Next and Mono, SIL Open Font License 1.1 (static/fonts/OFL.txt) */
+@font-face {
+  font-family: "Atkinson Next"; font-weight: 200 800; font-display: swap;
+  src: url("/static/fonts/AtkinsonHyperlegibleNext.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Mono"; font-weight: 200 800; font-display: swap;
+  src: url("/static/fonts/AtkinsonHyperlegibleMono.woff2") format("woff2");
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -21,7 +31,7 @@ ul, ol { padding-left: 1.3em; }
 table { border-collapse: collapse; }
 [hidden] { display: none !important; }
 
-h1 { font-size: var(--fs-2xl); font-weight: 680; letter-spacing: -.2px; line-height: 1.25; }
+h1 { font-size: var(--fs-2xl); font-weight: 680; letter-spacing: -.4px; line-height: 1.25; }
 h2 { font-size: var(--fs-xl); font-weight: 680; letter-spacing: -.2px; line-height: 1.3; }
 h3 { font-size: var(--fs-lg); font-weight: 650; line-height: 1.35; }
 h4 { font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .6px; color: var(--mut); }
@@ -29,7 +39,9 @@ code, kbd, pre, time, .mono, .id, .cost { font-family: var(--font-mono); }
 code { font-size: var(--fs-sm); background: var(--surf3); padding: 1px 5px; border-radius: var(--r-xs); }
 pre { background: var(--surf3); padding: 10px 12px; border-radius: var(--r-md); overflow-x: auto; font-size: var(--fs-sm); }
 pre code { background: none; padding: 0; }
-kbd { font-size: 11px; border: 1px solid var(--bd); border-radius: var(--r-xs); padding: 0 6px; color: var(--mut); }
+kbd { font-size: var(--fs-xs); background: var(--surf3); border-radius: var(--r-xs); padding: 1px 6px; color: var(--mut); }
+/* numbers that line up */
+table, time, .count, .n, .num { font-variant-numeric: tabular-nums; }
 
 .mut { color: var(--mut); }
 .grow { flex: 1; }
@@ -55,7 +67,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   position: sticky; top: 0; height: 100vh; flex: none;
   width: var(--sidebar-w);
   background: var(--surf);
-  border-right: 1px solid var(--bd);
   display: flex; flex-direction: column; align-items: center;
   padding: 16px 0; gap: 6px;
   z-index: 5;
@@ -63,7 +74,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .sidebar .nav { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .navlink {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
-  width: 60px; padding: 9px 0; border-radius: var(--r-btn);
+  width: 60px; padding: 9px 0; border-radius: 14px;
   font-size: var(--fs-xs); color: var(--mut);
   transition: background var(--t-fast), color var(--t-fast);
 }
@@ -98,6 +109,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   display: flex; flex-direction: column;
   padding: 18px 20px 0;
   position: relative;
+  animation: page-in .28s var(--ease-out);
 }
 
 /* phone bars: hidden on desktop */
@@ -112,8 +124,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
     padding: 12px 16px; background: var(--bg);
   }
   .mbar .logo { margin: 0; width: 32px; height: 32px; }
-  .mbar h1 { font-size: 20px; }
-  .main { padding: 0 16px calc(76px + env(safe-area-inset-bottom)); font-size: 13.5px; }
+  .mbar h1 { font-size: var(--fs-xl); }
+  .main { padding: 0 16px calc(76px + env(safe-area-inset-bottom)); font-size: 14.5px; }
   .bnav {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
     border-top: 1px solid var(--bd); background: var(--surf);
@@ -132,7 +144,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .menu-pop {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 20;
   min-width: 220px; padding: 12px;
-  background: var(--surf); border: 1px solid var(--bd); border-radius: var(--r-lg);
+  background: var(--surf); border-radius: var(--r-lg);
   box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -144,6 +156,8 @@ body.has-overlay { overflow: hidden; }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 @keyframes slide { from { transform: translateX(100%); } }
 @keyframes fade { from { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes grow { from { transform: scaleX(0); } }  /* bars, with transform-origin: left */
 @keyframes pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--prog) 70%, transparent); }
   100% { box-shadow: 0 0 0 8px transparent; }
