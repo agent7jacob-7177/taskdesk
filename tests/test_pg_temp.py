@@ -144,6 +144,48 @@ def test_find_pg_binaries_uses_complete_path_dir(tmp_path):
     assert pg_ctl == complete / "pg_ctl"
 
 
+def test_find_pg_binaries_skips_split_symlink_path_dir_for_homebrew(tmp_path):
+    client_only = tmp_path / "client_only"
+    _make_fake_bin(client_only, names=("initdb", "pg_ctl"))
+    other_server = tmp_path / "other_server"
+    _make_fake_bin(other_server, names=("postgres",))
+
+    path_dir = tmp_path / "path_links"
+    path_dir.mkdir()
+    (path_dir / "initdb").symlink_to(client_only / "initdb")
+    (path_dir / "pg_ctl").symlink_to(client_only / "pg_ctl")
+    (path_dir / "postgres").symlink_to(other_server / "postgres")
+
+    homebrew_root = tmp_path / "homebrew"
+    _make_fake_bin(homebrew_root / "postgresql@18" / "bin")
+
+    initdb, pg_ctl = pg_temp.find_pg_binaries(
+        path_env=str(path_dir),
+        linux_root=tmp_path / "linux",
+        homebrew_root=homebrew_root,
+    )
+    assert initdb == homebrew_root / "postgresql@18" / "bin" / "initdb"
+    assert pg_ctl == homebrew_root / "postgresql@18" / "bin" / "pg_ctl"
+
+
+def test_find_pg_binaries_follows_complete_symlink_path_dir(tmp_path):
+    target_bin = tmp_path / "real_pg" / "bin"
+    _make_fake_bin(target_bin)
+
+    path_dir = tmp_path / "path_links"
+    path_dir.mkdir()
+    for name in ("initdb", "pg_ctl", "postgres"):
+        (path_dir / name).symlink_to(target_bin / name)
+
+    initdb, pg_ctl = pg_temp.find_pg_binaries(
+        path_env=str(path_dir),
+        linux_root=tmp_path / "linux",
+        homebrew_root=tmp_path / "homebrew",
+    )
+    assert initdb == target_bin / "initdb"
+    assert pg_ctl == target_bin / "pg_ctl"
+
+
 def test_find_pg_binaries_only_incomplete_dirs_raises(tmp_path):
     incomplete_path = tmp_path / "path_incomplete"
     _make_fake_bin(incomplete_path, names=("initdb", "pg_ctl"))
