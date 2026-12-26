@@ -7,7 +7,7 @@ Everyone who works on this repo (people, local agents, Claude Code) follows this
 A web interface for the agent task table in a Postgres database (`agent_db` by default). One user, the owner, on a home network. It shows tasks, projects, their history and dependencies. Since task 973 (decision, 2026-12-12) it is **read-only except notes and comments** (and one display setting, what the TV wall shows, task 2553): the owner writes notes on a project page and comments in the task panel, and agents make every change to tasks and projects. See [Read-only UI](#read-only-ui-task-973).
 
 - Python 3.12+, FastAPI, uvicorn (one worker), psycopg 3 with a connection pool.
-- Pages are rendered on the server with Jinja templates. htmx swaps parts of the page; it is vendored under `taskdesk/static/vendor/` (SortableJS was removed with drag and drop in task 973). **Nothing is loaded from the internet. No Node, no build step, no CSS framework.**
+- Pages are rendered on the server with Jinja templates. htmx swaps parts of the page; it is vendored under `taskdesk/static/vendor/` (SortableJS was removed with drag and drop in task 973). **Nothing is loaded from the internet. No Node, no build step, no CSS framework.** `/static` answers with `Cache-Control: no-cache`, so browsers revalidate (ETag, 304) and never pair a new page with old CSS after a deploy.
 - Every write (now only notes and comments) goes through a SQL function that records an event with the owner's key as actor. The app's database role cannot write to tables directly.
 
 ## Gate

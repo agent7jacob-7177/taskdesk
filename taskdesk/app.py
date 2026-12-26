@@ -17,6 +17,16 @@ from taskdesk.csp import CSPMiddleware
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
 
+
+class RevalidatedStatic(StaticFiles):
+    """Static files that the browser checks on every use (a 304 when unchanged). Without the header a browser
+    guesses how long its copy stays fresh and shows new pages with the CSS from before a deploy."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
 # Import order is route priority. A missing module is skipped; any other import error is raised.
 ROUTER_MODULES = (
     "taskdesk.auth",
@@ -81,7 +91,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Task Desk", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = get_settings()
     app.state.db = None
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", RevalidatedStatic(directory=HERE / "static"), name="static")
     app.state.routers = _load_routers(app)
     if "taskdesk.auth" in app.state.routers:
         from taskdesk import auth

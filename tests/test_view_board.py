@@ -297,8 +297,8 @@ def test_phone_tabs_list_each_column_with_its_count(client, data, db):
 def test_page_shell_assets_and_no_external_urls(client, data, db):
     one_of_each(data, db)
     html, _ = get_board(client)
-    assert '<link rel="stylesheet" href="/static/css/board.css">' in html
-    assert '<script src="/static/js/board.js" defer></script>' in html
+    assert '<link rel="stylesheet" href="/static/css/board.css?v=2">' in html
+    assert '<script src="/static/js/board.js?v=2" defer></script>' in html
     assert "/new" not in html and "Sortable" not in html
     assert re.search(r'<a class="navlink" href="/board" aria-current="page">', html)
     # The only absolute URL allowed in the shell is the Grafana link from settings.
