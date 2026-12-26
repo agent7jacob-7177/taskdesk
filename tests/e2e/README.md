@@ -99,13 +99,19 @@ TASKDESK_DSN="$DSN" TASKDESK_SCHEMA=taskdesk_review \
   uv run uvicorn --app-dir tests/e2e devapp:app --host 127.0.0.1 --port 8799 &
 
 # 3. the walks; screenshots land in the directory given (once: uv run --with playwright python -m playwright install chromium)
-WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk.py /tmp/taskdesk-walk
-WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk_notes.py /tmp/taskdesk-walk-notes
+OUT=$(mktemp -d)
+WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk.py "$OUT/walk"
+WALK_DSN="$DSN" uv run --with playwright python tests/e2e/walk_notes.py "$OUT/notes"
 ```
+
+Both walks take `--desktop WxH` (default 1440x900) and `--phone WxH` (default 390x844) for their windows. The wall
+screens and the 360 px phone check of the calendar keep their own sizes.
 
 The walks read `WALK_DSN` (else `TASKDESK_DSN`, else `service=agent_db`) for their own SQL checks, always with
 `search_path=taskdesk_review`; `walklib.py` holds the shared helpers. Each prints PASS/FAIL per check and a summary
-(`N/M passed`, then the failed checks); exit code 0 means every check passed. They pick their tasks from the copy
+(`N/M passed`, then the failed and the skipped checks). The exit code is 0 only when every check that ran passed;
+a failed check, a crash or a run without checks is not 0. `walk.py` skips the Usage drill-downs without a Prometheus
+reading and the wiki without `TASKDESK_WIKI_DIR`; the summary names what it skipped. They pick their tasks from the copy
 (a To do task with a brief and history; the newest `taskdesk` task), so run step 1 again before a fresh walk: the
 walks leave comments, notes, answered questions and one row set to running behind.
 

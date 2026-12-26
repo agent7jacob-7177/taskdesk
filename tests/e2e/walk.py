@@ -1,5 +1,6 @@
 """End-to-end browser walk of the read-only Task Desk (task 973) on the scratch schema taskdesk_review (never public).
-Every step is checked against the database. Setup in README.md here. Usage: walk.py OUT_DIR"""
+Every step is checked against the database. Setup in README.md here.
+Usage: walk.py OUT_DIR [--desktop WxH] [--phone WxH]. The wall screens and the 360 px phone keep their sizes."""
 import datetime as dt
 import os
 import re
@@ -7,12 +8,26 @@ import sys
 from zoneinfo import ZoneInfo
 
 from playwright.sync_api import sync_playwright
-from walklib import BASE, NEEDS, check, finish, main_key, no_overflow, owner_key, sql, sql_rows, watch_errors
+from walklib import (
+    BASE,
+    NEEDS,
+    arguments,
+    check,
+    finish,
+    main_key,
+    no_overflow,
+    owner_key,
+    skip,
+    sql,
+    sql_rows,
+    watch_errors,
+)
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from taskdesk.views.flow import local_tz  # noqa: E402, F401
 
-OUT = sys.argv[1]
+ARGS = arguments(__doc__)
+OUT = ARGS.out
 os.makedirs(OUT, exist_ok=True)
 OWNER, MAIN = owner_key(), main_key()  # from the registry
 MAIN_NAME = sql(f"select label from entity_agents where kind = 'lane' and host_key = '{MAIN}'"
@@ -58,7 +73,7 @@ print(f"walk task #{T} ({PROJ}), locked row #{LOCKED}", flush=True)
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    pg = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark", device_scale_factor=1.5)
+    pg = b.new_page(viewport=ARGS.desktop, color_scheme="dark", device_scale_factor=1.5)
     errs = []
     watch_errors(pg, errs)
     pg.on("dialog", lambda d: d.accept())
@@ -109,7 +124,7 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT + "/walk_2_panel.png")
 
     # a link to a folded part opens it once; the reader may close it again, also when the page refreshes itself
-    pt = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    pt = b.new_page(viewport=ARGS.desktop, color_scheme="dark")
     pt.goto(f"{BASE}/task/{T}#history-{T}", wait_until="networkidle")
     is_open = f"document.getElementById('thistory-{T}').open"
     check("task page: #history-N opens the history", pt.evaluate(is_open))
@@ -530,11 +545,11 @@ with sync_playwright() as p:
                        ("live", "/live"), ("graph-now", "/graph/now"), ("graph-clock", "/graph/clock"),
                        ("graph-clock-1h", "/graph/clock?window=1h"),
                        ("project", f"/project/{PROJ}"), ("task", f"/task/{T}")):
-        ph = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="dark", device_scale_factor=2)
+        ph = b.new_page(viewport=ARGS.phone, color_scheme="dark", device_scale_factor=2)
         ph.goto(BASE + path); ph.wait_for_timeout(1500); ph.screenshot(path=OUT + f"/walk_phone_{name}.png")
         check(f"phone {name}: no horizontal overflow", no_overflow(ph))
         ph.close()
-    ph = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="light", device_scale_factor=2)
+    ph = b.new_page(viewport=ARGS.phone, color_scheme="light", device_scale_factor=2)
     perrs = []
     watch_errors(ph, perrs)
     ph.goto(BASE + f"/board?project={PROJ}"); ph.wait_for_timeout(1500)
@@ -568,8 +583,8 @@ with sync_playwright() as p:
     cal_today = dt.datetime.now(ZoneInfo("America/New_York")).date()  # the walk runs any day, never a fixed date
     CAL = (("month", "/calendar"), ("week", f"/calendar/week/{cal_today}"), ("day", f"/calendar/day/{cal_today}"),
            ("agenda", "/calendar/agenda"))
-    for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
-        cp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
+    for dev, size in (("desktop", ARGS.desktop), ("phone", ARGS.phone)):
+        cp = b.new_page(viewport=size, color_scheme="dark")
         cerrs = []
         watch_errors(cp, cerrs)
         boxes = {}
@@ -585,21 +600,21 @@ with sync_playwright() as p:
                 check(f"calendar desktop {name}: weeks run Sunday to Saturday",
                       days == ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], days)
             if dev == "phone":
-                check(f"calendar phone {name}: no horizontal overflow at 390", no_overflow(cp))
+                check(f"calendar phone {name}: no horizontal overflow at {ARGS.phone['width']}", no_overflow(cp))
         same = all(boxes[n] == boxes["month"] for n in boxes)
         check(f"calendar {dev}: view switcher x/y/width identical on month, week, day, agenda", same, boxes)
         check(f"calendar {dev}: no JS errors", not cerrs, cerrs[:4])
         cp.close()
 
-    # phone, 360 and 390: the page never scrolls sideways; week and day scroll inside their own box
-    for w in (360, 390):
-        cp = b.new_page(viewport={"width": w, "height": 800}, color_scheme="dark")
+    # phone, 360 and the phone window: the page never scrolls sideways; week and day scroll inside their own box
+    for w in sorted({360, ARGS.phone["width"]}):
+        cp = b.new_page(viewport={**ARGS.phone, "width": w}, color_scheme="dark")
         for name, path in CAL + (("month every", "/calendar?show=done,running,plan,due,notable,every,quota"),):
             cp.goto(BASE + path); cp.wait_for_timeout(600)
             check(f"calendar phone {name} at {w}: scrollWidth <= innerWidth",
                   cp.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         cp.close()
-    cp = b.new_page(viewport={"width": 390, "height": 800}, color_scheme="dark")
+    cp = b.new_page(viewport=ARGS.phone, color_scheme="dark")
     for name, path in CAL[1:3]:  # week and day; the agenda has no timeline
         cp.goto(BASE + path); cp.wait_for_timeout(600)
         sc = cp.evaluate("(() => { const e = document.querySelector('.tl-scroll'); return [e.scrollWidth, e.clientWidth]; })()")
@@ -633,7 +648,7 @@ with sync_playwright() as p:
     cp.close()
 
     # desktop month: Today strip, Show menu, and every-run job line in the flow
-    cp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    cp = b.new_page(viewport=ARGS.desktop, color_scheme="dark")
     cp.goto(BASE + "/calendar?show=done,running,plan,due,notable,every,quota"); cp.wait_for_timeout(600)
     check("calendar desktop month: Show menu marks non-default count",
           cp.locator(".showmenu summary").inner_text().strip() == "Show · 1")
@@ -656,19 +671,20 @@ with sync_playwright() as p:
     cp.goto(BASE + f"/calendar/month/{prev:%Y-%m}"); cp.wait_for_timeout(600)
     # Not nth(3) blindly: tracking began on Nov 28, so last month can have fewer than four counted days.
     links = cp.locator(".mc.past:not(.out) a.mc-cnt")
-    assert links.count(), "no counted past day in last month's calendar"
-    a = links.nth(min(3, links.count() - 1))
-    n_cal, href = int(re.match(r"(\d+)", a.inner_text()).group(1)), a.get_attribute("href")
-    cp.goto(BASE + href); cp.wait_for_timeout(1200)
-    check("calendar past day: count = /list total it links to", list_total(cp) == n_cal, (n_cal, list_total(cp), href))
+    if check("calendar past day: last month has a counted day", links.count(), prev):
+        a = links.nth(min(3, links.count() - 1))
+        n_cal, href = int(re.match(r"(\d+)", a.inner_text()).group(1)), a.get_attribute("href")
+        cp.goto(BASE + href); cp.wait_for_timeout(1200)
+        check("calendar past day: count = /list total it links to", list_total(cp) == n_cal,
+              (n_cal, list_total(cp), href))
     cp.close()
 
     # 12. Finance (tasks 1592-1595, 2507, 2797): Spend, Planned, Usage, Efficiency — dark desktop & phone, light desktop, switcher position,
     #     phone overflow, drill-down /list counts, comments panel
     VIEWS = (("spend", "/finance"), ("planned", "/finance/planned"), ("usage", "/finance/usage"),
              ("efficiency", "/finance/efficiency"))
-    for dev, (w, h) in (("desktop", (1440, 900)), ("phone", (390, 844))):
-        fp = b.new_page(viewport={"width": w, "height": h}, color_scheme="dark")
+    for dev, size in (("desktop", ARGS.desktop), ("phone", ARGS.phone)):
+        fp = b.new_page(viewport=size, color_scheme="dark")
         ferrs = []
         watch_errors(fp, ferrs)
         boxes = {}
@@ -692,7 +708,7 @@ with sync_playwright() as p:
         fp.close()
 
     # light theme desktop: no JS errors on all three views
-    lp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="light")
+    lp = b.new_page(viewport=ARGS.desktop, color_scheme="light")
     lerrs = []
     watch_errors(lp, lerrs)
     for _name, path in VIEWS:
@@ -703,7 +719,7 @@ with sync_playwright() as p:
     # drill-down counts on desktop (dark): up to 6 links that state a count, spread over the page (first, last and
     # evenly between), each equal to the /list total it opens. The count rules of the skill's list_linkcheck.py: a bare
     # number as the visible text (SVG <title> left out), else "N row(s)" in the title attribute or an SVG <title>.
-    dp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    dp = b.new_page(viewport=ARGS.desktop, color_scheme="dark")
     for name, path in VIEWS:
         dp.goto(BASE + path); dp.wait_for_timeout(1200)
         found = dp.evaluate("""() => [...document.querySelectorAll('a[href^="/list?"]')].map(a => {
@@ -719,7 +735,7 @@ with sync_playwright() as p:
             if num:
                 stated.append((int(num.replace(",", "")), lnk["href"]))
         if name == "usage" and dp.locator(".u-empty").count():
-            print("skip finance usage drill-downs: the server under test has no Prometheus reading")
+            skip("finance usage drill-downs", "the server under test has no Prometheus reading")
             continue
         check(f"finance {name}: at least 3 drill-down links state a count", len(stated) >= 3, len(stated))
         picks = sorted({round(i * (len(stated) - 1) / 5) for i in range(6)}) if len(stated) > 6 else range(len(stated))
@@ -782,7 +798,7 @@ with sync_playwright() as p:
               and f"Saved. {MAIN_NAME} reads it 10 minutes after your last edit."
               in dp.locator("#ny-detail .nthread .nhint").inner_text())
 
-        tph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+        tph = b.new_page(viewport=ARGS.phone, color_scheme="dark")
         tph.goto(BASE + "/tasks"); tph.wait_for_timeout(1200)
         check("tasks phone: starts on the list",
               tph.locator(".ny-list").is_visible() and not tph.locator("#ny-detail").is_visible())
@@ -827,7 +843,7 @@ with sync_playwright() as p:
               and dp.locator("#pgroup-hold > ul.prows > li").count() == 8)
     dp.close()
 
-    ph_find = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    ph_find = b.new_page(viewport=ARGS.phone, color_scheme="dark")
     ph_find.goto(BASE + "/live"); ph_find.wait_for_timeout(800)
     check("phone top bar has search button", ph_find.locator(".mbar [data-find]").is_visible())
     ph_find.locator(".mbar [data-find]").click(); ph_find.wait_for_timeout(300)
@@ -836,12 +852,12 @@ with sync_playwright() as p:
     ph_find.close()
 
     # 13. Wiki (task 2727): search first, what changed, pinned (when set), folders, About this wiki, phone stack
-    wp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    wp = b.new_page(viewport=ARGS.desktop, color_scheme="dark")
     werrs = []
     watch_errors(wp, werrs)
     wp.goto(BASE + "/wiki"); wp.wait_for_timeout(800)
     if not wp.locator(".whome").count():
-        print("skip wiki: the server under test has no TASKDESK_WIKI_DIR")
+        skip("wiki", "the server under test has no TASKDESK_WIKI_DIR")
         wp.close()
     else:
         check("wiki: search form first, submits to /wiki/search",
@@ -859,7 +875,7 @@ with sync_playwright() as p:
         check("wiki: no JS errors", not werrs, werrs[:4])
         wp.close()
 
-        wph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+        wph = b.new_page(viewport=ARGS.phone, color_scheme="dark")
         wph.goto(BASE + "/wiki"); wph.wait_for_timeout(800)
         check("wiki phone: no horizontal overflow", no_overflow(wph))
         ys = wph.evaluate("""() => {
@@ -872,7 +888,7 @@ with sync_playwright() as p:
         wph.close()
 
     # 14. Scheduled jobs (D4, task 2799): sentence, failed first, one closed <details> per machine, no Source/Kind
-    sp = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    sp = b.new_page(viewport=ARGS.desktop, color_scheme="dark")
     serrs = []
     watch_errors(sp, serrs)
     sp.goto(BASE + "/scheduled"); sp.wait_for_timeout(800)
@@ -901,7 +917,7 @@ with sync_playwright() as p:
     check("scheduled: no JS errors", not serrs, serrs[:4])
     sp.close()
 
-    sph = b.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    sph = b.new_page(viewport=ARGS.phone, color_scheme="dark")
     sph.goto(BASE + "/scheduled"); sph.wait_for_timeout(800)
     check("scheduled phone: no horizontal overflow", no_overflow(sph))
     sph.close()

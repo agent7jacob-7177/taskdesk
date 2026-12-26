@@ -2,14 +2,35 @@
 
 DSN: WALK_DSN, else TASKDESK_DSN, else service=agent_db. The schema is always taskdesk_review.
 """
+import argparse
 import os
+import re
 import subprocess
 import sys
 
 BASE = os.environ.get("WALK_BASE", "http://127.0.0.1:8799")
 DSN = os.environ.get("WALK_DSN") or os.environ.get("TASKDESK_DSN") or "service=agent_db"
 SCHEMA = os.environ.get("WALK_SCHEMA", "taskdesk_review")
+DESKTOP, PHONE = "1440x900", "390x844"  # the default windows, width x height in CSS pixels
 results = []
+skipped = []
+
+
+def window(text):
+    """'390x844' as a Playwright viewport."""
+    m = re.fullmatch(r"([1-9]\d*)x([1-9]\d*)", text)
+    if not m:
+        raise argparse.ArgumentTypeError(f"not WIDTHxHEIGHT: {text!r}")
+    return {"width": int(m[1]), "height": int(m[2])}
+
+
+def arguments(description, argv=None):
+    """The command line of a walk: OUT_DIR [--desktop WxH] [--phone WxH]."""
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument("out", metavar="OUT_DIR", help="directory for the screenshots")
+    ap.add_argument("--desktop", type=window, default=DESKTOP, metavar="WxH", help=f"desktop window (default {DESKTOP})")
+    ap.add_argument("--phone", type=window, default=PHONE, metavar="WxH", help=f"phone window (default {PHONE})")
+    return ap.parse_args(argv)
 
 
 def sql_rows(q):
@@ -49,6 +70,12 @@ def check(name, ok, detail=""):
     return bool(ok)
 
 
+def skip(name, why):
+    """Checks that could not run on this server: named in the summary, not counted as passed."""
+    skipped.append(name)
+    print(f"SKIP {name} :: {why}", flush=True)
+
+
 def no_overflow(page):
     return page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
 
@@ -60,8 +87,11 @@ def watch_errors(page, errs, ignore=()):
 
 
 def finish():
+    """Print the summary and exit: 0 only when checks ran and every one passed."""
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")
     for name, _, detail in failed:
         print(f"  failed: {name}" + (f" :: {detail}" if detail else ""))
-    sys.exit(1 if failed else 0)
+    for name in skipped:
+        print(f"  skipped: {name}")
+    sys.exit(1 if failed or not results else 0)
