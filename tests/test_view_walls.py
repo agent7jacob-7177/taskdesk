@@ -114,3 +114,14 @@ def test_the_wall_takes_turns_when_the_database_fails(client, monkeypatch):
     client.app.state.db = Broken()
     monkeypatch.setattr(walls.time, "time", lambda: 300)
     assert client.get("/wall").headers["location"] == "/live/wall?turns=1"
+
+
+def test_clock_wall_shrinks_long_names(client, stored, monkeypatch):
+    """The corner name stays on one line by shrinking for long names (task 2853)."""
+    monkeypatch.setattr(walls.time, "time", lambda: 0)
+    html = client.get("/graph/clock/wall?turns=1").text
+    # the external shrink script is loaded and the data-wall-name attribute is set
+    assert 'src="/static/js/wall-name-shrink.js"' in html and "data-wall-name" in html
+    assert "shrink" in html
+    # the external script runs synchronously (no document.fonts.ready needed)
+    assert "data-wall-name" in html

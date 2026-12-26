@@ -44,6 +44,4 @@ BEGIN
            updated_at = v_end WHERE id = v_id;
   END LOOP;
 
-  -- The clock wall's top left corner at 1512x982 has room for about ten characters; "alpha · main" has twelve.
-  UPDATE entity_agents SET label = 'alpha' WHERE key = 'alpha-main';
 END $$;

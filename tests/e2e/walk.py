@@ -490,6 +490,19 @@ with sync_playwright() as p:
                   and wl.evaluate("getComputedStyle(document.querySelector('[data-wall-full]')).opacity") == "0")
             wl.screenshot(path=OUT + "/walk_6f_flow_wall_1h.png")
         wl.close()
+        # task 2853: long names get a smaller font, short ones do not
+        wl2 = b.new_page(viewport={"width": 1512, "height": 982}, color_scheme="light")
+        wl2.goto(BASE + "/graph/clock/wall"); wl2.wait_for_timeout(1500)
+        # The shrink script removes data-wall-name after shrinking; verify it ran.
+        check("wall: shrink script ran (data-wall-name removed)",
+              not wl2.query_selector('[data-wall-name]'))
+        fs = wl2.evaluate("""() => {
+          const el = document.querySelector('.wname');
+          return el ? parseFloat(getComputedStyle(el).fontSize) : null;
+        }""")
+        check("wall: long name ('Orchestrator') got a smaller font size",
+              fs is not None and fs < 30, fs)
+        wl2.close()
 
     # 7. theme switch (inside More) and More menu behaviour: Auto by default, Light sticks across a reload, Auto can be chosen again
     pg.goto(BASE + "/list"); pg.wait_for_timeout(1000)

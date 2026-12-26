@@ -280,7 +280,7 @@ def test_clock_window_switch(client, db):
     assert re.findall(r'href="([^"]+)"', switch(wall, "wwin")) == ["/graph/clock/wall?theme=light",
                                                                   "/graph/clock/wall?window=1h&amp;theme=light"]
     assert 'aria-current="page">1 h</a>' in switch(wall, "wwin")
-    assert '<div class="wname">alpha · main</div><div class="wsub">last hour</div>' in wall
+    assert '<div class="wname" data-wall-name>alpha · main</div><div class="wsub">last hour</div>' in wall
     assert 'hx-get="/graph/clock/wall/live?window=1h" hx-trigger="clocktick" hx-swap="outerHTML"' in wall
     assert "older, still out</div>" in wall and "</b> last from you</div>" in wall and "quiet hour" not in wall
     header = re.search(r"Last hour: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", hour).groups()
