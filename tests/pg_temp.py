@@ -48,13 +48,15 @@ def find_pg_binaries(
 ) -> tuple[Path, Path]:
     """Locate ``initdb`` and ``pg_ctl`` (PATH, then /usr/lib/postgresql/*/bin 16+, then Homebrew)."""
     search_path = os.environ.get("PATH") if path_env is None else path_env
-    if search_path:
-        for entry in search_path.split(os.pathsep):
-            if not entry:
-                continue
-            bin_dir = Path(entry).resolve()
-            if _has_pg_binaries(bin_dir):
-                return bin_dir / "initdb", bin_dir / "pg_ctl"
+    for entry in (search_path or "").split(os.pathsep):
+        if not entry:
+            continue
+        cand_initdb = Path(entry) / "initdb"
+        if not _is_executable(cand_initdb):
+            continue
+        resolved_dir = cand_initdb.resolve().parent
+        if _has_pg_binaries(resolved_dir):
+            return resolved_dir / "initdb", resolved_dir / "pg_ctl"
 
     candidates: list[tuple[tuple[int, ...], Path]] = []
     if linux_root.is_dir():
