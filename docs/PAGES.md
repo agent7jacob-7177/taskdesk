@@ -448,3 +448,21 @@ Each piece adds what it did differently, and why.
   jobs when `Routine jobs, every run` (`every`) is turned on, so every toggle in the shared Show menu works on Agenda.
 - On a phone (`< 720 px`), `.ag-meta` (lane/host) and job task chips are hidden so each entry stays a single row with
   its title cut at two lines.
+
+### D2 (task 2795): Spend
+
+- Changed beyond the named files: `views/finance.py`, `templates/finance/_header.html` and `static/js/finance.js` pass
+  and preserve `?by=model` when choosing projects (including re-selecting all projects); `finance_view.py` adds
+  optional `fill=True` (`--g-*` chart fills) to `project_series` and `compact=True` (380 px phone SVG without right
+  axis or bands) to `stacked_chart`; `docs/FINANCE.md` and `docs/guide/screens/finance.md` are updated; `finance_spend._chart_series`
+  stays for `tests/test_finance_view.py`.
+- `Where the quota went` renders a compact 4-week daily bar SVG on phones (`< 720 px`) with the `by project` /
+  `by model` switch and clickable bars instead of duplicating the Projects list with `pbars`, and drops `Per quota
+  window`.
+- `Projects` computes cost per task from the same month as the row's amount (not to date) and includes `No project` in
+  the ranked list so the top 8 rows plus the closed rest row always equal `Metered, <Month>`.
+- `What I pay a month` starts all three `<details>` groups closed (whereas `spend_desk.webp` showed the first one open)
+  and groups `fin_ledger` cost rows by `category` / `cadence` (`electricity` / `per_kwh` -> Power, `hardware` ->
+  Hardware, the rest -> Subscriptions and accounts).
+- `tests/test_finance_usage.py` updates its Spend assertions to check the new `What I pay a month` groups in place of
+  the removed Subscriptions table (`finance_usage.subscriptions()` and `/api/usage` are unchanged).

@@ -704,6 +704,24 @@ with sync_playwright() as p:
             dp.goto(BASE + href); dp.wait_for_timeout(1000)
             check(f"finance {name}: count = /list total", list_total(dp) == n, (n, list_total(dp), href))
 
+    # Spend (D2, task 2795): one chart with ?by=model switch keeping projects, 8 projects + closed rest, 3 closed groups
+    dp.goto(BASE + "/finance"); dp.wait_for_timeout(800)
+    check("finance spend: one chart with by project / by model switch, no quota line or axis",
+          dp.locator(".sp-seg a[aria-current='page']").inner_text() == "by project"
+          and dp.locator(".qline, .qax").count() == 0)
+    check("finance spend: 3 closed ledger groups in What I pay a month",
+          dp.locator(".sp-grp").count() == 3 and dp.locator(".sp-grp[open]").count() == 0)
+    dp.locator(".sp-seg a", has_text="by model").click(); dp.wait_for_timeout(800)
+    check("finance spend: by model switch updates URL and stays active",
+          "by=model" in dp.url and dp.locator(".sp-seg a[aria-current='page']").inner_text() == "by model")
+    if dp.locator("#finance-projects input[name='project']").count() >= 2:
+        dp.locator("#finance-projects summary").click()
+        dp.locator("#finance-projects [data-select='none']").click()
+        dp.locator("#finance-projects input[name='project']").first.check()
+        dp.locator("#finance-projects [data-apply]").click(); dp.wait_for_timeout(800)
+        check("finance spend: choosing projects keeps ?by=model",
+              "by=model" in dp.url and "project=" in dp.url, dp.url)
+
     # comments panel on Paths: a textarea inside /notes/task/1584 is visible
     dp.goto(BASE + "/finance/paths"); dp.wait_for_timeout(2000)
     check("finance paths: comments panel loads (#1584's thread; the walk never types in it)",
