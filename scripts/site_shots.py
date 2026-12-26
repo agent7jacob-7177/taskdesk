@@ -288,12 +288,17 @@ def app_server(env: dict[str, str], log: Path, port: int | None = None):
 
 
 def load(dsn: str, env: dict[str, str]) -> None:
-    """The load command of db/seed/demo/README.md."""
+    """The load command of db/seed/demo/README.md, extended with tests/e2e/seed.sql."""
     r = subprocess.run(  # noqa: S603 - fixed arguments
         [sys.executable, str(ROOT / "db" / "apply.py"), "--dsn", dsn, "--fresh", "--seed", str(SEED)],
         cwd=ROOT, env=env, capture_output=True, text=True, check=False)
     if r.returncode:
         raise ShotError(f"db/apply.py failed ({r.returncode}):\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
+    # Load the e2e walk seed (extends demo with states the walks need)
+    seed_e2e = ROOT / "tests" / "e2e" / "seed.sql"
+    if seed_e2e.is_file():
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            conn.execute(seed_e2e.read_text())
 
 
 def fill_attachments(store: Path) -> None:
