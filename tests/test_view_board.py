@@ -193,8 +193,12 @@ def test_six_columns_in_order_with_counts_and_done_strip(client, data, db):
     # On hold shows three counts, not cards; Done is always a strip linking to the list.
     assert board.ids("hold") == [] and board.ids("done") == []
     assert board.col("done")["rail"] is True
-    assert board.col("done")["done_href"] == "/list?state=done"
+    assert board.col("done")["done_href"] == "/list?state=done&done_days=7"
     assert cancelled not in board.ids() and old_done not in board.ids()
+    # The list it opens holds the counted task and not the one finished earlier.
+    opened = client.get("/list?state=done&done_days=7").text
+    assert f'href="/task/{old_done}"' not in opened and "Done in 7 days" in opened
+    assert len(set(re.findall(r'href="/task/(\d+)"', opened))) == board.col("done")["count"] == 1
     for key in COLUMNS:
         assert re.search(rf'<section class="col[^"]*s-{key}" id="col-{key}"', html)
 

@@ -319,5 +319,6 @@ Each piece adds what it did differently, and why.
   with the Tasks switcher pinned at the same top-right spot across all four views.
 - Filters sit in one line (`Filter` menu + removable chips for only the active filters), and the one-line `.lanes` alert
   bar appears only when a lane is paused or down (cleaning raw pause-file paths and `"pause file: ..."` markers).
-- On `/board`, `Done, 7 days` counts tasks updated as done in the last 7 days and opens `/list?state=done` (matching
-  `db.done_count()`, whereas `/list?state=done` lists all done tasks).
+- `Done, 7 days` opens `/list?state=done&done_days=7`: a second new filter (`Filters.done_days`), so that the list holds
+  the number on the strip. The board, the Projects tile (`db.done_count()`) and the list share one rule: done, and last
+  changed within 7 days.

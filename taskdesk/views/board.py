@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
 from taskdesk import deps, ui
-from taskdesk.db import Database, Filters
+from taskdesk.db import BOARD_DONE_DAYS, Database, Filters
 from taskdesk.flow import duration
 from taskdesk.views.flow import local_tz
 
@@ -43,7 +43,6 @@ FILTER_KEYS = ("project", "phase", "assignee", "kind", "q", "quiet")
 FORM_ID = "filters"  # id of the filter form; htmx sends it as the HX-Trigger request header
 UP_WITHIN = dt.timedelta(minutes=3)  # lanes: a sign of life newer than this means up
 STALE_WITHIN = dt.timedelta(minutes=15)  # up to this old it is stale, beyond it off or down
-STATE_WORDS = {"off": "off (part-time)"}  # lane states shown in other words than their key
 _FILE_REASON = re.compile(r"^(?:(?:~|/|[A-Za-z]:[\\/])[^\s<>]+|[^\s<>]+\.pause)$", re.I)
 
 Db = Annotated[Database, Depends(deps.get_db)]
@@ -186,7 +185,7 @@ def _columns_context(db: Database, filters: Filters) -> dict:
                 "key": key,
                 "label": label,
                 "count": board.done_count,
-                "href": f"/list?{_list_query(filters, state='done')}",
+                "href": f"/list?{_list_query(filters, state='done', done_days=str(BOARD_DONE_DAYS))}",
                 "rail": True,
             })
         elif key == "prog":

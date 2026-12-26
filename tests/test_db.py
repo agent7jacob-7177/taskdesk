@@ -519,6 +519,7 @@ def test_done_count_matches_board(data, db):
     db.execute("UPDATE agent_tasks SET updated_at = now() - interval '8 days' WHERE id = %s", (old,))
     assert data.done_count() == data.board(Filters()).done_count
     assert data.done_count() == 1
+    assert ids(data.tasks(Filters(state="done", done_days=7))) == [recent]
 
 
 def test_filter_hold_reasons_and_board_counts_match(data, db):

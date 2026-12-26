@@ -40,7 +40,7 @@
     </section>
     {% else %}
     <section class="col s-{{ col.key }}{{ ' is-empty' if col.count == 0 }}" id="col-{{ col.key }}" data-key="{{ col.key }}" aria-labelledby="colh-{{ col.key }}">
-      <h2 id="colh-{{ col.key }}"><i aria-hidden="true"></i>{{ col.label }}<b class="n" title="{{ col.count }} {{ 'items' if col.key == 'needs' else 'tasks' }}">
+      <h2 id="colh-{{ col.key }}"><i aria-hidden="true"></i>{{ col.label }}<b class="n" title="{{ col.count }} {{ 'item' if col.key == 'needs' else 'task' }}{{ 's' if col.count != 1 }}">
         {%- if col.key == "prog" and col.quiet %}{{ col.moving|length }} moving, {{ col.quiet|length }} quiet{% else %}{{ col.count }}{% endif -%}
       </b></h2>
       {% if col.key == "hold" %}

@@ -28,9 +28,9 @@ OPEN_KEYS = ("needs", "todo", "prog", "hold", "prob")
 STATES = ("all", "open", *OPEN_KEYS, "done", "cancelled")
 TABS = (("all", "All"), ("open", "Open"), ("needs", "Needs you"), ("done", "Done"), ("cancelled", "Cancelled"))
 FILTER_NAMES = ("project", "phase", "assignee", "kind", "q", "week", "origin", "handoff", "due", "hold",
-                "scheduled", "queued", "done_on", "lane", "likely", "size", "costed", "routable", "done_month",
-                "timed", "has_cost", "done_after", "done_before", "done_since", "efficiency", "accepted", "predicted",
-                "pred_part")
+                "done_days", "scheduled", "queued", "done_on", "lane", "likely", "size", "costed", "routable",
+                "done_month", "timed", "has_cost", "done_after", "done_before", "done_since", "efficiency", "accepted",
+                "predicted", "pred_part")
 ORIGINS = {"new": "New this week", "carried": "Carried over"}
 HOLD_LABELS = {"manual": "Held by hand", "deps": "Waiting for another task", "scheduled": "Waiting for a date"}
 
@@ -121,6 +121,9 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
         chosen["origin"] = ""
     chosen["due"] = chosen["due"] if chosen["due"] in DUES else ""
     chosen["hold"] = chosen["hold"] if chosen["hold"] in HOLD_LABELS else ""
+    chosen["done_days"] = (chosen["done_days"]
+                           if re.fullmatch(r"[1-9][0-9]{0,2}", chosen["done_days"]) and int(chosen["done_days"]) <= 366
+                           else "")
     try:  # Calendar drill-down (task 1564): finished on this Eastern day
         chosen["done_on"] = date.fromisoformat(chosen["done_on"]).isoformat() if chosen["done_on"] else ""
     except ValueError:
@@ -168,8 +171,8 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
         return f"/list?{urlencode(query)}" if query else "/list"
 
     filters = Filters(**{name: value or None for name, value in chosen.items()
-                         if name not in ("week", "scheduled", "queued", "done_on", "costed", "routable", "timed",
-                                         "has_cost", "done_after", "done_before", "done_since", "accepted")},
+                         if name not in ("week", "done_days", "scheduled", "queued", "done_on", "costed", "routable",
+                                         "timed", "has_cost", "done_after", "done_before", "done_since", "accepted")},
                       accepted=bool(chosen["accepted"]),
                       costed=bool(chosen["costed"]), routable=bool(chosen["routable"]),
                       timed=bool(chosen["timed"]), has_cost=bool(chosen["has_cost"]),
@@ -178,6 +181,7 @@ def list_page(request: Request, db: Annotated[Database, Depends(deps.get_db)],
                       done_since=since_dt,
                       scheduled=bool(chosen["scheduled"]), queued=bool(chosen["queued"]),
                       done_on=date.fromisoformat(chosen["done_on"]) if chosen["done_on"] else None,
+                      done_days=int(chosen["done_days"]) if chosen["done_days"] else None,
                       week=int(chosen["week"]) if chosen["week"] else None)
     offset = (page - 1) * PAGE_SIZE
     counts = db.counts(filters)
