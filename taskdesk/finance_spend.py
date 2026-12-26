@@ -169,7 +169,7 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
             for (d, ln), (usd, n) in by_lane.items():
                 values[d, ln] = usd
                 titles[d, ln] = f"{lanes.name(ln)} · {fv.fmt_day(d)} · {fv.fmt_money(usd)} · {fv.plural(n, 'row')}"
-                hrefs[d, ln] = figs.href(lane=ln, done_on=d, costed=True)
+                hrefs[d, ln] = figs.href(lane=ln, done_on=d, kind="task", costed=True)
                 figs.items.append({"href": hrefs[d, ln], "rows": n, "usd": usd})
             aria = "Daily metered dollars by model"
         else:
@@ -190,10 +190,10 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
                 values[d, key] = usd
                 titles[d, key] = f"{s['label']} · {fv.fmt_day(d)} · {fv.fmt_money(usd)} · {fv.plural(n, 'row')}"
                 if s["key"] == "none":
-                    hrefs[d, key] = figs.href(project="none", done_on=d, costed=True)
+                    hrefs[d, key] = figs.href(project="none", done_on=d, kind="task", costed=True)
                     figs.items.append({"href": hrefs[d, key], "rows": n, "usd": usd})
                 elif s["members"]:
-                    hrefs[d, key] = figs.href(s["members"], done_on=d, costed=True)
+                    hrefs[d, key] = figs.href(s["members"], done_on=d, kind="task", costed=True)
                     figs.items.append({"href": hrefs[d, key], "rows": n, "usd": usd})
             aria = "Daily metered dollars by project"
 
@@ -223,7 +223,8 @@ def context(store, sel: list[str] | None, now: datetime | None = None, *, lanes:
             "name": name,
             "usd": usd,
             "rows": n,
-            "amount": figs.cell(n, usd, "none" if key is None else key, costed=True, done_month=month.key),
+            "amount": figs.cell(n, usd, "none" if key is None else key, kind="task", costed=True,
+                                 done_month=month.key),
             "per_task": usd / n if n else None,
         })
     proj_items.sort(key=lambda r: (-r["usd"], r["key"] is None, r["name"].casefold()))
