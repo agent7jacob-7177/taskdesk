@@ -89,7 +89,7 @@ walks leave comments, notes, answered questions and one row set to running behin
 Steps of `walk.py` (Calendar checks added in step 11, task 1567; count in its last line; Task Desk is read-only except notes, comments and answers since task 973):
 
 1. board loads; the Board badge and the Needs you count equal the DB (tasks waiting on the owner, `needs owner` or before 031 `needs <owner key>`, plus open agent questions);
-   no New task button on the board, list, projects, project page or graph
+   no New task button on the board, list, projects, project page or live
 2. open a To do task from the board: panel with title, brief, Waits on / Blocks and every history event; no form or
    `hx-post` to `/task/.../action|edit|deps|preview`, `/new` or project edit (only the notes routes); no state buttons
 3. add a comment with Ctrl+Enter: stored open, `task_id` set, by the owner, shown in the thread
@@ -97,12 +97,7 @@ Steps of `walk.py` (Calendar checks added in step 11, task 1567; count in its la
 5. agent question on that task (`note_ask_new` in SQL): question card in Needs you, badge and count up by one; the
    card opens the task, answer in the Answer box; the question is ingested with outcome `Answered in N<id>`, the
    answer is a new open note with `reply_to` = the question; card gone, badge back down
-6. Graph: `svg.sankey` with ribbons and outcome labels, as wide as the content area; every outcome number, the
-   total and New this week equal the `week_flow` query run in SQL; the projects dropdown lists the projects with
-   work this week, all ticked; None disables Show; one project filters (`?project=`, "1 of N projects", DB total);
-   a ribbon lands on `/list` with `week`, `origin`, `state` and `project` set and the same number of tasks as the
-   DB; the Done node of the unfiltered graph lands on the Done tab with the DB count; <main agent> now, lanes and clock
-   render and refresh every 60 s, the now strip = DB, week task lanes = list = DB; on <main agent> now, arcs without a
+6. Live & flow: `<main agent> now` and `clock` render and refresh every 60 s, the now strip = DB; on `<main agent> now`, arcs without a
    task never catch the pointer, 10 px off a task arc shows its task in the tooltip above the main agent's line while the
    other arcs stay visible, and a click there opens that task (tasks 1251, 1255); the task list under the chart has
    one row per task handed out in 24 h (= DB), each tied to its arc; hovering a row lights the arc, a row opens it;
@@ -113,8 +108,8 @@ Steps of `walk.py` (Calendar checks added in step 11, task 1567; count in its la
 7. theme switch (Auto default, Light kept after a reload, back to Auto)
 8. a locked (running) row: notice, In progress, only the comment form
 9. a list row opens the panel; no JS errors
-10. phone: no horizontal overflow on board, list, projects, graph, project page and task page; bottom nav with
-    Board, List, Projects, Graph and the badge; board tabs show one column; a card opens the panel; graph bars (links to the list)
+10. phone: no horizontal overflow on board, list, projects, live, flow views, project page and task page; bottom nav with
+    Live, Usage, Calendar, Tasks, Wiki, More and the badge; board tabs show one column; a card opens the panel; flow lane/input bars
 11. Calendar: month, week and day at 1440 and 390 px, switcher box identical, phone overflow, week groups, a past day = /list total (see docs/CALENDAR.md)
 
 Steps of `walk_notes.py` (35 checks): projects card to the project page (no Edit button), notes added with

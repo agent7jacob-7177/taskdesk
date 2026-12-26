@@ -306,7 +306,7 @@ def test_registry_names_render_on_every_page(app, data, db):
     """No template leaves a registry name unrendered ({{ ... }} inside a macro's string argument stays literal)."""
     db.execute("INSERT INTO agent_tasks (created_by, assignee, title, brief) VALUES ('x', 'alpha', 't', 'b')")
     client = TestClient(app)
-    for path in ("/board", "/list", "/graph", "/graph/now", "/graph/clock",
+    for path in ("/board", "/list", "/live", "/graph/now", "/graph/clock",
                  "/graph/clock/wall", "/calendar", "/finance", "/finance/risk", "/finance/paths", "/scheduled",
                  "/login"):
         page = client.get(path)

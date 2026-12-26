@@ -322,3 +322,21 @@ def test_no_external_urls(client, mix):
 def test_login_is_required(client):
     del client.app.dependency_overrides[deps.require_login]
     assert client.get("/list", follow_redirects=False).status_code == 303
+
+
+def test_list_week_and_multi_project_filters(client, data, db):
+    from taskdesk.db import Filters
+    for key, name in (("a", "Alpha"), ("b", "Beta"), ("c", "Gamma")):
+        project(db, key, name)
+    ids_map = {key: make(data, db, project=key) for key in ("a", "b", "c")}
+    quiet = make(data, db, project="a")
+    db.execute("UPDATE agent_tasks SET created_at = now() - interval '30 days' WHERE id = %s", (quiet,))
+    db.execute("UPDATE agent_task_events SET at = now() - interval '30 days' WHERE task_id = %s", (quiet,))
+    got = {r["id"] for r in data.tasks(Filters(project="a,b", week=7))}
+    assert got == {ids_map["a"], ids_map["b"]}
+    assert quiet not in got and quiet in {r["id"] for r in data.tasks(Filters(project="a"))}
+    assert {r["id"] for r in data.tasks(Filters(week=7, origin="carried"))} == set()
+    assert data.counts(Filters(project="a,b,c", week=7))["all"] == 3
+    assert data.counts(Filters(project="a"))["all"] == 2
+    carried = client.get("/list?week=7&origin=new").text
+    assert "New this week ×" in carried and "Worked on in the last 7 days ×" in carried

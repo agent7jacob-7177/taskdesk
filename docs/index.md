@@ -24,8 +24,8 @@ name "Alex"), agents `alpha`, `alpha-main`, `beta`, `gamma`, `delta`, host `omeg
 - **Projects** -- the project list and project pages with notes. [Projects](guide/screens/projects.md)
 - **Agent questions** -- an agent asks in a task or project thread, the owner answers there, and the question shows in
   the "Needs you" column. [Tasks](guide/screens/tasks.md)
-- **Graph** -- "Tasks this week" and four views of the main agent's work: now, lanes, clock and
-  week. Every count links to the list showing exactly those tasks. [Graph](guide/screens/graph.md)
+- **Live** -- what every machine is doing now, plus two views of the main agent's last 24 hours: now and clock
+  (with its wall view). [Live](guide/screens/graph.md)
 - **Calendar** -- month, week and day views of finished runs, planned starts, due dates,
   scheduled jobs and quota resets. [Calendar](guide/screens/calendar.md)
 - **Scheduled** -- planned starts, due dates and a read-only mirror of scheduled jobs per host.

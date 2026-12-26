@@ -18,9 +18,8 @@ agents", and examples use the demo seed: owner `owner` (display "Alex"), agents 
 - Tasks: board, list, a read-only task panel with comments, projects and project pages with notes.
 - Agent questions: an agent asks in a task or project thread, the owner answers there, and the question shows in
   the "Needs you" column.
-- Graph: "Tasks this week" (where this week's tasks ended up) and four views of the main agent's work: "<main agent>
-  now", "<main agent> lanes", "<main agent> clock" and "<main agent> week". Every count links to the list showing
-  exactly those tasks.
+- Live: what every machine is doing now, and two views of the main agent's last 24 hours: "<main agent> now" and
+  "<main agent> clock" (with its wall view).
 - Calendar: month, week and day views of finished runs, planned starts, due dates, scheduled jobs and quota resets.
 - Scheduled: planned starts, due dates and a read-only mirror of scheduled jobs per host.
 - Finance: Spend, Risk and Paths views of cost, quota and the cheapest way to route work.

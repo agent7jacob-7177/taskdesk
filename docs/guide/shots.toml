@@ -131,12 +131,6 @@ theme = "light"
 wait = [".lv-cd[data-id]"]
 
 [[shot]]
-id = "graph-week"
-path = "/graph"
-viewport = "desktop"
-theme = "light"
-
-[[shot]]
 id = "graph-now"
 path = "/graph/now"
 viewport = "desktop"

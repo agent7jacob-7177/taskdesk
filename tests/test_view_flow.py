@@ -145,24 +145,10 @@ def test_empty_views(client, db):
     assert client.get("/graph/now").status_code == 200
 
 
-def test_switcher_on_tasks_view(client, db):
-    html = client.get("/graph").text
-    assert 'aria-current="page">Tasks this week' in html and 'href="/graph/now"' in html
-
-
 def test_nav_graph_lands_on_live_flow(client, db):
     # Task 2474: the Graph item in the sidebar and the phone nav opens Live flow, the landing page.
     shell = client.get("/graph/now").text.split('class="gviews"')[0]  # sidebar + phone nav, before the switcher
     assert 'href="/live"' in shell and 'href="/graph' not in shell
-
-
-def test_projects_menu_sits_left_of_the_switcher(client, db):
-    # Task 1048: on "Tasks this week" the menu comes before the switcher, so the switcher keeps its place.
-    db.execute("INSERT INTO agent_projects (key, name) VALUES ('fd', 'Fan Deck') ON CONFLICT DO NOTHING")
-    task(db, 7, "alpha", "Fix search")
-    html = client.get("/graph").text
-    assert 'id="graph-projects"' in html
-    assert html.index('id="graph-projects"') < html.index('class="gviews"')
 
 
 def test_items_include_runs_still_out_from_earlier_days(data, db):
@@ -376,15 +362,17 @@ def test_clock_without_data(client, db):
         assert r.status_code == 200 and "has not reported yet" in r.text
 
 
-def test_switcher_lists_four_views(client, db):
+def test_switcher_lists_three_views(client, db):
     html = client.get("/graph/clock").text
     nav = html[html.index('class="gviews"'):]
     nav = nav[:nav.index("</nav>")]
-    assert re.findall(r'href="([^"]*)"', nav) == ["/live", "/graph", "/graph/now", "/graph/clock"]
+    assert re.findall(r'href="([^"]*)"', nav) == ["/live", "/graph/now", "/graph/clock"]
 
 
 def test_dropped_graph_views_redirect(client, db):
-    for src, dst in (("/graph/lanes", "/graph/now"), ("/graph/lanes/live", "/graph/now"), ("/graph/inout", "/graph")):
+    for src, dst in (("/graph", "/live"), ("/graph?project=a&foo=bar", "/live"),
+                     ("/graph/inout", "/live"), ("/graph/inout?project=a", "/live"),
+                     ("/graph/lanes", "/graph/now"), ("/graph/lanes/live", "/graph/now")):
         r = client.get(src, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == dst
 
@@ -399,8 +387,9 @@ def test_no_links_to_dropped_graph_views():
             if path.is_file() and path.suffix in (".html", ".js", ".md", ".toml"):
                 seen += 1
                 for line in path.read_text(errors="ignore").splitlines():
-                    if "303 redirect" not in line:
+                    if "303 redirect" not in line and "303 to `/live`" not in line:
                         assert "/graph/lanes" not in line and "/graph/inout" not in line, path
+                        assert not re.search(r'(?:^|["\'\s`=(])/graph(?![/\w.-])', line), path
     assert seen > 50
 
 

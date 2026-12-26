@@ -8,7 +8,7 @@
 #   /live /live/wall /finance/usage /finance/efficiency
 #                        (/scheduled and the /graph/* views may 404 on an older build; /finance/usage is titled
 #                        "Finance" on a build before task 2713)
-#                        (/graph/inout and /graph/lanes are pages on an older build and redirect since task 2684)
+#                        (/graph, /graph/inout and /graph/lanes are pages on an older build and redirect since tasks 2684, 2776)
 #                        200 for a signed-in session and the page's own title (the Graph views are titled
 #                        "<main agent> now" and so on, after the registry's main agent: any name matches; page bodies are not
 #                        searched for error words: task texts may contain them; install.sh checks the
@@ -69,6 +69,8 @@ for page in "/board:Board" "/list:List" "/projects:Projects" "/wiki:Wiki" "/grap
   elif [ "$code" = 404 ] && [ "${path#/graph/}" != "$path" ]; then
     # The flow views (tasks 1030, 1031) are newer than some commits this script judges on a rollback.
     check "$path" 1 "404: not in this build, skipped"
+  elif [ "$code" = 303 ] && [ "$path" = /graph ] && [ "${loc%/live}" != "$loc" ]; then
+    check "$path" 1 "303 redirect to $loc"
   elif [ "$code" = 303 ] && { [ "$path" = /graph/inout ] || [ "$path" = /graph/lanes ]; }; then
     check "$path" 1 "303 redirect to $loc"
   elif [ "$code" != 200 ]; then

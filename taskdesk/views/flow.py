@@ -1,5 +1,5 @@
 """Graph tab views of the main agent's work (tasks 1026, 1030, 1034): "<main agent> now" and "<main agent> clock" (the
-main agent is the entity registry's). Two older views, lanes and week, were dropped (task 2684);
+main agent is the entity registry's). Older views (lanes, week, and Tasks this week) were dropped (tasks 2684, 2776);
 their addresses redirect.
 
 Both read agent_flow_events, which the flow collector on the main agent fills every minute, and refresh every 60 s
@@ -96,9 +96,10 @@ def graph_now_live(request: Request, db: Db, reg: Reg):
                                       {"request": request, **now_context(db, reg, animate=False)})
 
 
+@router.get("/graph")
 @router.get("/graph/inout")
-def graph_inout():
-    return RedirectResponse("/graph", status_code=303)
+def graph_redirect():
+    return RedirectResponse("/live", status_code=303)
 
 
 @router.get("/graph/lanes")
