@@ -55,11 +55,11 @@ one of them, which reads as "only in new". A build from before `preview.py` has 
 
 # Browser walk
 
-`walk.py` and `walk_notes.py` drive the real app in Chromium and check each step against the database. They are not
-part of the gate or CI (they need a browser and a scratch copy of the task tables); run them before a release and
-after changes to a screen.
+`walk.py`, `walk_notes.py` and `walk_wiki.py` (below) drive the real app in Chromium; the first two check each step
+against the database. They are not part of the gate or CI (they need a browser and a scratch copy of the task tables);
+run them before a release and after changes to a screen.
 
-They only ever use the schema `taskdesk_review`, a scratch copy. Never point them at `public`.
+`walk.py` and `walk_notes.py` only ever use the schema `taskdesk_review`, a scratch copy. Never point them at `public`.
 `make_review_schema.sh` loads the same SQL files as `tests/conftest.py`: both read `db/ORDER`, in one transaction.
 
 ```sh
@@ -126,6 +126,32 @@ Steps of `walk_notes.py` (35 checks): projects card to the project page (no Edit
 Ctrl+Enter, edit, delete, the main agent's question on the owner's note answered by editing, the Ingested tray, a task chip,
 Read again, a project-level agent question answered from the Answer box at the top of the notes (the "N questions
 for you" heading and the Board badge update), a comment in the task panel, phone width, unknown project.
+
+## Wiki and task search walk
+
+`walk_wiki.py` needs the app on the demo data plus `seed.sql` in a throwaway database (schema `public`), with
+`wiki_fixture/wiki` as its wiki folder. Not a copy of that folder: the traversal checks ask for `outside.md` and
+`outside.svg`, which lie next to it. `TASKDESK_QMD_URL` points at a closed port, so that search scans the files and no
+real search server answers.
+
+```sh
+DSN="postgresql://...throwaway..."   # an empty database: never service=agent_db
+python3 db/apply.py --dsn "$DSN" --fresh --seed db/seed/demo      # uv run python if psycopg is not installed
+psql -X -v ON_ERROR_STOP=1 -d "$DSN" -f tests/e2e/seed.sql
+TASKDESK_DSN="$DSN" TASKDESK_SCHEMA=public TASKDESK_WIKI_DIR="$PWD/tests/e2e/wiki_fixture/wiki" \
+  TASKDESK_QMD_URL=http://127.0.0.1:9/mcp uv run uvicorn --app-dir tests/e2e devapp:app --host 127.0.0.1 --port 8799 &
+WALK_DSN="$DSN" WALK_SCHEMA=public uv run --with playwright python tests/e2e/walk_wiki.py "$(mktemp -d)"
+```
+
+It takes `--desktop` and `--phone` as the other walks do, and exits 0 only when every check passed. It covers:
+
+1. the Wiki index, a folder, a page with headings, a code block and a table, an internal link and Back, an image and a
+   file link through `/wiki-file`;
+2. `/wiki/search`: a known page found and opened, an empty search, a search without a match;
+3. the task search of the search box (Ctrl+K; the search button on a phone): a known task found and opened. There is
+   no `/tasks/search` page and no dependency picker, as Task Desk does not create tasks;
+4. `../` (also percent-encoded) under `/wiki/` and `/wiki-file/` answers 404;
+5. phone window: no horizontal overflow, no script errors.
 
 ## Switchover probe
 
