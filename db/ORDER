@@ -25,3 +25,4 @@
 055_fin_task_facts_speed.sql
 056_rl_dead_pid.sql
 057_run_usage.sql
+059_api_credit.sql
