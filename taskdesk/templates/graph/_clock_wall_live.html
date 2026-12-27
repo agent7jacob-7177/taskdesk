@@ -14,7 +14,7 @@
   <div class="wc br">
     <div class="wline"><b>{{ "{:,}".format(c.n_schedule) }}</b> scheduled run{{ "s" if c.n_schedule != 1 }}</div>
     {% if c.window == "1h" %}<div class="wline"><b>{{ c.n_carried }}</b> older, still out</div>
-    <div class="wline"><b>{{ s.last or "–" }}</b> last from you</div>
+    <div class="wline"><b class="wlast" style="--len:{{ (s.last or "–")|length }}">{{ s.last or "–" }}</b> last from you</div>
     {% else %}<div class="wline"><b>{{ s.quiet }}</b> quiet hour{{ "s" if s.quiet != 1 }}</div>
     {% if s.busiest %}<div class="wline"><b>{{ s.busiest.split(" ")[0] }}</b> busiest hour</div>{% endif %}{% endif %}
     <div class="wsub wfresh{{ ' stale' if collector.stale }}">{{ freshness }}</div>
