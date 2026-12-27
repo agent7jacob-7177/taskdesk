@@ -39,11 +39,11 @@ per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-line
    used, Actions storage used, Subscriptions per month. Each tile: value as `73%` (coloured by threshold), one line
    under it ("resets Thu 14:00", "16 days left in the month", "$108.33 a month, 1 price unknown").
 2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
-   GitHub Actions (one card per GitHub account, since each has its own quota). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
+   GitHub Actions (one card per GitHub account, since each has its own quota), Google AI Pro. Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
    at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
-   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
+   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, Google AI Pro older than 2 days, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
    reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
-   "overage $0.00" from `github_actions_net_usd`. A provider with no series shows the empty state "No reading".
+   "overage $0.00" from `github_actions_net_usd`. Google AI Pro shows "X of 1,000 credits" and the reset. A provider with no series shows the empty state "No reading".
 3. **History** (task 1797): % used over the last 7 days, one SVG at full content width; series Claude 5 h, Claude
    weekly, Gemini weekly, Claude/GPT weekly, Actions minutes. End labels are pushed apart (at least 14 px) so
    they never overlap; series colours are `--pcs-*` tokens, distinct per series. Phone: a bar per series with its
@@ -87,6 +87,9 @@ Prometheus keeps old label sets for some metrics: per provider and window, keep 
 | `github_actions_month_hours_elapsed` / `github_actions_month_hours_total` | `owner` | how much of the billing month has gone |
 | `github_actions_net_usd` | `owner` | overage billed this month |
 | `github_actions_usage_last_success_timestamp_seconds` | - | last good read, unix s |
+| `flow_credits_remaining` | - | credits left of the monthly allowance (1,000); may exceed 1,000 with daily extras |
+| `flow_credits_reset_timestamp_seconds` | - | next reset, unix s (New York time) |
+| `flow_credits_read_at_seconds` | - | last read, unix s |
 
 Recorded response (instant query, labels replaced by placeholders; the real one also carries `host`, `instance`,
 `job`):
@@ -117,8 +120,8 @@ class Window:          # one bar
 
 @dataclass
 class Allowance:       # one card
-    key: str           # "claude", "gemini", "claude_gpt", "actions"
-    name: str          # "Claude Max", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)"
+    key: str           # "claude", "gemini", "claude_gpt", "actions", "gaipro"
+    name: str          # "Claude Max", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)", "Google AI Pro"
     windows: list[Window]
     read_at: datetime | None
     stale: bool
@@ -166,6 +169,7 @@ Times are ISO 8601 with offset, Eastern. `ok: false` returns 200 with empty `all
 | 1798 | `taskdesk/views/usage_api.py`, `taskdesk/app.py` (`ROUTER_MODULES` line), `tests/test_usage_api.py`, `docs/ARCHITECTURE.md` (route table line) |
 | 1799 | private Mac app repo (not here) |
 | 1800 | docs site Finance screens page, this page's "Built differently" |
+| 2910 | `taskdesk/config.py` (setting), `taskdesk/usage.py` (reader), `taskdesk/finance_usage.py` (context), `docs/USAGE.md` (metrics + cards), `tests/test_usage.py` (additive) |
 
 Views are wired the way the other Finance views are: `VIEWS["usage"] = ("/finance/usage", finance_usage, 1796)` and
 `finance_usage.context(store, sel, now=None, *, lanes)` returns `ready: True`, `subtitle` plus the view's data, like
@@ -231,3 +235,13 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 - Moved Subscriptions unchanged to `templates/finance/spend.html` (below Cash ledger) with styles in `finance_spend.css`.
 - `usage.history` now includes `"Actions storage"` and wraps each series in its own `try`.
 - `GET /api/usage` keeps its response unchanged.
+
+### Task 2910 (Google AI Pro)
+- One allowance card named "Google AI Pro" with a single monthly window (1,000 credits).
+- Gated by the setting `google_ai_pro_usage` (default False, env var `TASKDESK_GOOGLE_AI_PRO_USAGE`).
+- Metrics: `flow_credits_remaining` (may exceed 1,000 with daily extras), `flow_credits_reset_timestamp_seconds` (unix s, NY time),
+  `flow_credits_read_at_seconds` (unix s).
+- Used = max(0, 1000 - remaining). Stale threshold = 2 days (not 15 min).
+- Missing metric = "No reading" (empty allowances row); zero remaining = "used up" verdict.
+- The card appears after GitHub Actions in the allowances list.
+- `GET /api/usage` returns the card the same way as other allowances (key `gaipro`).

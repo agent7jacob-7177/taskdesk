@@ -63,6 +63,10 @@ class Settings:
     # Task 991: uploaded review files, content-addressed (<sha[:2]>/<sha>), created mode 700.
     attach_dir: Path = field(default_factory=lambda: Path(
         os.environ.get("TASKDESK_ATTACH_DIR", "~/.local/share/taskdesk-attachments")).expanduser())
+    # Task 2910: Google AI Pro credits reader (off by default).
+    google_ai_pro_usage: bool = field(
+        default_factory=lambda: os.environ.get("TASKDESK_GOOGLE_AI_PRO_USAGE", "0").strip().lower()
+        in ("1", "true", "yes", "on"))
 
 
 def get_settings() -> Settings:

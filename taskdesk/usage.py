@@ -9,11 +9,16 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from taskdesk import quota
+from taskdesk.config import get_settings
 
 STALE_MINUTES = 15
 STALE_DELTA = timedelta(minutes=STALE_MINUTES)
 # The GitHub Actions collector runs every 3 h, so its reading is stale only after 4 h.
 ACTIONS_STALE_DELTA = timedelta(hours=4)
+# Task 2910: Google AI Pro credits reading is stale after 2 days (the exporter runs daily).
+GAI_PRO_STALE_DELTA = timedelta(days=2)
+# Google AI Pro monthly plan: 1,000 credits (Google AI Pro plan figure).
+GAI_PRO_MONTHLY = 1_000
 
 # Window label maps: metric label -> display label
 _CLAUDE_WINDOW_LABELS = {"5h": "5 h", "7d": "Weekly"}
@@ -128,6 +133,35 @@ def _actions_cards(raws: dict[str, list[dict]], last_success_raw: list[dict], no
     return cards
 
 
+def _gaipro_card(remaining_raw: list[dict], reset_raw: list[dict], read_raw: list[dict],
+                 now: datetime, enabled: bool) -> Allowance | None:
+    """Build the Google AI Pro card if the setting is enabled and metrics exist.
+
+    Monthly allowance is GAI_PRO_MONTHLY (1,000).  Used = max(0, 1000 - remaining).
+    A missing metric (empty raw) means "No reading" (returns None).
+    Stale threshold is 2 days.
+    """
+    if not enabled:
+        return None
+    if not remaining_raw:
+        return None  # no metric = "No reading", not "used up"
+    remaining = float(remaining_raw[0]["value"][1])
+    used = max(0.0, GAI_PRO_MONTHLY - remaining)
+    used_pct = round(100.0 * used / GAI_PRO_MONTHLY, 1)
+    read_at = datetime.fromtimestamp(float(read_raw[0]["value"][1]), UTC) if read_raw else None
+    reset_at = datetime.fromtimestamp(float(reset_raw[0]["value"][1]), UTC) if reset_raw else None
+    detail = f"{int(used):,} of {GAI_PRO_MONTHLY:,} credits"
+    # Stale: read older than 2 days
+    stale = read_at is not None and (now - read_at) > GAI_PRO_STALE_DELTA
+    return Allowance(
+        key="gaipro",
+        name="Google AI Pro",
+        windows=[Window(label="Monthly", used_pct=used_pct, resets_at=reset_at, detail=detail)],
+        read_at=read_at,
+        stale=stale,
+    )
+
+
 def usage(now: datetime | None = None, fetch=None) -> Usage:
     """Read all usage metrics and return a Usage dataclass.
 
@@ -159,6 +193,10 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         actions_hours_total_raw = _get_raw("github_actions_month_hours_total", fetch)
         actions_net_usd_raw = _get_raw("github_actions_net_usd", fetch)
         actions_last_success_raw = _get_raw("github_actions_usage_last_success_timestamp_seconds", fetch)
+        # Task 2910: Google AI Pro credits metrics.
+        gaipro_remaining_raw = _get_raw("flow_credits_remaining", fetch)
+        gaipro_reset_raw = _get_raw("flow_credits_reset_timestamp_seconds", fetch)
+        gaipro_read_raw = _get_raw("flow_credits_read_at_seconds", fetch)
     except Exception:  # noqa: BLE001 - Prometheus down
         return Usage(ok=False, allowances=[], today={"runs": 0, "fallbacks": 0, "tokens": 0}, read=now)
 
@@ -261,6 +299,12 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         "elapsed": actions_hours_elapsed_raw, "total": actions_hours_total_raw,
         "usd": actions_net_usd_raw,
     }, actions_last_success_raw, now))
+
+    # 4. Google AI Pro (task 2910): one card, gated by settings.
+    settings = get_settings()
+    gaipro = _gaipro_card(gaipro_remaining_raw, gaipro_reset_raw, gaipro_read_raw, now, settings.google_ai_pro_usage)
+    if gaipro is not None:
+        allowances.append(gaipro)
 
     # --- Stale for Claude and Antigravity cards (read older than 15 min) ---
     for i, allowance in enumerate(allowances):

@@ -601,3 +601,164 @@ def test_history_empty_response():
 
     result = usage.history(now=NOW, fetch=EmptyFetch())
     assert result == {}
+
+
+# ---- Google AI Pro (task 2910) ----
+
+GAI_PRO_STALE_DELTA = timedelta(days=2)
+
+
+@pytest.fixture
+def gaipro_enabled(monkeypatch):
+    """Enable the Google AI Pro setting for tests."""
+    monkeypatch.setenv("TASKDESK_GOOGLE_AI_PRO_USAGE", "1")
+    yield
+    monkeypatch.delenv("TASKDESK_GOOGLE_AI_PRO_USAGE", raising=False)
+
+
+class GaiproFetch:
+    """Fetch that returns Google AI Pro fixture data."""
+
+    def __init__(self, remaining: float = 106.0, reset_ts: float | None = None, read_ts: float | None = None):
+        self.remaining = remaining
+        self.reset_ts = reset_ts or (NOW + timedelta(days=24, hours=1, minutes=46)).timestamp()
+        self.read_ts = read_ts or NOW.timestamp()
+        self.calls: list[str] = []
+
+    def __call__(self, url: str) -> dict:
+        u = urlparse(url)
+        q = parse_qs(u.query)
+        query = q["query"][0] if "query" in q else ""
+        assert 'test=""' in query, query
+        name = query.split("{", 1)[0]
+        self.calls.append(query)
+        if name == "flow_credits_remaining":
+            return {
+                "status": "success",
+                "data": {
+                    "resultType": "vector",
+                    "result": [{"metric": {"__name__": "flow_credits_remaining", "host": "host-a"},
+                                "value": [self.read_ts, str(self.remaining)]}],
+                },
+            }
+        if name == "flow_credits_reset_timestamp_seconds":
+            return {
+                "status": "success",
+                "data": {
+                    "resultType": "vector",
+                    "result": [{"metric": {"__name__": "flow_credits_reset_timestamp_seconds", "host": "host-a"},
+                                "value": [self.read_ts, str(self.reset_ts)]}],
+                },
+            }
+        if name == "flow_credits_read_at_seconds":
+            return {
+                "status": "success",
+                "data": {
+                    "resultType": "vector",
+                    "result": [{"metric": {"__name__": "flow_credits_read_at_seconds", "host": "host-a"},
+                                "value": [self.read_ts, str(self.read_ts)]}],
+                },
+            }
+        # Return empty for all other metrics
+        return {"status": "success", "data": {"resultType": "vector", "result": []}}
+
+
+def test_gaipro_normal(gaipro_enabled):
+    """Google AI Pro: 106 remaining => used = 894 (89.4%)."""
+    result = usage.usage(now=NOW, fetch=GaiproFetch())
+    gaipro = result.allowances[-1]
+    assert gaipro.key == "gaipro"
+    assert gaipro.name == "Google AI Pro"
+    win = gaipro.windows[0]
+    assert win.label == "Monthly"
+    assert win.used_pct == 89.4
+    assert win.detail == "894 of 1,000 credits"
+    assert gaipro.stale is False
+
+
+def test_gaipro_zero_remaining(gaipro_enabled):
+    """Google AI Pro: 0 remaining => used up."""
+    result = usage.usage(now=NOW, fetch=GaiproFetch(remaining=0.0))
+    gaipro = result.allowances[-1]
+    win = gaipro.windows[0]
+    assert win.used_pct == 100.0
+    assert win.detail == "1,000 of 1,000 credits"
+
+
+def test_gaipro_above_1000(gaipro_enabled):
+    """Google AI Pro: remaining > 1000 => used = 0% (daily extras)."""
+    result = usage.usage(now=NOW, fetch=GaiproFetch(remaining=1200.0))
+    gaipro = result.allowances[-1]
+    win = gaipro.windows[0]
+    assert win.used_pct == 0.0
+    assert win.detail == "0 of 1,000 credits"
+
+
+def test_gaipro_no_metric():
+    """Google AI Pro: no metric => card not returned (missing metric = No reading)."""
+    # Use a fetch that returns empty for the gaipro metrics
+    class NoGaiproFetch:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, url: str) -> dict:
+            u = urlparse(url)
+            q = parse_qs(u.query)
+            query = q["query"][0] if "query" in q else ""
+            self.calls.append(query)
+            if any(m in query for m in ("flow_credits_remaining", "flow_credits_reset", "flow_credits_read_at")):
+                return {"status": "success", "data": {"resultType": "vector", "result": []}}
+            return {"status": "success", "data": {"resultType": "vector", "result": []}}
+
+    result = usage.usage(now=NOW, fetch=NoGaiproFetch())
+    keys = [a.key for a in result.allowances]
+    assert "gaipro" not in keys
+
+
+def test_gaipro_old_reading(gaipro_enabled):
+    """Google AI Pro: reading older than 2 days => stale."""
+    old_read = NOW - timedelta(days=3)
+    result = usage.usage(now=NOW, fetch=GaiproFetch(read_ts=old_read.timestamp()))
+    gaipro = result.allowances[-1]
+    assert gaipro.stale is True
+
+
+def test_gaipro_fresh_reading(gaipro_enabled):
+    """Google AI Pro: reading within 2 days => not stale."""
+    result = usage.usage(now=NOW, fetch=GaiproFetch())
+    gaipro = result.allowances[-1]
+    assert gaipro.stale is False
+
+
+def test_gaipro_reset_in_future(gaipro_enabled):
+    """Google AI Pro: reset timestamp in the future => shows reset time."""
+    reset = NOW + timedelta(days=24, hours=1, minutes=46)
+    result = usage.usage(now=NOW, fetch=GaiproFetch(reset_ts=reset.timestamp()))
+    gaipro = result.allowances[-1]
+    win = gaipro.windows[0]
+    assert win.resets_at is not None
+
+
+def test_gaipro_order_after_actions(gaipro_enabled):
+    """Google AI Pro card appears after GitHub Actions in the allowances list."""
+    result = usage.usage(now=NOW, fetch=GaiproFetch())
+    keys = [a.key for a in result.allowances]
+    actions_idx = keys.index("actions")
+    gaipro_idx = keys.index("gaipro")
+    assert gaipro_idx > actions_idx
+
+
+def test_gaipro_stale_threshold_just_over_2_days(gaipro_enabled):
+    """Google AI Pro: reading 2 days + 1 minute => stale."""
+    old_read = NOW - timedelta(days=2, minutes=1)
+    result = usage.usage(now=NOW, fetch=GaiproFetch(read_ts=old_read.timestamp()))
+    gaipro = result.allowances[-1]
+    assert gaipro.stale is True
+
+
+def test_gaipro_stale_threshold_just_under_2_days(gaipro_enabled):
+    """Google AI Pro: reading 1 day 23 h 59 m ago => not stale."""
+    old_read = NOW - timedelta(days=1, hours=23, minutes=59)
+    result = usage.usage(now=NOW, fetch=GaiproFetch(read_ts=old_read.timestamp()))
+    gaipro = result.allowances[-1]
+    assert gaipro.stale is False

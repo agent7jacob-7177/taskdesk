@@ -38,7 +38,7 @@ _COLOUR_RANK = {"red": 0, "amber": 1, "green": 2, "grey": 2, "stale": 3}
 _BAR_FILL = {"red": "var(--prob)", "amber": "var(--g-4)", "green": "var(--g-3)", "grey": "var(--g-7)",
              "stale": "var(--g-7)"}
 _WINDOW_NAMES = {"5 h": "5 hours", "Weekly": "week", "Minutes": "minutes", "Storage": "storage"}
-_PROVIDER_SHORT = {"claude": "Claude Max", "gemini": "Gemini", "claude_gpt": "Claude/GPT"}
+_PROVIDER_SHORT = {"claude": "Claude Max", "gemini": "Gemini", "claude_gpt": "Claude/GPT", "gaipro": "Google AI Pro"}
 
 
 def _dur(minutes: int) -> str:
