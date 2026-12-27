@@ -28,3 +28,4 @@
 058_run_usage_read_only.sql
 059_api_credit.sql
 060_api_credit_default_rights.sql
+061_api_credit_open_until.sql
