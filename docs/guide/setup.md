@@ -166,6 +166,7 @@ table with the meaning of each setting is in
 | `TASKDESK_WIKI_DIR` | none | Folder of markdown notes the Wiki shows (read-only) |
 | `TASKDESK_QMD_URL` | `http://127.0.0.1:8181/mcp` | QMD endpoint for wiki search |
 | `TASKDESK_PROMETHEUS_URL` | `http://localhost:9090` | Prometheus HTTP API for quota data |
+| `TASKDESK_FLOW_CREDITS` | `0` | `1` adds the Google Flow credits row to Finance > Usage; needs an exporter of the `flow_credits_*` metrics (`docs/USAGE.md`) |
 | `TASKDESK_QUIET_HOURS` | `2` | Hours without activity before a task shows "quiet" |
 | `TASKDESK_ATTACH_DIR` | `~/.local/share/taskdesk-attachments` | Uploaded review files |
 | `TASKDESK_TZ` | `America/New_York` | Time zone of the Graph, Calendar and Scheduled views |
