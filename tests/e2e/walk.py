@@ -68,7 +68,9 @@ T, PROJ = sql_rows("select d.id, d.project from agent_task_dash d join agent_tas
                    " order by exists (select 1 from agent_task_deps x where x.task_id = d.id or x.depends_on = d.id) desc,"
                    " d.id desc limit 1")[0]
 TITLE = sql(f"select title from agent_tasks where id = {T}")
-LOCKED = sql(f"select id from agent_task_dash where state = 'todo' and id <> {T} order by id desc limit 1")
+# A copy of live data can have an empty queue: then a task on hold does as well, the walk sets it running itself.
+LOCKED = sql(f"select id from agent_task_dash where state in ('todo', 'on hold') and id <> {T}"
+             " order by state = 'todo' desc, id desc limit 1")
 print(f"walk task #{T} ({PROJ}), locked row #{LOCKED}", flush=True)
 
 with sync_playwright() as p:
