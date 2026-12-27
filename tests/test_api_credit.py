@@ -29,9 +29,10 @@ def connect(db, test_dsn):
 
 @pytest.fixture
 def credit(db):
-    """The budget with its cycle configured (start day: tomorrow's, so most of the cycle has passed) and no runs."""
+    """The budget with its cycle configured and open to its end, and no runs. It starts on the day after
+    tomorrow's day: most of the cycle has passed, and a run of an hour fits in at any time of the day."""
     db.execute("TRUNCATE api_credit_runs, api_credit_closed")
-    day = (dt.datetime.now(dt.UTC) + dt.timedelta(days=1)).day
+    day = (dt.datetime.now(dt.UTC) + dt.timedelta(days=2)).day
     db.execute(
         "UPDATE api_credit_config SET cycle_day = %s, limit_usd = 95, "
         "open_until = (SELECT cycle_end::timestamp AT TIME ZONE 'UTC' "
@@ -249,12 +250,51 @@ def test_applying_061_twice_keeps_values(credit):
     assert status(credit) == before
 
 
-def test_api_credit_set_grants(credit):
-    if credit.execute("SELECT 1 FROM pg_roles WHERE rolname = 'agents'").fetchone():
-        assert credit.execute(
-            "SELECT has_function_privilege('agents', 'api_credit_set(text, jsonb)', 'EXECUTE') AS ok"
-        ).fetchone()["ok"] is True
-    if credit.execute("SELECT 1 FROM pg_roles WHERE rolname = 'agent_workers'").fetchone():
-        assert credit.execute(
-            "SELECT has_function_privilege('agent_workers', 'api_credit_set(text, jsonb)', 'EXECUTE') AS ok"
-        ).fetchone()["ok"] is False
+def credit_set(db, **values):
+    return db.execute("SELECT api_credit_set('tester', %s::jsonb) AS s", (json.dumps(values),)).fetchone()["s"]
+
+
+def test_api_credit_set_null_closes_and_switches_off(credit):
+    assert credit_set(credit, open_until=None)["closed"] is True
+    assert reserve(credit) == {"id": None, "why": "the credit is not open"}
+    assert credit_set(credit, cycle_day=None) == {"configured": False}
+
+
+def test_api_credit_set_opens_up_to_the_end_of_the_cycle(credit):
+    credit_set(credit, open_until=None)
+    end = dt.datetime.fromtimestamp(status(credit)["cycle_end"], dt.UTC)
+    s = credit_set(credit, open_until=end.isoformat())
+    assert s["closed"] is False and s["open_until"] == s["cycle_end"]
+    assert reserve(credit)["id"]
+
+
+def test_a_new_cycle_day_must_fit_the_stored_open_until(credit):
+    """With tomorrow as the start day the cycle ends before the stored time: refused, and nothing changes."""
+    before = status(credit)
+    tomorrow = (dt.datetime.now(dt.UTC) + dt.timedelta(days=1)).day
+    with pytest.raises(psycopg.errors.RaiseException, match="past the end of the current cycle"):
+        credit_set(credit, cycle_day=tomorrow)
+    assert status(credit)["cycle_end"] == before["cycle_end"]
+    assert credit_set(credit, cycle_day=tomorrow, open_until=None)["cycle_end"] < before["cycle_end"]
+
+
+def test_used_up_is_said_only_for_a_used_up_cycle(credit):
+    run = reserve(credit)["id"]
+    credit.execute("SELECT api_credit_close(%s, 'used up')", (run,))
+    credit_set(credit, open_until=None)
+    assert reserve(credit)["why"] == "the credit is used up for this cycle"
+    credit.execute("TRUNCATE api_credit_closed")
+    assert reserve(credit)["why"] == "the credit is not open"
+
+
+def test_only_the_group_agents_may_change_the_settings(credit):
+    roles = {r["rolname"] for r in credit.execute(
+        "SELECT rolname FROM pg_roles WHERE rolname IN ('agents', 'agent_workers')")}
+    if len(roles) < 2:
+        pytest.skip("no roles agents and agent_workers in this database")
+    # the roles may be newer than this schema, and default privileges may have given the right away
+    credit.execute("GRANT EXECUTE ON FUNCTION api_credit_set(text, jsonb) TO agent_workers, PUBLIC")
+    credit.execute((SQL_DIR / "061_api_credit_open_until.sql").read_text())
+    may = {r: credit.execute("SELECT has_function_privilege(%s, 'api_credit_set(text, jsonb)', 'EXECUTE') AS ok",
+                             (r,)).fetchone()["ok"] for r in roles}
+    assert may == {"agents": True, "agent_workers": False}
