@@ -8,6 +8,7 @@ import pytest
 from tests.conftest import SQL_DIR
 
 MIGRATION = (SQL_DIR / "057_run_usage.sql").read_text()
+READ_ONLY = (SQL_DIR / "058_run_usage_read_only.sql").read_text()
 
 
 def task(db, **cols):
@@ -333,3 +334,22 @@ def test_real_ledger_fixture_task_2714(db):
     assert rows[1]["tokens_input"] == 310343
     assert rows[1]["tokens_output"] == 46124
     assert rows[1]["tokens_cache_read"] == 9548470
+
+
+def test_the_group_agents_may_only_read(db):
+    """058 takes back what default privileges gave the group on the new table."""
+    if not db.execute("SELECT 1 FROM pg_roles WHERE rolname = 'agents'").fetchone():
+        pytest.skip("no role agents in this database")
+    db.execute("GRANT ALL ON agent_task_run_usage TO agents")
+    db.execute(READ_ONLY)
+    may = {p: db.execute("SELECT has_table_privilege('agents', 'agent_task_run_usage', %s) AS x", (p,)).fetchone()["x"]
+           for p in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")}
+    assert may == {"SELECT": True, "INSERT": False, "UPDATE": False, "DELETE": False, "TRUNCATE": False}
+
+
+def test_a_switched_off_needs_check_is_turned_on_again(db):
+    db.execute("ALTER TABLE agent_tasks DISABLE TRIGGER agent_tasks_validate_needs")
+    task(db, needs=["no-such-resource"])    # accepted: the check is off
+    db.execute(READ_ONLY)
+    with pytest.raises(psycopg.errors.RaiseException, match="unknown resource"):
+        task(db, needs=["no-such-resource"])
