@@ -444,6 +444,14 @@ with sync_playwright() as p:
         lines = wl.evaluate(no_wrap)
         check(f"wall {w}x{h}: no corner line wraps; the switch and the full-screen button share one row",
               not lines["wrapped"] and lines["row"], lines)
+        # task 2853: names of up to ten characters keep the full size, a longer one shrinks to stay in its corner
+        names = wl.evaluate("""(() => { const e = document.querySelector('.wname'), was = [e.textContent, e.style.cssText];
+          const out = [5, 10, 12, 30].map(n => { e.textContent = 'M'.repeat(n); e.style.setProperty('--len', n);
+            return {n, size: parseFloat(getComputedStyle(e).fontSize), fits: e.scrollWidth <= e.clientWidth + 1}; });
+          [e.textContent, e.style.cssText] = was; return out; })()""")
+        sizes = [n["size"] for n in names]
+        check(f"wall {w}x{h}: a long main-agent name shrinks to fit its corner, a short one does not",
+              all(n["fits"] for n in names) and sizes[0] == sizes[1] > sizes[2] > sizes[3], names)
         if w == 1920:
             live = wl.evaluate("fetch('/graph/clock/live').then(r => r.text())")
             head24 = re.search(r"Last 24 hours: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", live).groups()
