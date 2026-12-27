@@ -300,9 +300,8 @@ Each piece adds what it did differently, and why.
 - The walls loaded no `base.css`, `components.css`, `graph.css` or `live.css`, so there was nothing else to cut.
 - `wall_tokens.css` holds only the values the walls read, not all of `tokens.css`.
 - `tests/e2e/wall_check.py` and `page_shots.py` are unchanged.
-- Gap, there before and left as it was (the wall must not change): at 1470x923 the 1-hour clock wall cuts its bottom
-  right corner when "last from you" names a day ("Fri 21:53"): the line is wider than the corner. `page_shots.py` does
-  not report it.
+- "Last from you" on the 1-hour clock wall gets a smaller font when it names a day ("Fri 21:53"), so the line stays
+  in its corner; `walk.py` checks it at any hour.
 
 ### L2 (task 2709): the new look
 

@@ -495,6 +495,14 @@ with sync_playwright() as p:
         check(f"wall {w}x{h} 1 h: four corners clear of the dial, nothing off screen, dial fills the height",
               layout["corners"] == 4 and layout["touching"] == 0 and layout["out"] == 0 and layout["square"]
               and layout["fill"] > fill, layout)
+        # "last from you" names a day when it was yesterday: checked at any hour, as the page may show it any time
+        last = wl.evaluate("""(() => { const e = document.querySelector('.wlast'), was = [e.textContent, e.style.cssText];
+          const out = ['–', '21:53', 'Wed 23:59'].map(t => { e.textContent = t; e.style.setProperty('--len', t.length);
+            const c = e.closest('.wc');
+            return {t, size: parseFloat(getComputedStyle(e).fontSize), fits: c.scrollWidth <= c.clientWidth + 1}; });
+          [e.textContent, e.style.cssText] = was; return out; })()""")
+        check(f"wall {w}x{h} 1 h: 'last from you' with a day fits its corner, a time alone keeps the full size",
+              all(n["fits"] for n in last) and last[0]["size"] == last[1]["size"] > last[2]["size"], last)
         wl.mouse.move(330, 330); wl.wait_for_timeout(300)
         lines = wl.evaluate(no_wrap)
         check(f"wall {w}x{h} 1 h: no corner line wraps; the controls share one row", not lines["wrapped"] and lines["row"],
