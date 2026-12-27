@@ -39,11 +39,12 @@ per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-line
    used, Actions storage used, Subscriptions per month. Each tile: value as `73%` (coloured by threshold), one line
    under it ("resets Thu 14:00", "16 days left in the month", "$108.33 a month, 1 price unknown").
 2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
-   GitHub Actions (one card per GitHub account, since each has its own quota). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
+   GitHub Actions (one card per GitHub account, since each has its own quota), Google Flow (where switched on). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
    at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
-   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
+   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, Google Flow older than 2 days, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
    reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
-   "overage $0.00" from `github_actions_net_usd`. A provider with no series shows the empty state "No reading".
+   "overage $0.00" from `github_actions_net_usd`. Google Flow has one bar, the month, and shows
+   "106 of 1,000 credits left". A provider with no series shows the empty state "No reading".
 3. **History** (task 1797): % used over the last 7 days, one SVG at full content width; series Claude 5 h, Claude
    weekly, Gemini weekly, Claude/GPT weekly, Actions minutes. End labels are pushed apart (at least 14 px) so
    they never overlap; series colours are `--pcs-*` tokens, distinct per series. Phone: a bar per series with its
@@ -87,6 +88,9 @@ Prometheus keeps old label sets for some metrics: per provider and window, keep 
 | `github_actions_month_hours_elapsed` / `github_actions_month_hours_total` | `owner` | how much of the billing month has gone |
 | `github_actions_net_usd` | `owner` | overage billed this month |
 | `github_actions_usage_last_success_timestamp_seconds` | - | last good read, unix s |
+| `flow_credits_remaining` | - | Google Flow credits left of the month's 1,000; daily extras can lift it above that |
+| `flow_credits_reset_timestamp_seconds` | - | next monthly reset, unix s |
+| `flow_credits_read_at_seconds` | - | last good read, unix s (once a day) |
 
 Recorded response (instant query, labels replaced by placeholders; the real one also carries `host`, `instance`,
 `job`):
@@ -110,15 +114,15 @@ A range query puts its points in `data.result[].values` (a list of `[ts, "value"
 ```python
 @dataclass
 class Window:          # one bar
-    label: str         # "5 h", "Weekly", "Minutes", "Storage"
+    label: str         # "5 h", "Weekly", "Minutes", "Storage", "Monthly"
     used_pct: float | None
     resets_at: datetime | None   # None for Actions (month end instead)
     detail: str = ""   # "1,381 of 2,000 min", "0.51 of 0.50 GB"
 
 @dataclass
 class Allowance:       # one card
-    key: str           # "claude", "gemini", "claude_gpt", "actions"
-    name: str          # "Claude Max", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)"
+    key: str           # "claude", "gemini", "claude_gpt", "actions", "flow"
+    name: str          # "Claude Max", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)", "Google Flow"
     windows: list[Window]
     read_at: datetime | None
     stale: bool
@@ -166,6 +170,7 @@ Times are ISO 8601 with offset, Eastern. `ok: false` returns 200 with empty `all
 | 1798 | `taskdesk/views/usage_api.py`, `taskdesk/app.py` (`ROUTER_MODULES` line), `tests/test_usage_api.py`, `docs/ARCHITECTURE.md` (route table line) |
 | 1799 | private Mac app repo (not here) |
 | 1800 | docs site Finance screens page, this page's "Built differently" |
+| 2910 | `taskdesk/config.py` (setting), `taskdesk/usage.py` (reader), `taskdesk/finance_usage.py` (month window), `tests/test_usage_flow.py` |
 
 Views are wired the way the other Finance views are: `VIEWS["usage"] = ("/finance/usage", finance_usage, 1796)` and
 `finance_usage.context(store, sel, now=None, *, lanes)` returns `ready: True`, `subtitle` plus the view's data, like
@@ -231,3 +236,15 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 - Moved Subscriptions unchanged to `templates/finance/spend.html` (below Cash ledger) with styles in `finance_spend.css`.
 - `usage.history` now includes `"Actions storage"` and wraps each series in its own `try`.
 - `GET /api/usage` keeps its response unchanged.
+
+### Task 2910 (Google Flow credits)
+- Off by default: `TASKDESK_FLOW_CREDITS=1` adds the row and the three `flow_credits_*` queries. Without it nothing
+  changes, neither on the page nor in `GET /api/usage`. With it, the API has one more card, key `flow`, window
+  `Monthly`.
+- The plan's 1,000 credits are the constant `usage.FLOW_MONTHLY`, since no metric carries them. Used is 1,000 minus
+  the balance, never below 0. As long as credits are left it shows at most 99 %, so "Used up" always means a real 0.
+- The month runs from the same New York day and time one month before the reset (`finance_usage.month_before`; a reset
+  on March 31 starts on the last day of February). The verdicts are the ones of every other window.
+- No balance in Prometheus gives "no reading". A reading counts as old after 2 days, and also once its reset has
+  passed: the balance is then last month's, and the row says "reset time not known" until the next reading.
+- No 7-day line and so no 48-hour rate: "Runs out early" follows from the month's average alone.

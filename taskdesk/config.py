@@ -63,6 +63,10 @@ class Settings:
     # Task 991: uploaded review files, content-addressed (<sha[:2]>/<sha>), created mode 700.
     attach_dir: Path = field(default_factory=lambda: Path(
         os.environ.get("TASKDESK_ATTACH_DIR", "~/.local/share/taskdesk-attachments")).expanduser())
+    # Task 2910: the Google Flow credits row on Finance > Usage (needs an exporter; docs/USAGE.md).
+    flow_credits: bool = field(
+        default_factory=lambda: os.environ.get("TASKDESK_FLOW_CREDITS", "0").strip().lower()
+        in ("1", "true", "yes", "on"))
 
 
 def get_settings() -> Settings:

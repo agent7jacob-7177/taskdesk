@@ -72,6 +72,7 @@ A task edits only its own files. Shared files are owned by one task and are not 
 | `TASKDESK_ATTACH_DIR` | `~/.local/share/taskdesk-attachments` | Uploaded review files, mode 700, files named `<sha[:2]>/<sha256>` (see Attachments API) |
 | `TASKDESK_QMD_URL` | `http://127.0.0.1:8181/mcp` | QMD MCP endpoint for wiki search |
 | `TASKDESK_PROMETHEUS_URL` | `http://localhost:9090` | Prometheus HTTP API for quota reset data (task 1563) |
+| `TASKDESK_FLOW_CREDITS` | `0` | `1` adds the Google Flow credits row to Finance > Usage; needs an exporter of the `flow_credits_*` metrics (`docs/USAGE.md`) |
 
 ## Wiki
 

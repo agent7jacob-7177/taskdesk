@@ -9,11 +9,16 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from taskdesk import quota
+from taskdesk.config import get_settings
 
 STALE_MINUTES = 15
 STALE_DELTA = timedelta(minutes=STALE_MINUTES)
 # The GitHub Actions collector runs every 3 h, so its reading is stale only after 4 h.
 ACTIONS_STALE_DELTA = timedelta(hours=4)
+# The Google Flow credits are read once a day (task 2910).
+FLOW_STALE_DELTA = timedelta(days=2)
+FLOW_MONTHLY = 1_000  # credits a month in the Google AI Pro plan; no metric carries the plan's figure
+FLOW_NOT_EMPTY_PCT = 99.0  # the most that is shown as used while credits are left, so "Used up" means a real 0
 
 # Window label maps: metric label -> display label
 _CLAUDE_WINDOW_LABELS = {"5h": "5 h", "7d": "Weekly"}
@@ -128,6 +133,39 @@ def _actions_cards(raws: dict[str, list[dict]], last_success_raw: list[dict], no
     return cards
 
 
+def _single(raw: list[dict]) -> float | None:
+    """The value of a metric that has one series; None when it is missing or not a number."""
+    value = float(raw[0]["value"][1]) if raw else math.nan
+    return value if math.isfinite(value) else None
+
+
+def _flow_card(remaining_raw: list[dict], reset_raw: list[dict], read_raw: list[dict], now: datetime) -> Allowance:
+    """Google Flow credits: one monthly window. Without a balance the card has no reading, which is not "used up".
+
+    Old (stale) = read more than 2 days ago or at an unknown time, or the reset has passed since: the balance then
+    belongs to the month before, and the next reset is not known until the exporter reads again.
+    """
+    remaining, reset, read = _single(remaining_raw), _single(reset_raw), _single(read_raw)
+    reset_at = datetime.fromtimestamp(reset, UTC) if reset is not None else None
+    over = reset_at is not None and reset_at <= now
+    if over:
+        reset_at = None
+    if remaining is None:
+        window, read_at = Window(label="Monthly", used_pct=None, resets_at=reset_at), None
+    else:
+        # Extra daily credits can lift the balance above the plan's figure: nothing is used then, never less.
+        used_pct = round(100 * max(0.0, FLOW_MONTHLY - remaining) / FLOW_MONTHLY, 1)
+        if remaining > 0:
+            used_pct = min(used_pct, FLOW_NOT_EMPTY_PCT)
+        left = f"{int(remaining):,}"
+        window = Window(label="Monthly", used_pct=used_pct, resets_at=reset_at,
+                        detail=f"{left} credits left" if remaining > FLOW_MONTHLY
+                        else f"{left} of {FLOW_MONTHLY:,} credits left")
+        read_at = datetime.fromtimestamp(read, UTC) if read is not None else None
+    return Allowance(key="flow", name="Google Flow", windows=[window], read_at=read_at,
+                     stale=over or read_at is None or now - read_at > FLOW_STALE_DELTA)
+
+
 def usage(now: datetime | None = None, fetch=None) -> Usage:
     """Read all usage metrics and return a Usage dataclass.
 
@@ -159,6 +197,9 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         actions_hours_total_raw = _get_raw("github_actions_month_hours_total", fetch)
         actions_net_usd_raw = _get_raw("github_actions_net_usd", fetch)
         actions_last_success_raw = _get_raw("github_actions_usage_last_success_timestamp_seconds", fetch)
+        flow_raw = [_get_raw(name, fetch) for name in (
+            "flow_credits_remaining", "flow_credits_reset_timestamp_seconds", "flow_credits_read_at_seconds",
+        )] if get_settings().flow_credits else None
     except Exception:  # noqa: BLE001 - Prometheus down
         return Usage(ok=False, allowances=[], today={"runs": 0, "fallbacks": 0, "tokens": 0}, read=now)
 
@@ -261,6 +302,10 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         "elapsed": actions_hours_elapsed_raw, "total": actions_hours_total_raw,
         "usd": actions_net_usd_raw,
     }, actions_last_success_raw, now))
+
+    # 4. Google Flow credits, where the site switched them on
+    if flow_raw is not None:
+        allowances.append(_flow_card(*flow_raw, now))
 
     # --- Stale for Claude and Antigravity cards (read older than 15 min) ---
     for i, allowance in enumerate(allowances):

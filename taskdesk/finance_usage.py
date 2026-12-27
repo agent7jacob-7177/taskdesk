@@ -37,8 +37,9 @@ _COLOUR_CLASS = {
 _COLOUR_RANK = {"red": 0, "amber": 1, "green": 2, "grey": 2, "stale": 3}
 _BAR_FILL = {"red": "var(--prob)", "amber": "var(--g-4)", "green": "var(--g-3)", "grey": "var(--g-7)",
              "stale": "var(--g-7)"}
-_WINDOW_NAMES = {"5 h": "5 hours", "Weekly": "week", "Minutes": "minutes", "Storage": "storage"}
-_PROVIDER_SHORT = {"claude": "Claude Max", "gemini": "Gemini", "claude_gpt": "Claude/GPT"}
+_WINDOW_NAMES = {"5 h": "5 hours", "Weekly": "week", "Minutes": "minutes", "Storage": "storage",
+                 "Monthly": "month"}
+_PROVIDER_SHORT = {"claude": "Claude Max", "gemini": "Gemini", "claude_gpt": "Claude/GPT", "flow": "Google Flow"}
 
 
 def _dur(minutes: int) -> str:
@@ -87,9 +88,18 @@ def month_bounds(now: datetime, tz) -> tuple[datetime, datetime]:
     return start, end
 
 
+def month_before(t: datetime, tz) -> datetime:
+    """The same Eastern day and time one month earlier; the month's last day where that day does not exist."""
+    local = t.astimezone(tz)
+    year, month = (local.year, local.month - 1) if local.month > 1 else (local.year - 1, 12)
+    day = min(local.day, calendar.monthrange(year, month)[1])
+    return local.replace(year=year, month=month, day=day).astimezone(UTC)
+
+
 def window_span(key: str, label: str, resets_at: datetime | None, now: datetime,
                 tz) -> tuple[datetime | None, timedelta | None]:
-    """(effective resets_at, period length) for a window: 5 h, 7 days, calendar month, or (None, None) for levels."""
+    """(effective resets_at, period length) for a window: 5 h, 7 days, the month up to the reset,
+    calendar month, or (None, None) for levels."""
     if label == "5 h":
         return resets_at, timedelta(hours=5)
     if label == "Weekly":
@@ -97,6 +107,9 @@ def window_span(key: str, label: str, resets_at: datetime | None, now: datetime,
     if key.startswith("actions") and label == "Minutes":
         start, end = month_bounds(now, tz)
         return end, end - start
+    if label == "Monthly":
+        # An unknown reset still leaves a timed window (its length is not used then), not a level.
+        return resets_at, resets_at - month_before(resets_at, tz) if resets_at else timedelta(days=30)
     return None, None
 
 
