@@ -32,7 +32,12 @@ def credit(db):
     """The budget with its cycle configured (start day: tomorrow's, so most of the cycle has passed) and no runs."""
     db.execute("TRUNCATE api_credit_runs, api_credit_closed")
     day = (dt.datetime.now(dt.UTC) + dt.timedelta(days=1)).day
-    db.execute("UPDATE api_credit_config SET cycle_day = %s, limit_usd = 95", (day,))
+    db.execute(
+        "UPDATE api_credit_config SET cycle_day = %s, limit_usd = 95, "
+        "open_until = (SELECT cycle_end::timestamp AT TIME ZONE 'UTC' "
+        "FROM api_credit_cycle(%s, (now() AT TIME ZONE 'UTC')::date))",
+        (day, day),
+    )
     return db
 
 
@@ -166,6 +171,7 @@ def test_a_second_reserve_waits_for_the_first_to_commit(credit, connect):
 def test_applying_twice_keeps_the_settings(credit):
     credit.execute("UPDATE api_credit_config SET limit_usd = 12")
     credit.execute((SQL_DIR / "059_api_credit.sql").read_text())
+    credit.execute((SQL_DIR / "061_api_credit_open_until.sql").read_text())
     assert status(credit)["limit_usd"] == 12
     assert json.dumps(status(credit))
 
@@ -177,7 +183,78 @@ def test_the_group_agents_may_only_read_the_tables(credit):
     tables = ("api_credit_config", "api_credit_runs", "api_credit_closed")
     credit.execute("GRANT ALL ON api_credit_config, api_credit_runs, api_credit_closed TO agents")
     credit.execute((SQL_DIR / "059_api_credit.sql").read_text())
+    credit.execute((SQL_DIR / "061_api_credit_open_until.sql").read_text())
     for table in tables:
         may = {p: credit.execute("SELECT has_table_privilege('agents', %s, %s) AS ok", (table, p)).fetchone()["ok"]
                for p in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")}
         assert may == {"SELECT": True, "INSERT": False, "UPDATE": False, "DELETE": False, "TRUNCATE": False}
+
+
+def test_closed_while_open_until_is_null(credit):
+    credit.execute("UPDATE api_credit_config SET open_until = NULL")
+    s = status(credit)
+    assert s["closed"] is True
+    assert s["open_until"] is None
+    assert reserve(credit) == {"id": None, "why": "the credit is not open"}
+
+
+def test_run_before_open_until_allowed_and_past_refused(credit):
+    credit.execute("UPDATE api_credit_config SET open_until = now() + interval '10 minutes'")
+    assert reserve(credit, ttl=60)["id"]
+    refused = reserve(credit, ttl=3600)
+    assert refused["id"] is None
+    assert refused["why"].startswith("the run could go on after the credit closes at ")
+    assert refused["why"].endswith(" UTC")
+
+
+def test_closed_after_open_until(credit):
+    credit.execute("UPDATE api_credit_config SET open_until = now() - interval '1 second'")
+    assert status(credit)["closed"] is True
+    refused = reserve(credit, ttl=60)
+    assert refused["id"] is None
+    assert refused["why"].startswith("the run could go on after the credit closes at ")
+
+
+def test_api_credit_set_validation(credit):
+    with pytest.raises(psycopg.errors.RaiseException):
+        credit.execute("SELECT api_credit_set('me', %s::jsonb)", (json.dumps({"limit_usd": 96}),))
+    with pytest.raises(psycopg.errors.RaiseException):
+        credit.execute("SELECT api_credit_set('me', %s::jsonb)", (json.dumps({"unknown_key": 1}),))
+    past_end = credit.execute(
+        "SELECT (cycle_end::timestamp AT TIME ZONE 'UTC') + interval '1 second' AS ts "
+        "FROM api_credit_cycle((SELECT cycle_day FROM api_credit_config), (now() AT TIME ZONE 'UTC')::date)"
+    ).fetchone()["ts"]
+    with pytest.raises(psycopg.errors.RaiseException):
+        credit.execute("SELECT api_credit_set('me', %s::jsonb)", (json.dumps({"open_until": past_end.isoformat()}),))
+
+
+def test_api_credit_set_partial_keeps_the_rest(credit):
+    before = status(credit)
+    after = credit.execute(
+        "SELECT api_credit_set('tester', %s::jsonb) AS s",
+        (json.dumps({"limit_usd": 42}),),
+    ).fetchone()["s"]
+    assert after["limit_usd"] == 42
+    assert after["open_until"] == before["open_until"]
+    assert after["cycle_start"] == before["cycle_start"]
+    row_cfg = credit.execute("SELECT updated_at, updated_by FROM api_credit_config").fetchone()
+    assert row_cfg["updated_at"] is not None
+    assert row_cfg["updated_by"] == "tester"
+
+
+def test_applying_061_twice_keeps_values(credit):
+    credit.execute("SELECT api_credit_set('tester', %s::jsonb)", (json.dumps({"limit_usd": 12}),))
+    before = status(credit)
+    credit.execute((SQL_DIR / "061_api_credit_open_until.sql").read_text())
+    assert status(credit) == before
+
+
+def test_api_credit_set_grants(credit):
+    if credit.execute("SELECT 1 FROM pg_roles WHERE rolname = 'agents'").fetchone():
+        assert credit.execute(
+            "SELECT has_function_privilege('agents', 'api_credit_set(text, jsonb)', 'EXECUTE') AS ok"
+        ).fetchone()["ok"] is True
+    if credit.execute("SELECT 1 FROM pg_roles WHERE rolname = 'agent_workers'").fetchone():
+        assert credit.execute(
+            "SELECT has_function_privilege('agent_workers', 'api_credit_set(text, jsonb)', 'EXECUTE') AS ok"
+        ).fetchone()["ok"] is False
