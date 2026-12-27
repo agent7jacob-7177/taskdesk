@@ -282,6 +282,8 @@ def test_clock_window_switch(client, db):
     assert 'aria-current="page">1 h</a>' in switch(wall, "wwin")
     assert '<div class="wname" style="--len:12">alpha · main</div><div class="wsub">last hour</div>' in wall
     assert 'hx-get="/graph/clock/wall/live?window=1h" hx-trigger="clocktick" hx-swap="outerHTML"' in wall
+    last = re.search(r'<b class="wlast" style="--len:(\d+)">([^<]+)</b> last from you', wall)
+    assert int(last.group(1)) == len(last.group(2))  # wall.css sizes the text from it; walk.py measures the corner
     assert "older, still out</div>" in wall and "</b> last from you</div>" in wall and "quiet hour" not in wall
     header = re.search(r"Last hour: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", hour).groups()
     corners = re.findall(r'<div class="wline"><b>(\d+)</b> (?:in|handed out|back|still out)</div>', wall)
@@ -349,7 +351,7 @@ def test_clock_wall_corners_and_controls(client, db):
         assert re.sub(r"<[^>]+>", "", button).strip() == ""  # an icon, no text
         corners = re.findall(r'<div class="wline">(.*?)</div>', html)
         assert len(corners) == (7 if window == "1h" else 7 - (0 if "busiest hour" in html else 1))
-        assert all(line.startswith("<b>") for line in corners), corners
+        assert all(re.match(r"<b( class=\"wlast\" style=\"--len:\d+\")?>", line) for line in corners), corners
         assert "<b>1</b> scheduled run</div>" in html and ">1 scheduled run</text>" in html
     css = client.get("/static/css/wall.css").text
     assert "--u: min(1vh, calc(var(--wc-w) / 26))" in css and "white-space: nowrap" in css

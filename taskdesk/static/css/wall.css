@@ -41,6 +41,8 @@ html.wallpage {
 /* every stat line: the number first, then what it counts */
 .wline { font-size: calc(2 * var(--u)); color: var(--mut); white-space: nowrap; }
 .wline b { font: 700 calc(3.5 * var(--u)) var(--font-mono); color: var(--tx); margin-right: calc(.4 * var(--u)); }
+/* "21:53" keeps the full size; with a day ("Sat 21:53", --len 9) the line stays inside the corner */
+.wline .wlast { --len: 5; font-size: calc(3.5 * var(--u) * min(1, 5.5 / var(--len))); }
 .wc.bl .wline b { display: inline-block; min-width: 3.2ch; text-align: right; }
 .wfresh { white-space: normal; }
 .wfresh.stale { color: var(--prob); font-weight: 600; }
