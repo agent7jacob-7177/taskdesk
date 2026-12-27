@@ -1,8 +1,4 @@
-"""057_run_usage.sql (task 2905): usage of every attempt under the account that paid for it.
-
-One row per way (claude-code, antigravity, hermes) that reached a model.
-NULL = unknown. Tokens never negative. run_usage_set replaces in one block.
-"""
+"""057_run_usage.sql (task 2905): one row per attempt of a run, NULL for unknown, run_usage_set replaces the list."""
 import json
 
 import psycopg
@@ -30,6 +26,10 @@ def begin(db, tid, worker="Claude Code Sonnet", machine="alpha", facts=None):
 def end(db, run, result="done", facts=None):
     return db.execute("SELECT run_end(%s, 'me', %s, %s::jsonb) AS ok",
                       (run, result, json.dumps(facts or {}))).fetchone()["ok"]
+
+
+def usage_set(db, run, rows):
+    return db.execute("SELECT run_usage_set(%s, 'me', %s::jsonb) AS cnt", (run, json.dumps(rows))).fetchone()["cnt"]
 
 
 def usage_rows(db, run_id):
@@ -60,24 +60,15 @@ def test_usage_columns_and_constraints(db):
     ).fetchall()
     assert len(pks) == 1
 
-    # Token check constraint
-    checks = db.execute(
-        "SELECT conname FROM pg_constraint WHERE conrelid = 'agent_task_run_usage'::regclass AND contype = 'c'"
-    ).fetchall()
-    check_names = [c["conname"] for c in checks]
-    assert any("tokens_check" in n for n in check_names)
-
-    # Status check constraint
-    assert any("status_check" in n for n in check_names)
 
 
-def test_usage_null_for_unknown(db):
-    """Unknown values stay NULL, never 0."""
-    tid = task(db)
-    run = begin(db, tid)
-    end(db, run, "done")
-    # No usage yet: table is empty
-    assert usage_rows(db, run) == []
+def test_only_what_is_given_is_stored(db):
+    """Unknown values stay NULL, never 0; an empty string is unknown too."""
+    run = begin(db, task(db))
+    assert usage_set(db, run, [{"model": "", "thinking": "", "quota_pool": ""}]) == 1
+    row = usage_rows(db, run)[0]
+    assert row.pop("run_id") == run and row.pop("seq") == 1
+    assert set(row.values()) == {None}
 
 
 def test_insert_one_usage_row(db):
@@ -140,15 +131,19 @@ def test_negative_tokens_are_refused(db):
         )
 
 
-def test_invalid_status_is_refused(db):
-    """Status must be one of the allowed values."""
-    tid = task(db)
-    run = begin(db, tid)
+def test_any_status_is_kept_as_given(db):
+    """The status comes from the CLI that ran: a new value must not lose the run's usage."""
+    run = begin(db, task(db))
+    usage_set(db, run, [{"status": "failed"}, {"status": "QUOTA_EXHAUSTED"}])
+    assert [r["status"] for r in usage_rows(db, run)] == ["failed", "QUOTA_EXHAUSTED"]
+
+
+def test_a_bad_row_keeps_the_old_list(db):
+    run = begin(db, task(db))
+    usage_set(db, run, [{"way": "claude-code", "tokens_input": 1}])
     with pytest.raises(psycopg.errors.CheckViolation):
-        db.execute(
-            "INSERT INTO agent_task_run_usage (run_id, seq, way, status) VALUES (%s, 1, 'claude-code', 'bogus')",
-            (run,)
-        )
+        usage_set(db, run, [{"tokens_input": 2}, {"tokens_output": -1}])
+    assert [r["tokens_input"] for r in usage_rows(db, run)] == [1]
 
 
 def test_run_usage_set_replaces_rows(db):
@@ -158,7 +153,8 @@ def test_run_usage_set_replaces_rows(db):
     end(db, run, "done", {"quota_pool": "claude_max"})
     # Insert one row directly
     db.execute(
-        "INSERT INTO agent_task_run_usage (run_id, seq, way, model, status, secs) VALUES (%s, 1, 'claude-code', 'sonnet', 'SUCCESS', 100)",
+        "INSERT INTO agent_task_run_usage (run_id, seq, way, model, status, secs)"
+        " VALUES (%s, 1, 'claude-code', 'sonnet', 'SUCCESS', 100)",
         (run,)
     )
     assert len(usage_rows(db, run)) == 1
@@ -205,35 +201,11 @@ def test_run_usage_set_empty_array_clears(db):
 
 
 def test_run_usage_set_second_call_no_duplicates(db):
-    """A second call to run_usage_set replaces again; no duplicates."""
-    tid = task(db)
-    run = begin(db, tid)
-    end(db, run, "done")
-    rows_json = json.dumps([
-        {"way": "claude-code", "model": "sonnet", "thinking": "high", "quota_pool": "claude_max",
-         "status": "SUCCESS", "secs": 100, "tokens_input": 10, "tokens_output": 20,
-         "tokens_cache_read": None, "tokens_cache_write": None, "cost_usd": None},
-    ])
-    db.execute("SELECT run_usage_set(%s, 'me', %s::jsonb) AS cnt", (run, rows_json))
-    db.execute("SELECT run_usage_set(%s, 'me', %s::jsonb) AS cnt", (run, rows_json))
-    rows = usage_rows(db, run)
-    assert len(rows) == 1
-    assert rows[0]["seq"] == 1
-
-
-def test_run_usage_set_skips_empty_strings(db):
-    """Empty strings become NULL for optional fields."""
-    tid = task(db)
-    run = begin(db, tid)
-    end(db, run, "done")
-    rows_json = json.dumps([
-        {"way": "claude-code", "model": "", "thinking": "", "quota_pool": "",
-         "status": "SUCCESS", "secs": 50, "tokens_input": 10, "tokens_output": 5,
-         "tokens_cache_read": None, "tokens_cache_write": None, "cost_usd": None},
-    ])
-    db.execute("SELECT run_usage_set(%s, 'me', %s::jsonb) AS cnt", (run, rows_json))
-    r = usage_rows(db, run)[0]
-    assert r["model"] is None and r["thinking"] is None and r["quota_pool"] is None
+    run = begin(db, task(db))
+    rows = [{"way": "claude-code", "status": "SUCCESS", "tokens_input": 10, "cost_usd": 0.42}]
+    assert usage_set(db, run, rows) == 1 and usage_set(db, run, rows) == 1
+    stored = usage_rows(db, run)
+    assert [(r["seq"], r["tokens_input"], float(r["cost_usd"])) for r in stored] == [(1, 10, 0.42)]
 
 
 def test_functions_are_security_definer_and_granted(db):
@@ -268,19 +240,12 @@ def test_migration_applies_twice(db):
     assert usage_rows(db, run) == []
 
 
-def test_table_has_comments(db):
-    """The table and columns have COMMENT ON."""
-    table_comment = db.execute(
-        "SELECT obj_description('agent_task_run_usage'::regclass, 'pg_class') AS c"
-    ).fetchone()["c"]
-    assert table_comment is not None and "task 2905" in table_comment
-    # Check individual column comments via information_schema
-    col_desc = db.execute(
-        "SELECT col_description('agent_task_run_usage'::regclass, ordinal_position) "
-        "FROM information_schema.columns WHERE table_name = 'agent_task_run_usage' ORDER BY ordinal_position"
-    ).fetchall()
-    # At least run_id and seq should have comments
-    assert any(c["col_description"] is not None for c in col_desc)
+def test_table_and_every_column_have_comments(db):
+    table = db.execute("SELECT obj_description('agent_task_run_usage'::regclass, 'pg_class') AS c").fetchone()["c"]
+    assert "task 2905" in table
+    bare = db.execute("SELECT attname FROM pg_attribute WHERE attrelid = 'agent_task_run_usage'::regclass "
+                      "AND attnum > 0 AND col_description(attrelid, attnum) IS NULL").fetchall()
+    assert bare == []
 
 
 def test_foreign_key_on_delete_cascade(db):
@@ -368,33 +333,3 @@ def test_real_ledger_fixture_task_2714(db):
     assert rows[1]["tokens_input"] == 310343
     assert rows[1]["tokens_output"] == 46124
     assert rows[1]["tokens_cache_read"] == 9548470
-
-
-def test_claude_code_usage_with_cache_tokens(db):
-    """Claude Code run with cache_creation_input_tokens and cache_read_input_tokens."""
-    tid = task(db)
-    run = begin(db, tid, worker="Claude Code Sonnet", facts={"quota_pool": "claude_max"})
-    end(db, run, "done", {"quota_pool": "claude_max"})
-
-    rows_json = json.dumps([
-        {
-            "way": "claude-code",
-            "model": "claude-sonnet-5-5",
-            "thinking": "high",
-            "quota_pool": "claude_max",
-            "status": "SUCCESS",
-            "secs": 200,
-            "tokens_input": 50000,
-            "tokens_output": 10000,
-            "tokens_cache_read": 500000,
-            "tokens_cache_write": 200000,
-            "cost_usd": 0.42,
-        },
-    ])
-    db.execute("SELECT run_usage_set(%s, 'me', %s::jsonb) AS cnt", (run, rows_json))
-    r = usage_rows(db, run)[0]
-    assert r["way"] == "claude-code"
-    assert r["quota_pool"] == "claude_max"
-    assert r["tokens_cache_read"] == 500000
-    assert r["tokens_cache_write"] == 200000
-    assert float(r["cost_usd"]) == 0.42

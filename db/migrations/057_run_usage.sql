@@ -1,47 +1,45 @@
 -- 057_run_usage.sql (task 2905): usage of every attempt under the account that paid for it.
--- Stores one row per way (claude-code, antigravity, hermes) that reached a model.
--- Safe to apply twice.
+-- One row per attempt that reached a model, written through run_usage_set. agent_task_runs keeps describing
+-- the attempt that counted. Unknown values stay NULL: nothing is guessed or defaulted. Safe to apply twice.
 
 CREATE TABLE IF NOT EXISTS agent_task_run_usage (
     run_id               bigint NOT NULL REFERENCES agent_task_runs(id) ON DELETE CASCADE,
     seq                  integer NOT NULL CHECK (seq >= 1),
-    way                  text NOT NULL,
+    way                  text,
     model                text,
     thinking             text,
     quota_pool           text,
-    status               text NOT NULL,
+    status               text,
     secs                 bigint,
     tokens_input         bigint,
     tokens_output        bigint,
     tokens_cache_read    bigint,
     tokens_cache_write   bigint,
-    cost_usd             numeric(10,6),
+    cost_usd             numeric,
     CONSTRAINT agent_task_run_usage_pk PRIMARY KEY (run_id, seq),
     CONSTRAINT agent_task_run_usage_tokens_check
         CHECK (coalesce(tokens_input, 0) >= 0
            AND coalesce(tokens_output, 0) >= 0
            AND coalesce(tokens_cache_read, 0) >= 0
-           AND coalesce(tokens_cache_write, 0) >= 0),
-    CONSTRAINT agent_task_run_usage_status_check
-        CHECK (status IN ('started', 'skipped', 'ERROR', 'SUCCESS', 'cancelled', 'timeout', 'crashed'))
+           AND coalesce(tokens_cache_write, 0) >= 0)
 );
 
 COMMENT ON TABLE agent_task_run_usage IS
-  'One row per attempt of a run, from the worker ledger (task 2905). NULL = not known. The counted run is the last seq.';
+  'One row per attempt of a run that reached a model (task 2905). NULL = not known. Written only by run_usage_set.';
 COMMENT ON COLUMN agent_task_run_usage.run_id IS
   'The agent_task_runs row this attempt belongs to.';
 COMMENT ON COLUMN agent_task_run_usage.seq IS
-  'Order of attempts: 1 = first model call, 2 = second, etc.';
+  'Order in which the attempts ran, from 1.';
 COMMENT ON COLUMN agent_task_run_usage.way IS
-  'claude-code, antigravity, or hermes.';
+  'claude-code, antigravity or hermes (local model); NULL when not known.';
 COMMENT ON COLUMN agent_task_run_usage.model IS
   'The model used, or NULL when not known.';
 COMMENT ON COLUMN agent_task_run_usage.thinking IS
-  'Thinking level (none, low, medium, high, xhigh), or NULL.';
+  'Thinking level of the attempt, or NULL.';
 COMMENT ON COLUMN agent_task_run_usage.quota_pool IS
-  'The subscription pool (claude_max, antigravity_claude_gpt, antigravity_gemini), or NULL for local.';
+  'The subscription pool that paid (quota planner pool name); NULL for a local model or when not known.';
 COMMENT ON COLUMN agent_task_run_usage.status IS
-  'started, skipped, ERROR, SUCCESS, cancelled, timeout, crashed.';
+  'How the attempt ended, as the writer saw it (free text, like agent_task_runs.result).';
 COMMENT ON COLUMN agent_task_run_usage.secs IS
   'Seconds the attempt ran, or NULL.';
 COMMENT ON COLUMN agent_task_run_usage.tokens_input IS
@@ -55,7 +53,7 @@ COMMENT ON COLUMN agent_task_run_usage.tokens_cache_write IS
 COMMENT ON COLUMN agent_task_run_usage.cost_usd IS
   'Cost in US dollars, or NULL when not known.';
 
--- Replace all usage rows for a run in one atomic block.
+-- Replace all usage rows of a run: a second call with the same list gives no duplicates, a bad row keeps the old list.
 -- p_rows is an array of {way, model, thinking, quota_pool, status, secs,
 --   tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, cost_usd}.
 -- Returns the count of rows inserted. Raises if the run does not exist.
@@ -64,41 +62,25 @@ CREATE OR REPLACE FUNCTION run_usage_set(p_run bigint, p_actor text, p_rows json
     SET search_path FROM CURRENT
     AS $$
 DECLARE
-  v_count integer := 0;
-  v_row jsonb;
-  v_seq integer;
+  v_count integer;
 BEGIN
-  -- Verify the run exists
-  IF NOT EXISTS (SELECT 1 FROM agent_task_runs WHERE id = p_run) THEN
+  -- the lock keeps two writers of one run from colliding on the primary key
+  PERFORM 1 FROM agent_task_runs WHERE id = p_run FOR NO KEY UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'run_usage_set: run % does not exist', p_run;
   END IF;
 
-  -- Delete existing rows for this run (if any)
   DELETE FROM agent_task_run_usage WHERE run_id = p_run;
-
-  -- Insert new rows in order
-  FOR i IN 0 .. jsonb_array_length(p_rows) - 1 LOOP
-    v_row := p_rows->i;
-    v_seq := i + 1;
-    INSERT INTO agent_task_run_usage
-      (run_id, seq, way, model, thinking, quota_pool, status, secs,
-       tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, cost_usd)
-    VALUES
-      (p_run, v_seq,
-       v_row->>'way',
-       nullif(v_row->>'model', ''),
-       nullif(v_row->>'thinking', ''),
-       nullif(v_row->>'quota_pool', ''),
-       v_row->>'status',
-       (v_row->>'secs')::bigint,
-       (v_row->>'tokens_input')::bigint,
-       (v_row->>'tokens_output')::bigint,
-       (v_row->>'tokens_cache_read')::bigint,
-       (v_row->>'tokens_cache_write')::bigint,
-       (v_row->>'cost_usd')::numeric);
-    v_count := v_count + 1;
-  END LOOP;
-
+  INSERT INTO agent_task_run_usage
+    (run_id, seq, way, model, thinking, quota_pool, status, secs,
+     tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, cost_usd)
+  SELECT p_run, e.seq,
+         nullif(e.r->>'way', ''), nullif(e.r->>'model', ''), nullif(e.r->>'thinking', ''),
+         nullif(e.r->>'quota_pool', ''), nullif(e.r->>'status', ''), (e.r->>'secs')::bigint,
+         (e.r->>'tokens_input')::bigint, (e.r->>'tokens_output')::bigint,
+         (e.r->>'tokens_cache_read')::bigint, (e.r->>'tokens_cache_write')::bigint, (e.r->>'cost_usd')::numeric
+    FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS e(r, seq);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END $$;
 
