@@ -32,7 +32,9 @@ html.wallpage {
 .wc.tl, .wc.tr { z-index: 1; }
 .wc.bl { bottom: 4vh; left: 5vh; }
 .wc.br { bottom: 4vh; right: 5vh; text-align: right; }
-.wname { font: 700 calc(4.1 * var(--u))/1.1 var(--font-mono); white-space: nowrap; }
+/* a corner holds ten characters of this size; a longer name (--len, its number of characters, set in the page)
+   gets a smaller font that keeps it as wide as ten (task 2853) */
+.wname { --len: 1; font: 700 calc(4.1 * var(--u) * min(1, 10 / var(--len)))/1.1 var(--font-mono); white-space: nowrap; }
 .wsub { font-size: calc(1.7 * var(--u)); color: var(--mut); white-space: nowrap; }
 .wtime { font: 700 min(8.5vh, calc(var(--wc-w) / 4.85))/1 var(--font-mono); letter-spacing: -.02em; white-space: nowrap;
   font-variant-numeric: tabular-nums; }

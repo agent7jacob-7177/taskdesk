@@ -444,6 +444,14 @@ with sync_playwright() as p:
         lines = wl.evaluate(no_wrap)
         check(f"wall {w}x{h}: no corner line wraps; the switch and the full-screen button share one row",
               not lines["wrapped"] and lines["row"], lines)
+        # task 2853: names of up to ten characters keep the full size, a longer one shrinks to stay in its corner
+        names = wl.evaluate("""(() => { const e = document.querySelector('.wname'), was = [e.textContent, e.style.cssText];
+          const out = [5, 10, 12, 30].map(n => { e.textContent = 'M'.repeat(n); e.style.setProperty('--len', n);
+            return {n, size: parseFloat(getComputedStyle(e).fontSize), fits: e.scrollWidth <= e.clientWidth + 1}; });
+          [e.textContent, e.style.cssText] = was; return out; })()""")
+        sizes = [n["size"] for n in names]
+        check(f"wall {w}x{h}: a long main-agent name shrinks to fit its corner, a short one does not",
+              all(n["fits"] for n in names) and sizes[0] == sizes[1] > sizes[2] > sizes[3], names)
         if w == 1920:
             live = wl.evaluate("fetch('/graph/clock/live').then(r => r.text())")
             head24 = re.search(r"Last 24 hours: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", live).groups()
@@ -508,19 +516,6 @@ with sync_playwright() as p:
                   and wl.evaluate("getComputedStyle(document.querySelector('[data-wall-full]')).opacity") == "0")
             wl.screenshot(path=OUT + "/walk_6f_flow_wall_1h.png")
         wl.close()
-        # task 2853: long names get a smaller font, short ones do not
-        wl2 = b.new_page(viewport={"width": 1512, "height": 982}, color_scheme="light")
-        wl2.goto(BASE + "/graph/clock/wall"); wl2.wait_for_timeout(1500)
-        # The shrink script removes data-wall-name after shrinking; verify it ran.
-        check("wall: shrink script ran (data-wall-name removed)",
-              not wl2.query_selector('[data-wall-name]'))
-        fs = wl2.evaluate("""() => {
-          const el = document.querySelector('.wname');
-          return el ? parseFloat(getComputedStyle(el).fontSize) : null;
-        }""")
-        check("wall: long name ('Orchestrator') got a smaller font size",
-              fs is not None and fs < 30, fs)
-        wl2.close()
 
     # 7. theme switch (inside More) and More menu behaviour: Auto by default, Light sticks across a reload, Auto can be chosen again
     pg.goto(BASE + "/list"); pg.wait_for_timeout(1000)

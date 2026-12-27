@@ -280,7 +280,7 @@ def test_clock_window_switch(client, db):
     assert re.findall(r'href="([^"]+)"', switch(wall, "wwin")) == ["/graph/clock/wall?theme=light",
                                                                   "/graph/clock/wall?window=1h&amp;theme=light"]
     assert 'aria-current="page">1 h</a>' in switch(wall, "wwin")
-    assert '<div class="wname" data-wall-name>alpha · main</div><div class="wsub">last hour</div>' in wall
+    assert '<div class="wname" style="--len:12">alpha · main</div><div class="wsub">last hour</div>' in wall
     assert 'hx-get="/graph/clock/wall/live?window=1h" hx-trigger="clocktick" hx-swap="outerHTML"' in wall
     assert "older, still out</div>" in wall and "</b> last from you</div>" in wall and "quiet hour" not in wall
     header = re.search(r"Last hour: (\d+) in · (\d+) handed out · (\d+) back · (\d+) still out", hour).groups()
@@ -354,6 +354,24 @@ def test_clock_wall_corners_and_controls(client, db):
     css = client.get("/static/css/wall.css").text
     assert "--u: min(1vh, calc(var(--wc-w) / 26))" in css and "white-space: nowrap" in css
     assert "@media (max-aspect-ratio: 28/25)" in css
+
+
+def test_clock_wall_long_name_gets_a_smaller_font(client, db):
+    """Task 2853: the page states the name's length and the stylesheet shrinks a name of more than ten characters;
+    walk.py measures the sizes in the browser."""
+    seed(db)
+    cache = client.app.state.db.registry_cache
+    key, label = "alpha-main", "alpha · main"  # the main agent's interactive lane: Registry.main_name
+    try:
+        for name, length in (("alpha", 5), ("ten-letter", 10), ("a-much-longer-name", 18)):
+            db.execute("UPDATE entity_agents SET label = %s WHERE key = %s", (name, key))
+            cache.reload()
+            html = client.get("/graph/clock/wall").text
+            assert f'<div class="wname" style="--len:{length}">{name}</div>' in html
+    finally:
+        db.execute("UPDATE entity_agents SET label = %s WHERE key = %s", (label, key))
+    css = client.get("/static/css/wall.css").text
+    assert "calc(4.1 * var(--u) * min(1, 10 / var(--len)))" in css
 
 
 def test_clock_without_data(client, db):

@@ -145,10 +145,6 @@ def test_templates_and_js_have_no_inline_script_handlers_or_javascript_urls():
         if path.name == "styleguide.html":
             text = re.sub(r"<script>[^<]*</script>", "", text)
             text = text.replace('ext_link("javascript:alert(1)")', "")
-        # The clock wall shrink script (task 2853) is the only allowed inline script;
-        # it uses document.fonts.ready and sets inline style, which is safe with the CSP.
-        if path.name == "clock_wall.html":
-            text = re.sub(r"<script>.*?</script>", "", text, flags=re.S)
         for name, rx in (("inline <script>", INLINE_SCRIPT), ("on*= attribute", HANDLER), ("hx-on", HX_ON),
                          ("javascript: URL", JS_URL), ("eval-needing htmx", HX_EVAL)):
             if rx.search(text):
