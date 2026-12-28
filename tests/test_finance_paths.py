@@ -263,6 +263,43 @@ def test_never_runs_as_the_web_role(capsys):
     assert "never runs as taskdesk_app" in capsys.readouterr().out
 
 
+def test_no_quota_reading_refuses_numeric_target(world, readings, monkeypatch):
+    """When quota readings are missing, a numeric target is refused with exit 2."""
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory())
+    monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
+    out = []
+    rc = finance_apply.run(world, "3", out=out.append, now=NOW)
+    assert rc == 2
+    assert len(out) == 1 and "No quota readings" in out[0] and "apply resize" in out[0]
+
+
+def test_no_quota_reading_accepts_key_target(world, readings, db, monkeypatch):
+    """When quota readings are missing, key-based targets still work."""
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory())
+    monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
+    out = []
+    rc = finance_apply.run(world, "resize", "M", apply=True, out=out.append, now=NOW)
+    assert rc == 0
+    assert "set size" in out[0]
+
+
+def test_reading_without_burn_still_accepts_a_number(world, readings, monkeypatch):
+    """Right after a weekly reset there is a reading but no forecast: the page numbers from the same one."""
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory([], RESETS, 1.0, True, False))
+    assert _compute(world).quota_view["ok"] is False
+    out = []
+    finance_apply.run(world, "2", out=out.append, now=NOW)
+    assert out[0].startswith(("apply 2 (", "Dry run, nothing changed. apply 2 ("))
+
+
+def test_with_quota_reading_numeric_target_works(world, readings, db):
+    """When quota readings are present, numeric targets work unchanged."""
+    out = []
+    rc = finance_apply.run(world, "3", out=out.append, now=NOW)
+    assert rc == 0
+    assert "Dry run" in out[0]
+
+
 # ---------------------------------------------------------------- the epic setting
 def test_epic_id_is_the_registry_setting():
     reg = Registry(settings={"finance_epic": "1584"})
