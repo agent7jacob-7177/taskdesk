@@ -149,8 +149,10 @@ def run(db: Database, target: str, value: str | None = None, apply: bool = False
     reg = db.reg
     lanes = finance.lanes_of(reg)
     paths = finance_paths.compute(FinanceStore(db), now, lanes=lanes)
-    if not paths.quota_view.get("ok") and target.isdigit():
-        out("No readings: numeric targets are refused until quota data is available (use the suggestion key instead).")
+    if target.isdigit() and paths.history.now_pct is None:
+        # tier and order drop out without readings, so this number may mean another suggestion than on the page
+        out(f"No quota readings (is TASKDESK_PROMETHEUS_URL set?), so number {target} may differ from the page. "
+            "Use the suggestion's key instead, e.g. apply resize.")
         return 2
     s = find(paths.fleet, target)
     if s is None:

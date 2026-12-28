@@ -536,5 +536,5 @@ Each piece adds what it did differently, and why.
   (what only Risk and Paths used), and the comments of the demo seed.
 - The `/list` filters `timed`, `has_cost`, `done_after` and `done_before` stay in `db.py`; no page links to them now.
 - Gap, there before: `tier` and `order` exist only with quota readings, so without them the later suggestion numbers
-  move up. `apply N` (numeric) now refuses with exit 2 and tells the reader to use the key; keys work as before.
-  With readings nothing changes.
+  move up. `finance_apply N` therefore refuses a number when no reading was found (exit 2); the key still works
+  (task 2838).

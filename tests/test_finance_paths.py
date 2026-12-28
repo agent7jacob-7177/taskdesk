@@ -270,7 +270,7 @@ def test_no_quota_reading_refuses_numeric_target(world, readings, monkeypatch):
     out = []
     rc = finance_apply.run(world, "3", out=out.append, now=NOW)
     assert rc == 2
-    assert "No readings" in out[0] and "numeric" in out[0] and "key" in out[0]
+    assert len(out) == 1 and "No quota readings" in out[0] and "apply resize" in out[0]
 
 
 def test_no_quota_reading_accepts_key_target(world, readings, db, monkeypatch):
@@ -281,6 +281,15 @@ def test_no_quota_reading_accepts_key_target(world, readings, db, monkeypatch):
     rc = finance_apply.run(world, "resize", "M", apply=True, out=out.append, now=NOW)
     assert rc == 0
     assert "set size" in out[0]
+
+
+def test_reading_without_burn_still_accepts_a_number(world, readings, monkeypatch):
+    """Right after a weekly reset there is a reading but no forecast: the page numbers from the same one."""
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory([], RESETS, 1.0, True, False))
+    assert _compute(world).quota_view["ok"] is False
+    out = []
+    finance_apply.run(world, "2", out=out.append, now=NOW)
+    assert out[0].startswith(("apply 2 (", "Dry run, nothing changed. apply 2 ("))
 
 
 def test_with_quota_reading_numeric_target_works(world, readings, db):
