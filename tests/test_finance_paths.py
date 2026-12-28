@@ -263,6 +263,34 @@ def test_never_runs_as_the_web_role(capsys):
     assert "never runs as taskdesk_app" in capsys.readouterr().out
 
 
+def test_no_quota_reading_refuses_numeric_target(world, readings, monkeypatch):
+    """When quota readings are missing, a numeric target is refused with exit 2."""
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory())
+    monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
+    out = []
+    rc = finance_apply.run(world, "3", out=out.append, now=NOW)
+    assert rc == 2
+    assert "No readings" in out[0] and "numeric" in out[0] and "key" in out[0]
+
+
+def test_no_quota_reading_accepts_key_target(world, readings, db, monkeypatch):
+    """When quota readings are missing, key-based targets still work."""
+    monkeypatch.setattr(quota, "quota_history", lambda s, e, **_: QuotaHistory())
+    monkeypatch.setattr(quota, "power_kwh", lambda s, e, **_: Power())
+    out = []
+    rc = finance_apply.run(world, "resize", "M", apply=True, out=out.append, now=NOW)
+    assert rc == 0
+    assert "set size" in out[0]
+
+
+def test_with_quota_reading_numeric_target_works(world, readings, db):
+    """When quota readings are present, numeric targets work unchanged."""
+    out = []
+    rc = finance_apply.run(world, "3", out=out.append, now=NOW)
+    assert rc == 0
+    assert "Dry run" in out[0]
+
+
 # ---------------------------------------------------------------- the epic setting
 def test_epic_id_is_the_registry_setting():
     reg = Registry(settings={"finance_epic": "1584"})
