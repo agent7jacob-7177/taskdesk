@@ -128,7 +128,7 @@ LAYOUT = """() => {
   for (const parent of [document.querySelector('.lw-top'), document.querySelector('.lw-counts'),
       document.querySelector('.lw-board'), document.querySelector('.lw-stage'),
       ...document.querySelectorAll('.lw-col, .lw-box, .lw-head, .lw-card')]) {
-    const kids = [...parent.children].filter(n => !n.matches('.lw-fill, .lw-wires, .lw-layer') && rect(n).width && rect(n).height);
+    const kids = [...parent.children].filter(n => !n.matches('.lw-fill, .lw-mark, .lw-wires, .lw-layer') && rect(n).width && rect(n).height);
     for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
       const a = rect(kids[i]), b = rect(kids[j]);
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&
@@ -161,6 +161,38 @@ def serve(html, csp, doc):
             route.fulfill(status=204, body="")
 
     return answer
+
+
+# minutes running, typical, limit -> solid label, place of the mark
+TIMES = (("under its limit", 20, 12, 45, False, "20%"), ("over its limit", 50, 12, 45, True, "20%"),
+         ("no prediction, under an hour", 50, None, None, False, None),
+         ("no prediction, over an hour", 70, None, None, True, None),
+         ("limit adjusted to 90", 70, 75, 90, False, None), ("adjusted typical alone", 50, 30, None, False, "50%"))
+
+
+def times(browser, html, csp, errors):
+    """The solid time label follows the card's own limit; the mark is its typical time, when under a full card."""
+    doc = document("busy")
+    running = [c for c in doc["cards"] if c["state"] == "running" and not c["quiet"]]
+    for card, (_, minutes, typical, limit, _, _) in zip(running, TIMES, strict=False):
+        card.update(since=ago(minutes), typical_minutes=typical, limit_minutes=limit)
+    context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    context.route("**/*", serve(html, csp, doc))
+    tab = context.new_page()
+    tab.on("pageerror", lambda e: errors.append(str(e)))
+    tab.goto(f"{BASE}/live/wall")
+    tab.wait_for_selector(".lw-card")
+    for card, (name, _, _, _, solid, mark) in zip(running, TIMES, strict=False):
+        node = tab.locator(f'.lw-card[data-id="{card["id"]}"]')
+        check(f"{name}: solid label", ("lw-long" in node.get_attribute("class")) == solid)
+        found = node.locator(".lw-mark").evaluate("n => n.style.display === 'none' ? null : n.style.left")
+        check(f"{name}: mark", found == mark, found)
+    check("times: layout", not tab.evaluate(LAYOUT))
+    if SHOTS:
+        tab.screenshot(path=str(SHOTS / "wall_times_dark_1920x1080.png"))
+        tab.evaluate("() => document.documentElement.setAttribute('data-theme', 'light')")
+        tab.screenshot(path=str(SHOTS / "wall_times_light_1920x1080.png"))
+    context.close()
 
 
 def behaviour(browser, html, csp, errors):
@@ -236,6 +268,7 @@ def main():
                 if SHOTS and name != "crowded":
                     tab.screenshot(path=str(SHOTS / f"wall_{name}_{width}x{height}.png"))
                 context.close()
+        times(browser, html, csp, errors)
         behaviour(browser, html, csp, errors)
         browser.close()
     check("no console or page errors", not errors, errors[:5])

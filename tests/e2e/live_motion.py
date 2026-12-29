@@ -7,7 +7,7 @@ import copy
 import os
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -445,6 +445,29 @@ def phone(browser, html, csp, errors):
     context.close()
 
 
+def times(browser, html, csp, errors):
+    """A running card shows how long it has run once that is past its limit (60 minutes without one)."""
+    cases = {201: (20, 45, ""), 202: (50, 45, "50 min"), 203: (50, None, ""), 204: (70, None, "1 h 10"),
+             205: (70, 90, ""), 206: (100, 90, "1 h 40")}  # id: minutes running, limit -> label
+    world = World()
+    for i, (minutes, limit, _) in cases.items():
+        world.add(i, "running", "box-b" if i <= 203 else "box-a")
+        since = (datetime.now(UTC) - timedelta(minutes=minutes, seconds=5)).isoformat()
+        world.cards[i].update(since=since, limit_minutes=limit)
+    for name, width, height in (("desktop", 1440, 1400), ("phone", 390, 844)):
+        context, page = open_page(browser, html, csp, world, errors)
+        page.set_viewport_size({"width": width, "height": height})
+        for theme in ("dark", "light"):
+            page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+            if SHOTS:
+                page.screenshot(path=str(SHOTS / f"live_times_{name}_{theme}.png"), full_page=True)
+        for i, (_, _, label) in cases.items():
+            node = page.locator(f'.lv-cd[data-id="{i}"] .lv-time')
+            found = node.text_content() if node.count() else "not drawn"
+            check(f"times {name} #{i}: label", found == label, found)
+        context.close()
+
+
 def main():
     html, csp = page_html()
     errors = []
@@ -453,6 +476,7 @@ def main():
         walk(browser, html, csp, errors)
         reduced(browser, html, csp, errors)
         phone(browser, html, csp, errors)
+        times(browser, html, csp, errors)
         browser.close()
     check("no console errors", not errors, errors)
     failed = [name for name, ok in results if not ok]
