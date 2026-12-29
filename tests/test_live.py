@@ -1,6 +1,7 @@
 """Live flow read layer (task 2455, docs/LIVE.md): the pure rules, the reads and the two routes."""
 import datetime as dt
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -566,3 +567,37 @@ def test_rule_names_the_broken_rules_once_in_order():
     assert (strip(doc)["Rule"], names(doc)["Rule"]) == (4, ["R2", "R8", "R10"])
     assert (strip(build(rules=broken("R3")))["Rule"], names(build(rules=broken("R3")))["Rule"]) == (1, ["R3"])
     assert names(build())["Rule"] == []
+
+
+def test_a_running_card_carries_the_expected_time_of_its_working_row():
+    expected = {2: {"adjusted_typical_minutes": Decimal("12.04"), "adjusted_limit_minutes": Decimal("45")},
+                3: {"adjusted_typical_minutes": Decimal("90"), "adjusted_limit_minutes": None}}
+    found = cards(build(row(1, status="running"), copy(2, 1, "running"), row(3, "beta", "running"),
+                        row(4, "beta", "running"), row(5, "beta", "blocked"),
+                        predictions={**expected, 1: expected[3], 5: expected[2]}))
+    times = {i: (c["typical_minutes"], c["limit_minutes"]) for i, c in found.items()}
+    assert times == {1: (12.0, 45.0),      # the lane copy does the work, so the main row's own does not count
+                     3: (90.0, None),      # an adjustment can set the typical time alone
+                     4: (None, None),      # no prediction
+                     5: (None, None)}      # not running
+
+
+def predicted_card(database, db):
+    insert(db, 1, "alpha-main", "running")
+    insert(db, 2, "beta", "running", parent=1)
+    db.execute("INSERT INTO task_time_predictions (task_id, model, typical_minutes, limit_minutes, similar_tasks,"
+               " basis, version) VALUES (2, 'sonnet', 20, 50, 30, 'table', 'v1')")
+    card = cards(live_db.LiveStore(database).data())[1]
+    return card["typical_minutes"], card["limit_minutes"]
+
+
+def test_the_expected_time_is_read_with_its_adjustment(database, db):
+    assert predicted_card(database, db) == (20.0, 50.0)
+    db.execute("SELECT time_adjust('owner', 'slower than usual', p_task => 1, p_factor => 2)")  # on the main task
+    card = cards(live_db.LiveStore(database).data())[1]
+    assert (card["typical_minutes"], card["limit_minutes"]) == (40.0, 100.0)
+
+
+def test_a_failed_read_of_the_predictions_leaves_the_page_as_it_was(database, db, monkeypatch):
+    monkeypatch.setattr(live_db, "PREDICTION_QUERY", "SELECT t.id AS task_id FROM no_such_table t")
+    assert predicted_card(database, db) == (None, None)

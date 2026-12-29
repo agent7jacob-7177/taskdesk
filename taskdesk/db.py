@@ -314,6 +314,34 @@ class BoardData(dict):
         self.done_count = done_count
 
 
+# The prediction of an unfinished task t (its suggested model, else the newest) with the change that applies now, by
+# the rules of the view time_results. Add "WHERE t.id ..."; the Live flow page reads many tasks at once.
+PREDICTION_QUERY = (
+    "SELECT t.id AS task_id, p.typical_minutes, p.limit_minutes, p.similar_tasks,"
+    " v.typical AS adjusted_typical_minutes,"
+    " CASE WHEN j.limit_minutes IS NOT NULL THEN greatest(j.limit_minutes, v.typical)"
+    "      WHEN p.limit_minutes IS NOT NULL"
+    "      THEN greatest(p.limit_minutes * coalesce(j.factor, 1), v.typical) END AS adjusted_limit_minutes,"
+    " NULL::numeric AS real_minutes, j.id AS adjustment_id, m.label AS model,"
+    " j.made_by AS adjusted_by, j.reason AS adjustment_reason"
+    " FROM agent_tasks t"
+    " CROSS JOIN LATERAL (SELECT (t.title ~* '^\\s*review\\y'"
+    "   OR coalesce('review' = ANY (t.labels), false)) AS review) w"
+    " LEFT JOIN LATERAL (SELECT * FROM task_time_predictions q WHERE q.task_id = t.id"
+    "   ORDER BY (q.model = t.suggested_model) DESC NULLS LAST, q.predicted_at DESC, q.model LIMIT 1) p"
+    " ON true"
+    " LEFT JOIN agent_models m ON m.key = p.model"
+    " LEFT JOIN LATERAL (SELECT a.* FROM time_adjustments a"
+    "   WHERE (a.task_id = t.id OR (a.task_id = t.parent_id AND NOT w.review)"
+    "          OR (a.task_id IS NULL AND a.model = p.model AND a.size = t.size AND a.review = w.review))"
+    "     AND a.from_at <= now() AND (a.until_at IS NULL OR a.until_at > now())"
+    "   ORDER BY CASE WHEN a.task_id = t.id THEN 0 WHEN a.task_id IS NOT NULL THEN 1 ELSE 2 END,"
+    "            a.made_at DESC, a.id DESC LIMIT 1) j ON true"
+    " CROSS JOIN LATERAL (SELECT coalesce(j.typical_minutes, p.typical_minutes * coalesce(j.factor, 1))"
+    "   AS typical) v"
+)
+
+
 class Database:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -590,30 +618,7 @@ class Database:
                 " FROM time_results r LEFT JOIN time_adjustments j ON j.id = r.adjustment_id"
                 " LEFT JOIN agent_models m ON m.key = r.model WHERE r.task_id = %s",
                 (task_id,),
-            ).fetchone() or conn.execute(
-                "SELECT p.typical_minutes, p.limit_minutes, p.similar_tasks, v.typical AS adjusted_typical_minutes,"
-                " CASE WHEN j.limit_minutes IS NOT NULL THEN greatest(j.limit_minutes, v.typical)"
-                "      WHEN p.limit_minutes IS NOT NULL"
-                "      THEN greatest(p.limit_minutes * coalesce(j.factor, 1), v.typical) END AS adjusted_limit_minutes,"
-                " NULL::numeric AS real_minutes, j.id AS adjustment_id, m.label AS model,"
-                " j.made_by AS adjusted_by, j.reason AS adjustment_reason"
-                " FROM agent_tasks t"
-                " CROSS JOIN LATERAL (SELECT (t.title ~* '^\\s*review\\y'"
-                "   OR coalesce('review' = ANY (t.labels), false)) AS review) w"
-                " LEFT JOIN LATERAL (SELECT * FROM task_time_predictions q WHERE q.task_id = t.id"
-                "   ORDER BY (q.model = t.suggested_model) DESC NULLS LAST, q.predicted_at DESC, q.model LIMIT 1) p"
-                " ON true"
-                " LEFT JOIN agent_models m ON m.key = p.model"
-                " LEFT JOIN LATERAL (SELECT a.* FROM time_adjustments a"
-                "   WHERE (a.task_id = t.id OR (a.task_id = t.parent_id AND NOT w.review)"
-                "          OR (a.task_id IS NULL AND a.model = p.model AND a.size = t.size AND a.review = w.review))"
-                "     AND a.from_at <= now() AND (a.until_at IS NULL OR a.until_at > now())"
-                "   ORDER BY CASE WHEN a.task_id = t.id THEN 0 WHEN a.task_id IS NOT NULL THEN 1 ELSE 2 END,"
-                "            a.made_at DESC, a.id DESC LIMIT 1) j ON true"
-                " CROSS JOIN LATERAL (SELECT coalesce(j.typical_minutes, p.typical_minutes * coalesce(j.factor, 1))"
-                "   AS typical) v WHERE t.id = %s",
-                (task_id,),
-            ).fetchone()
+            ).fetchone() or conn.execute(PREDICTION_QUERY + " WHERE t.id = %s", (task_id,)).fetchone()
         return self._read(work)
 
     def task_exists(self, task_id: int) -> bool:

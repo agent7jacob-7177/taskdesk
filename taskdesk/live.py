@@ -53,10 +53,15 @@ class Snapshot:
     rules: list = field(default_factory=list)  # rule_violations rows
     questions: list = field(default_factory=list)  # open agent questions to the owner
     entities: Entities = field(default_factory=Entities)
+    predictions: dict = field(default_factory=dict)  # running row id -> its expected time (db.PREDICTION_QUERY)
 
 
 def iso(value: dt.datetime | None) -> str | None:
     return value.astimezone(dt.UTC).isoformat() if value else None
+
+
+def _minutes(value) -> float | None:
+    return None if value is None else round(float(value), 1)
 
 
 def phase_of(row: dict) -> str:
@@ -289,6 +294,7 @@ def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
         seen = [t for row in rows for t in (row["updated_at"], row["heartbeat_at"],
                                              snap.last_event.get(row["id"]), snap.last_note.get(row["id"])) if t]
         active = max(seen, default=None)
+        expected = (snap.predictions.get(work["id"]) if state == "running" else None) or {}
         url = main["result_url"] or (copy and copy["result_url"]) or None
         cards.append({
             "id": main["id"],
@@ -305,6 +311,8 @@ def _cards(snap: Snapshot, names: _Names, groups: dict) -> list[dict]:
             "model": names.model(run and run["used_model"], worker),
             "active_at": iso(active),
             "since": iso(_card_since(state, work, main, run, finished, by_task)),
+            "typical_minutes": _minutes(expected.get("adjusted_typical_minutes")),
+            "limit_minutes": _minutes(expected.get("adjusted_limit_minutes")),
             "done_at": iso(finished.get(main["id"])) if state == "done" else None,
             "url": url,
             "evidence": evidence_label(url) if url else None,

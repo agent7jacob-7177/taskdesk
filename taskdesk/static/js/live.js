@@ -6,6 +6,7 @@
   "use strict";
   const POLL_MS = 2000, RELOAD_MS = 60000, STALE_MS = 30000, TIMEOUT_MS = 10000;
   const LIGHT_MS = 5000, HELD_POLLS = 3;
+  const LIMIT_MIN = 60;  // of a running card without a predicted limit, as on the wall
   const CARD = 24, TWO = 37, GAP = 4, MORE = 16, HEADING = 29;  // px, as in live.css
   const COLOUR = {waiting: "s-hold", running: "s-prog", blocked: "s-prob", review: "s-todo", done: "s-done", needs: "s-needs"};
   // The word after each tile's value; [one, many] where the number changes it. The names under it come from the server.
@@ -103,6 +104,11 @@
   const factKey = (f) => [f.at, f.subject, f.link, f.object].join("|");
 
   /* ---------- cards ---------- */
+  function duration(m) {  // as on the wall
+    if (m < 60) return `${m} min`;
+    if (m < 1440) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+    return `${Math.floor(m / 1440)} d`;
+  }
   function card(c) {
     let node = cards.get(c.id);
     if (!node) {
@@ -112,10 +118,10 @@
       id.href = `/task/${encodeURIComponent(c.id)}`;
       button.type = "button";
       button.append(el("span", "lv-title"));
-      node.append(id, button, el("a", "lv-extra"));
+      node.append(id, button, el("a", "lv-extra"), el("em", "lv-time"));
       cards.set(c.id, node);
     }
-    const [, button, extra] = node.children;
+    const [, button, extra, time] = node.children;
     const title = button.firstChild;
     button.setAttribute("aria-pressed", String(follow === c.id));
     set(node, "className", `lv-cd ${COLOUR[c.state]}`);
@@ -126,6 +132,9 @@
     else if (c.state === "blocked") text = "blocked";
     else if (c.state === "running" && c.model) text = c.model[0].toUpperCase() + c.model.slice(1);
     set(extra, "textContent", text);
+    // How long it has run, once that is past its limit.
+    const m = c.state === "running" && c.since ? (Date.parse(doc.at) - Date.parse(c.since)) / 60000 : 0;
+    set(time, "textContent", m > (c.limit_minutes || LIMIT_MIN) ? duration(Math.floor(m)) : "");
     if (c.state === "done" && /^https?:\/\//.test(c.url || "")) {
       extra.setAttribute("href", c.url);
       extra.setAttribute("rel", "noopener noreferrer");

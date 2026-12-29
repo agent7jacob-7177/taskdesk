@@ -67,6 +67,9 @@
 .lv-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lv-extra { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: var(--fs-2xs); color: var(--mut); }
+.lv-time { flex: none; padding: 0 4px; border-radius: var(--r-xs); background: var(--c); color: var(--bg);
+  font-size: var(--fs-2xs); font-style: normal; font-weight: 700; line-height: 16px; white-space: nowrap; }
+.lv-time:empty { display: none; }
 .lv-two .lv-cd { height: 37px; }
 .lv-two .lv-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
   line-height: 1.25; overflow-wrap: anywhere; }

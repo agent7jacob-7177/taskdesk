@@ -61,6 +61,17 @@ every dependency that is not done is `running` or in `review`. Every other held 
 **Quiet.** A `running` or `review` card with no task update, heartbeat, event or comment on either row for more than 3 hours.
 Its state stays as it is, `quiet` is true, and no count treats it as busy or in review.
 
+## Expected time
+
+A running card carries the typical time of its working row and the limit that 9 in 10 similar tasks stay within
+(migration 050), read as the task panel reads them: the prediction for the row's suggested model, else its newest one,
+with the adjustment that applies now. One query reads all running rows. No prediction and no adjustment, or a failed
+read: `null`.
+
+- Both pages: a running card past its `limit_minutes` (60 minutes when `null`) shows its time as a solid label.
+- Wall: a full card is 60 minutes whatever the prediction, so cards stay comparable. A small mark on the card's lower
+  edge is its `typical_minutes`, when that is under 60.
+
 ## `GET /live/data`
 
 A made-up example (lists shortened):
@@ -87,7 +98,7 @@ A made-up example (lists shortened):
     {"id": 41, "copy_id": 42, "title": "Add a search box", "project": "demo-app", "size": "S",
      "state": "running", "quiet": false, "lane": "beta", "main_lane": "alpha-main", "machine": "box-b",
      "worker": "local Qwen on beta", "model": "local", "active_at": "2030-01-10T11:58:00+00:00",
-     "since": "2030-01-10T11:45:00+00:00", "done_at": null, "url": null, "evidence": null}
+     "since": "2030-01-10T11:45:00+00:00", "typical_minutes": 8, "limit_minutes": 30, "done_at": null, "url": null, "evidence": null}
   ],
   "people": [
     {"id": 40, "title": "Pick a name", "project": "demo-app", "person": "Alex",
@@ -166,6 +177,7 @@ HTML.
 | `model` | an `agent_models` key, or `null` when unknown |
 | `active_at` | newest sign of life (the Quiet rule's) |
 | `since` | when the card got its current state, or `null` when unknown |
+| `typical_minutes`, `limit_minutes` | for `running` cards: the expected time of the working row, adjustments applied (see Expected time), else `null` |
 | `done_at` | for `done` cards, else `null` |
 | `url`, `evidence` | the result link (main task's, else the copy's) and its short name, or `null`. Link it only when it starts with `http://` or `https://` |
 

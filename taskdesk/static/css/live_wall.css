@@ -59,6 +59,7 @@
   font-size: calc(2.2 * var(--u)); line-height: 1.22; }
 .lw-card > b, .lw-card > span, .lw-card > em { position: relative; }
 .lw-fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--c); opacity: .34; }
+.lw-mark { position: absolute; bottom: 0; width: calc(.3 * var(--u)); height: calc(.7 * var(--u)); background: var(--tx); }
 .lw-id { flex: none; margin: 0 calc(1.2 * var(--u)) 0 calc(1.1 * var(--u)); font: 700 calc(2.05 * var(--u)) var(--font-mono); color: var(--c); }
 .lw-text { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   margin-right: calc(1.2 * var(--u)); }

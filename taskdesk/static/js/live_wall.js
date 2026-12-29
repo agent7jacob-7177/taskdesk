@@ -8,7 +8,7 @@
   var POLL_MS = 2000, RELOAD_MS = 60000, STALE_MS = 30000, TIMEOUT_MS = 10000, AGE_MS = 10000;
   var LIGHT_MS = 5000;   // a line stays dashed this long after a card moved along it
   var SKEW_MS = 120000;  // trust this device's clock unless it is further off than this from the server's
-  var FULL_S = 3600;     // a full card
+  var FULL_S = 3600;     // a full card, and the limit of a card without one of its own
   // Sizes in --u (1 % of the screen's height, less on a window narrower than 16:9). Headings and gaps: the first that lets every card in, the normal look
   // first; the last also when nothing does.
   var SIZES = [{head: 5.6, gap: 1.7}, {head: 4.4, gap: 1}, {head: 3.6, gap: 0.7}];
@@ -79,16 +79,20 @@
       node.appendChild(el("b", "lw-id", "#" + c.id));
       node.appendChild(el("span", "lw-text"));
       node.appendChild(el("em", "lw-time"));
+      node.appendChild(el("i", "lw-mark"));  // the typical time
     }
-    var fill = node.children[0], title = node.children[2], time = node.children[3];
+    var fill = node.children[0], title = node.children[2], time = node.children[3], mark = node.children[4];
     var timed = c.state === "running" || c.state === "blocked" || c.state === "review";
     var s = timed ? seconds(c) : null;
     var running = c.state === "running" && s !== null;
-    set(node, "className", "lw-card " + COLOUR[c.state] + (running && s > FULL_S ? " lw-long" : ""));
+    set(node, "className", "lw-card " + COLOUR[c.state] + (running && s > (c.limit_minutes ? c.limit_minutes * 60 : FULL_S) ? " lw-long" : ""));
     set(title, "textContent", c.title);
     set(time, "textContent", s === null ? "" : duration(s));
     fill.style.display = running ? "" : "none";
     fill.style.width = running ? Math.min(100, s / FULL_S * 100).toFixed(1) + "%" : "0";
+    var typical = running && c.typical_minutes ? c.typical_minutes * 60 : FULL_S;
+    mark.style.display = typical < FULL_S ? "" : "none";
+    mark.style.left = typical < FULL_S ? (typical / FULL_S * 100).toFixed(1) + "%" : "0";
     return node;
   }
 

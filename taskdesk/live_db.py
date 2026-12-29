@@ -5,12 +5,17 @@ once a second, the data again only when the version moved or the copy is DATA_TT
 last hour depend on the clock), and rule_violations, a slow view, once in RULES_TTL_S.
 """
 import datetime as dt
+import logging
 import threading
 import time
 import weakref
 
+import psycopg
+
 from taskdesk import live
-from taskdesk.db import Database
+from taskdesk.db import PREDICTION_QUERY, Database
+
+log = logging.getLogger(__name__)
 
 VERSION_TTL_S = 1.0
 DATA_TTL_S = 30.0
@@ -69,6 +74,19 @@ def _all(conn, query: str, params=None) -> list[dict]:
     return [dict(r) for r in conn.execute(query, params).fetchall()]
 
 
+def _predictions(conn, ids: list[int]) -> dict[int, dict]:
+    """Expected times of the running rows in one read. They only add to the page, so a failed read leaves them out."""
+    if not ids:
+        return {}
+    try:
+        with conn.transaction():  # a savepoint: the reads after a failed one still work
+            rows = _all(conn, PREDICTION_QUERY + " WHERE t.id = ANY(%s)", (ids,))
+    except psycopg.Error:
+        log.warning("live: the time predictions could not be read", exc_info=True)
+        return {}
+    return {r["task_id"]: r for r in rows}
+
+
 class LiveStore:
     def __init__(self, db: Database, clock=time.monotonic):
         self._db = weakref.ref(db)  # the cache below is keyed by the Database and must not keep it alive
@@ -122,6 +140,7 @@ class LiveStore:
                 lease_events=_all(conn, _LEASE_EVENTS, (since,)),
                 rules=self._rules[1],
                 questions=_all(conn, _QUESTIONS),
+                predictions=_predictions(conn, [t["id"] for t in tasks if live.phase_of(t) == "running"]),
                 entities=live.Entities(**{name: _all(conn, q) for name, q in ENTITY_QUERIES.items()}),
             )
 
