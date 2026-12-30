@@ -116,6 +116,7 @@ a failed check, a crash or a run without checks is not 0. `walk.py` skips the Us
 reading and the wiki without `TASKDESK_WIKI_DIR`; the summary names what it skipped. They pick their tasks from the copy
 (a To do task with a brief and history; the newest `taskdesk` task), so run step 1 again before a fresh walk: the
 walks leave comments, notes, answered questions and one row set to running behind.
+When no To do task fits (an empty queue), `walk.py` queues a task on hold in the scratch schema and walks that one.
 
 `seed.sql` holds what the walks need and the demo data lacks: the project `taskdesk`, a To do task that another one
 waits for, and finished tasks last month. Loaded once after `db/seed/demo/` on a throwaway database (`WALK_SCHEMA=public`),
