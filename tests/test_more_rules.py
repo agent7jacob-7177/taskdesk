@@ -53,7 +53,6 @@ def test_r8_unmerged_pull_request_fails(prs, state, detail):
 @pytest.mark.parametrize("state, age, kwargs", [
     ("MERGED", "25 hours", {}),
     ("OPEN", "23 hours 59 minutes", {}),
-    ("OPEN", "25 hours", {"created": OLD}),
     ("OPEN", "25 hours", {"kind": "admin"}),
     ("OPEN", "25 hours", {"status": "running"}),
 ])
@@ -63,8 +62,8 @@ def test_r8_passes(prs, state, age, kwargs):
     assert hits(prs, "R8") == []
 
 
-@pytest.mark.parametrize("url", [PR + "0", None, ""])
-def test_r8_unknown_url_passes(prs, url):
+@pytest.mark.parametrize("url", [None, ""])
+def test_r8_no_url_passes(prs, url):
     pr(prs, "OPEN")
     aged(prs, "25 hours", result_url=url)
     assert hits(prs, "R8") == []

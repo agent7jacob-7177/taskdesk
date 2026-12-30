@@ -193,8 +193,8 @@ CREATE UNIQUE INDEX agent_model_access_one_default ON agent_model_access (agent)
 -- id, project, title, worker, size, finished (= updated_at), evidence, detail, in_scope.
 -- evidence, from result_url and progress.no_url: 'pull request' (GitHub /pull/N), 'commit', 'test run', 'page'
 -- (any other http(s) link), 'file' (a path), 'none, with reason', 'unknown'. A link wins over a reason.
--- detail: the link, path or reason. in_scope: rule R2 applies (entity_settings rules_since), so
--- "unknown and in_scope" lists the R2 rows of rule_violations.
+-- detail: the link, path or reason. in_scope: created on or after entity_settings rules_since. Rule R2 of
+-- rule_violations goes by the finish time and knows check-only, so its rows can differ from "unknown and in_scope".
 
 -- Pull request states (task 2313, migration 046), written by an hourly collector. The group role agents writes; the
 -- other readers only read.
@@ -204,21 +204,30 @@ CREATE TABLE task_pull_requests (
   merged_at  timestamptz,
   checked_at timestamptz NOT NULL DEFAULT now()
 );
--- View rule_violations (migrations 039, 046, 047, 054), one row per violation of a working-model rule: rule, subject_type,
--- subject_id, project, title, detail, since.
---   R1  a done task by a Claude worker records a lane_reason or escalated_from
---   R2  a done task has a result_url or a no_url reason
+-- View rule_violations (migrations 039, 046, 047, 054, 064), one row per violation of a working-model rule: rule,
+-- subject_type, subject_id, project, title, detail, since. "finished" = the last done event, else updated_at.
+--   R1  a done task by a Claude worker records a lane_reason or escalated_from; a lane_reason that is only
+--       "suggested model" does not count (rules_v2_since)
+--   R2  a done task has a result_url or a no_url reason; with the label check-only, a result of 20 characters or more
+--       is the evidence
 --   R3  an open task or admin row has a size
 --   R4  an active project has a repository
 --   R5  an active project has a sponsor
 --   R6  assignees and workers are registered
 --   R7  an XL task is split before work starts
---   R8  a finished task's pull request is merged: not OPEN or CLOSED in task_pull_requests 24 hours after the task
---       finished, unless progress.not_merged holds a reason. A URL without a row is never a violation.
---   R9  an app release (label app-release, kind task or admin) names its passed regression run in progress.regression
+--   R8  a finished task's pull request is merged. Listed 24 hours after the finish: OPEN or CLOSED in
+--       task_pull_requests, or a well-formed github.com pull request URL with no row there ("pull request not found").
+--       Listed at once: another github.com URL with /pull/ ("pull request link is broken"). Not listed with
+--       progress.not_merged (a reason), outcome rejected or replaced, or while the task waits (recheck_at > now())
+--   R9  an app release (kind task or admin) names its passed regression run in progress.regression. A release has the
+--       label app-release; from rules_v2_since also a result_url that is an app page on apps.apple.com or
+--       play.google.com, or a result or no_url that release_text() reads as one, and it is no review (title starting
+--       "review" or label review). progress.not_release (a reason) opts out
 --   R10 nothing sits unnoticed: a running or claimed task has an update, heartbeat or comment within 24 hours; a
---       failed or blocked task has an update or comment within 3 days (047)
--- R1, R2, R8, R9 and done rows of R6 count only tasks created on or after entity_settings rules_since.
+--       failed or blocked task has an update or comment within 3 days. Hidden while the task waits
+-- R2 and R8 count tasks finished on or after entity_settings rules_since; R1, R9 and done rows of R6 count tasks
+-- created on or after it. entity_settings rules_v2_since (YYYY-MM-DD): the newer R1 and R9 checks count tasks finished
+-- from that day; while the key is missing, R1 and R9 do without them.
 
 -- Agent skills and toolsets (task 2315, migration 045), written by a daily read-only collector: names and versions
 -- only, never the content of a skill or memory. The group role agents writes; the other readers only read.
