@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
 import subprocess
 import sys
+import time
 
 import conftest
 import pg_temp
@@ -202,28 +204,79 @@ def test_find_pg_binaries_only_incomplete_dirs_raises(tmp_path):
         )
 
 
-def test_cleanup_stale_removes_dead_and_keeps_live(tmp_path):
+def _leftover(base, name, pid=None, lock=False, age=0):
+    """A directory as a run leaves it; with lock=True also an unheld lock file."""
+    root = base / f"{pg_temp.PREFIX}{name}"
+    (root / "data").mkdir(parents=True)
+    if pid:
+        (root / "data" / "postmaster.pid").write_text(f"{pid}\n")
+    if lock:
+        (root / pg_temp.LOCK_NAME).touch()
+    if age:
+        then = time.time() - age
+        os.utime(root, (then, then))
+    return root
+
+
+def _dead_pid():
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
-    dead_pid = proc.pid
     proc.wait()
+    return proc.pid
 
-    stale_dir = tmp_path / f"{pg_temp.PREFIX}stale"
-    (stale_dir / "data").mkdir(parents=True)
-    (stale_dir / "data" / "postmaster.pid").write_text(f"{dead_pid}\n/tmp/x\n")
 
-    live_dir = tmp_path / f"{pg_temp.PREFIX}live"
-    (live_dir / "data").mkdir(parents=True)
-    (live_dir / "data" / "postmaster.pid").write_text(f"{os.getpid()}\n/tmp/y\n")
+def test_cleanup_keeps_a_directory_whose_lock_is_held(tmp_path):
+    """The owner may run in another pid namespace: its pid does not exist here."""
+    root = _leftover(tmp_path, "held", pid=_dead_pid(), lock=True, age=2 * pg_temp.UNLOCKED_MAX_AGE)
+    with (root / pg_temp.LOCK_NAME).open() as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        pg_temp.cleanup_stale(tmp_path)
+        assert root.exists()
 
-    no_pid_dir = tmp_path / f"{pg_temp.PREFIX}nopid"
-    (no_pid_dir / "data").mkdir(parents=True)
 
-    other_dir = tmp_path / "unrelated-dir"
-    other_dir.mkdir()
-
+def test_cleanup_removes_a_directory_whose_lock_is_free(tmp_path):
+    root = _leftover(tmp_path, "free", pid=os.getpid(), lock=True)
     pg_temp.cleanup_stale(tmp_path)
+    assert not root.exists()
 
-    assert not stale_dir.exists()
-    assert live_dir.exists()
-    assert no_pid_dir.exists()
-    assert other_dir.exists()
+
+def test_cleanup_without_a_lock_file_needs_a_dead_pid_and_a_day(tmp_path):
+    old = 2 * pg_temp.UNLOCKED_MAX_AGE
+    _leftover(tmp_path, "fresh", pid=_dead_pid())
+    _leftover(tmp_path, "starting")
+    _leftover(tmp_path, "live", pid=os.getpid(), age=old)
+    _leftover(tmp_path, "nopid", age=old)
+    _leftover(tmp_path, "dead", pid=_dead_pid(), age=old)
+    (tmp_path / "unrelated").mkdir()
+    pg_temp.cleanup_stale(tmp_path)
+    assert sorted(p.name.removeprefix(pg_temp.PREFIX) for p in tmp_path.iterdir()) == [
+        "fresh", "live", "nopid", "starting", "unrelated"]
+
+
+def test_lock_is_held_by_the_owner_only(tmp_path):
+    """Neither a started program nor a forked child keeps the lock, else a crashed run would never look dead."""
+    root = _leftover(tmp_path, "owned")
+    fd = pg_temp._take_lock(root)
+    read_end, write_end = os.pipe()
+    ready_read, ready_write = os.pipe()
+    started = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                               stdin=subprocess.PIPE, close_fds=False)
+    child = os.fork()
+    if child == 0:
+        os.close(write_end)
+        os.write(ready_write, b"1")  # the at-fork hook has run
+        os.read(read_end, 1)
+        os._exit(0)
+    try:
+        os.read(ready_read, 1)
+        pg_temp.cleanup_stale(tmp_path)
+        assert root.exists()
+        pg_temp._release_lock(fd)
+        pg_temp.cleanup_stale(tmp_path)
+        assert not root.exists()
+    finally:
+        os.close(write_end)
+        os.close(read_end)
+        os.close(ready_read)
+        os.close(ready_write)
+        os.waitpid(child, 0)
+        started.communicate()
