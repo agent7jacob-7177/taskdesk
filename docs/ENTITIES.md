@@ -240,6 +240,18 @@ CREATE TABLE task_pull_requests (
 -- from that day; while the key is missing, R1 and R9 do without them. entity_settings rules_v3_since (YYYY-MM-DD): R11
 -- counts tasks finished from that day and lists nothing while the key is missing.
 
+-- View waits_on_person (task 3181, migration 067): kind, id, person, project, title, since, days, due_at, holds_up.
+-- What has waited on a person for more than 7 days. It informs only: no rule, no message, no alert.
+--   task      a queued task whose assignee is in entity_people (rows on hold are left out). since = the last event after
+--             which it was queued (created, released, requeued, retried, reopened, stopped, dep_removed "; queued"),
+--             else created_at. A move or edit to another assignee does not restart it
+--   question  a row of agent_notes in state question. since = created_at; person = the project's sponsor (of several the
+--             owner, else the first key), NULL without one; title = the first 200 characters of the question;
+--             due_at = that of its task
+-- days = whole days since then. holds_up = open tasks (not done, not cancelled) that wait for the task, or for the
+-- question's task, directly or through other tasks (agent_task_deps); 0 for a question without a task.
+-- Readers as for rule_violations.
+
 -- Daily record of rule violations (task 3148, migration 065). rule_violations_snapshot() (group role agents) writes
 -- today's rows (date in America/New_York) and returns how many it added. A later run the same day adds what is new and
 -- removes nothing. Two rows of one subject under one rule become one, with the details joined. Readers as for
