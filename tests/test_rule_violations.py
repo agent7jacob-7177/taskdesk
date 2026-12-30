@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from tests.conftest import SQL_DIR
+
 SINCE = "2026-12-01"
 NEW = "2026-12-10"   # created on or after rules_since
 OLD = "2026-11-01"   # before it
@@ -12,6 +14,7 @@ LOCAL = "local Qwen on alpha"
 
 @pytest.fixture
 def rv(db):
+    db.execute((SQL_DIR / "064_rules_waits_releases.sql").read_text())  # older migrations' tests replace the view
     db.execute("INSERT INTO entity_settings (key, value) VALUES ('rules_since', %s) "
                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", (SINCE,))
     db.execute("INSERT INTO agent_projects (key, name) VALUES ('p1', 'P1')")
@@ -102,7 +105,7 @@ def test_r2_done_without_url_fails(rv):
 @pytest.mark.parametrize("kwargs", [{"result_url": "https://example.com/x"},
                                     {"result_url": None, "progress": {"no_url": "no code change"}},
                                     {"result_url": None, "progress": {"no_url": True}},
-                                    {"result_url": None, "created": OLD}])
+                                    ])
 def test_r2_passes(rv, kwargs):
     task(rv, **kwargs)
     assert hits(rv, "R2") == []

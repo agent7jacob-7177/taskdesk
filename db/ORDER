@@ -31,3 +31,4 @@
 061_api_credit_open_until.sql
 062_task_outcome.sql
 063_task_wait.sql
+064_rules_waits_releases.sql

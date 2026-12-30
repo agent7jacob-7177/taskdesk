@@ -25,6 +25,7 @@ def test_task_indexes_present_and_schedule_indexes_dropped(db):
 
 def test_both_migrations_are_rerunnable(rv):  # noqa: F811
     task(rv, worker=CLAUDE)
+    rv.execute(MIGRATION_054.read_text())  # rv holds the newest view: compare 054 with itself
     before_idx = _indexes(rv)
     before_rows = rv.execute("SELECT * FROM rule_violations ORDER BY rule, subject_id, detail").fetchall()
     before_comment = rv.execute(

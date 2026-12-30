@@ -93,6 +93,8 @@ def test_unknown_in_scope_equals_r2(ev):
                 task(ev, url, progress, created=created)
     task(ev, status="queued")
     task(ev, kind="admin")
+    # in_scope goes by creation, R2 by the finish (064): the two agree when a task finished as it was created
+    ev.execute("UPDATE agent_tasks SET updated_at = created_at")
     unknown = {str(r["id"]) for r in ev.execute(
         "SELECT id FROM task_evidence WHERE evidence = 'unknown' AND in_scope")}
     r2 = {r["subject_id"] for r in ev.execute("SELECT subject_id FROM rule_violations WHERE rule = 'R2'")}
