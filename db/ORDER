@@ -33,3 +33,4 @@
 063_task_wait.sql
 064_rules_waits_releases.sql
 065_rule_violation_days.sql
+066_rule_reviews.sql

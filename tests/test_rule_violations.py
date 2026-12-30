@@ -14,7 +14,7 @@ LOCAL = "local Qwen on alpha"
 
 @pytest.fixture
 def rv(db):
-    db.execute((SQL_DIR / "064_rules_waits_releases.sql").read_text())  # older migrations' tests replace the view
+    db.execute((SQL_DIR / "066_rule_reviews.sql").read_text())  # older migrations' tests replace the view
     db.execute("INSERT INTO entity_settings (key, value) VALUES ('rules_since', %s) "
                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", (SINCE,))
     db.execute("INSERT INTO agent_projects (key, name) VALUES ('p1', 'P1')")
