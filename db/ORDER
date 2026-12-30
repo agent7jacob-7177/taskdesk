@@ -32,3 +32,4 @@
 062_task_outcome.sql
 063_task_wait.sql
 064_rules_waits_releases.sql
+065_rule_violation_days.sql
