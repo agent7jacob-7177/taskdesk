@@ -230,6 +230,27 @@ CREATE TABLE task_pull_requests (
 -- created on or after it. entity_settings rules_v2_since (YYYY-MM-DD): the newer R1 and R9 checks count tasks finished
 -- from that day; while the key is missing, R1 and R9 do without them.
 
+-- Daily record of rule violations (task 3148, migration 065). rule_violations_snapshot() (group role agents) writes
+-- today's rows (date in America/New_York) and returns how many it added. A later run the same day adds what is new and
+-- removes nothing. Two rows of one subject under one rule become one, with the details joined. Readers as for
+-- rule_violations; only the function writes.
+CREATE TABLE rule_violation_days (
+  day          date NOT NULL,
+  rule         text NOT NULL,
+  subject_type text NOT NULL,
+  subject_id   text NOT NULL,
+  project      text,
+  detail       text,
+  PRIMARY KEY (day, rule, subject_type, subject_id)
+);
+CREATE TABLE rule_violation_runs (       -- the days that had a run, also a run that found nothing
+  day          date PRIMARY KEY,
+  first_run_at timestamptz NOT NULL DEFAULT now(),
+  last_run_at  timestamptz NOT NULL DEFAULT now()
+);
+-- View rule_violation_history (day, rule, open, new, gone): per recorded day, a row for each of R1 to R10. new and
+-- gone compare with the recorded day before and are NULL on the first one. A day with no run has no rows.
+
 -- Agent skills and toolsets (task 2315, migration 045), written by a daily read-only collector: names and versions
 -- only, never the content of a skill or memory. The group role agents writes; the other readers only read.
 CREATE TABLE agent_skills (
