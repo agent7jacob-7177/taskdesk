@@ -156,17 +156,19 @@ SELECT 'R8', 'task', t.id::text, t.project, t.title,
             ELSE 'pull request not found' END,
        t.finished_at
   FROM t
- CROSS JOIN LATERAL (SELECT btrim(t.result_url, E' \t\r\n') AS url) u
+ CROSS JOIN LATERAL (SELECT btrim(t.result_url) AS url) u  -- the key the hourly collector stores
  CROSS JOIN LATERAL (
-   SELECT u.url ~* '^(https?://)?(www\.)?github\.com/.*/pull/'
-            AND u.url !~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$' AS broken,
-          u.url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$' AS well_formed) l
+   -- the forms the collector reads: /files, a slash or a # part may follow the number
+   SELECT u.url ~ ('^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pull/[0-9]{1,9}'
+                   || '(/files)?/?(#\S*)?\s*$') AS well_formed) w
+ CROSS JOIN LATERAL (
+   SELECT u.url ~* '^\s*(https?://)?(www\.)?github\.com/.*/pull/' AND NOT w.well_formed AS broken) l
   LEFT JOIN task_pull_requests p ON p.url = u.url
  WHERE t.finished_in_scope AND t.kind = 'task' AND NOT t.is_waiting
    AND coalesce(t.outcome, '') NOT IN ('rejected', 'replaced')
    AND (l.broken
         OR (t.finished_at < now() - interval '24 hours'
-            AND (p.state IN ('OPEN', 'CLOSED') OR (l.well_formed AND p.url IS NULL))))
+            AND (p.state IN ('OPEN', 'CLOSED') OR (w.well_formed AND p.url IS NULL))))
    AND (coalesce(t.progress->'not_merged', 'null'::jsonb) IN ('null'::jsonb, 'false'::jsonb)
         OR btrim(t.progress->>'not_merged') = '')
 UNION ALL

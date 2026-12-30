@@ -217,7 +217,8 @@ CREATE TABLE task_pull_requests (
 --   R7  an XL task is split before work starts
 --   R8  a finished task's pull request is merged. Listed 24 hours after the finish: OPEN or CLOSED in
 --       task_pull_requests, or a well-formed github.com pull request URL with no row there ("pull request not found").
---       Listed at once: another github.com URL with /pull/ ("pull request link is broken"). Not listed with
+--       /files, a slash or a # part may follow the number. Listed at once: another github.com URL with /pull/
+--       ("pull request link is broken"). Not listed with
 --       progress.not_merged (a reason), outcome rejected or replaced, or while the task waits (recheck_at > now())
 --   R9  an app release (kind task or admin) names its passed regression run in progress.regression. A release has the
 --       label app-release; from rules_v2_since also a result_url that is an app page on apps.apple.com or

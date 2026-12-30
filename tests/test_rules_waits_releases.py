@@ -104,12 +104,22 @@ def test_r8_outcome_and_wait(rv, assignment, listed):  # noqa: F811
 
 
 @pytest.mark.parametrize("url", [
-    "https://github.com/example/one/pull/", "https://github.com/example/pull/1", PR + "/files", PR + " and more",
+    "https://github.com/example/one/pull/", "https://github.com/example/pull/1", PR + "/commits", PR + " and more",
     "http://github.com/example/one/pull/1", "github.com/example/one/pull/1",
 ])
 def test_r8_broken_link_is_listed_at_once(rv, url):  # noqa: F811
     t = task(rv, result_url=url)
     assert [(r["subject_id"], r["detail"]) for r in hits(rv, "R8")] == [(str(t), "pull request link is broken")]
+
+
+@pytest.mark.parametrize("tail", ["/files", "/", "#issuecomment-1", "\n"])
+def test_r8_reads_the_links_the_collector_reads(rv, tail):  # noqa: F811
+    t = aged(rv, "25 hours", result_url=PR + tail)
+    assert [r["detail"] for r in hits(rv, "R8")] == ["pull request not found"]
+    rv.execute("INSERT INTO task_pull_requests (url, state) VALUES (%s, 'MERGED')", (PR + tail,))
+    assert hits(rv, "R8") == []
+    rv.execute("UPDATE task_pull_requests SET state = 'OPEN'")
+    assert ids(rv, "R8") == [str(t)]
 
 
 def test_r8_pull_request_not_found_after_24_hours(rv):  # noqa: F811
