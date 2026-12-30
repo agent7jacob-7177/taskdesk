@@ -62,15 +62,29 @@ def list_total(page):
 
 # Tasks used by the walk: a To do task with a brief and history (the panel, a comment, a question, the drag)
 # and a second To do task that is set running (the locked display).
-T, PROJ = sql_rows("select d.id, d.project from agent_task_dash d join agent_tasks t on t.id = d.id"
-                   " where d.state = 'todo' and d.project is not null and t.brief <> ''"
-                   " and exists (select 1 from agent_task_events e where e.task_id = d.id)"
-                   " order by exists (select 1 from agent_task_deps x where x.task_id = d.id or x.depends_on = d.id) desc,"
-                   " d.id desc limit 1")[0]
+# T needs a project, a brief and history; one with dependencies comes first (Waits on / Blocks).
+USABLE = ("select d.id, d.project from agent_task_dash d join agent_tasks t on t.id = d.id"
+          " where d.project is not null and t.brief <> ''"
+          " and exists (select 1 from agent_task_events e where e.task_id = d.id)")
+PREFER = (" order by exists (select 1 from agent_task_deps x where x.task_id = d.id or x.depends_on = d.id) desc,"
+          " d.id desc limit 1")
+found = sql_rows(f"{USABLE} and d.state = 'todo'{PREFER}")
+if not found:
+    # A copy of live data can have an empty queue: then the walk queues a task on hold, in its scratch schema only.
+    found = sql_rows(f"{USABLE} and d.state = 'waiting' and d.kind = 'task' and t.project is not null"
+                     f" and d.assignee is distinct from '{OWNER}'{PREFER}")
+    if not found:
+        sys.exit("walk: no task to use: no To do task and no task on hold with a project, a brief and history")
+    # started_at too: the view shows a queued task that has started as In progress, not To do
+    sql(f"update agent_tasks set status = 'queued', hold_reason = null, started_at = null where id = {found[0][0]}")
+    print(f"empty queue: task #{found[0][0]} taken off hold for the walk", flush=True)
+T, PROJ = found[0]
 TITLE = sql(f"select title from agent_tasks where id = {T}")
-# A copy of live data can have an empty queue: then a task on hold does as well, the walk sets it running itself.
+# A task on hold does as well here: the walk sets it running itself.
 LOCKED = sql(f"select id from agent_task_dash where state in ('todo', 'waiting') and id <> {T}"
              " order by state = 'todo' desc, id desc limit 1")
+if not LOCKED:
+    sys.exit(f"walk: no second task to use: no To do or waiting task besides #{T}")
 print(f"walk task #{T} ({PROJ}), locked row #{LOCKED}", flush=True)
 
 with sync_playwright() as p:
