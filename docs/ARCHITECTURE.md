@@ -128,6 +128,7 @@ task_cancel(p_id, p_actor) -> boolean
 task_retry(p_id, p_actor, p_note) -> boolean            -- blocked/failed -> queued
 task_cost(p_id, p_actor, p_cost numeric, p_worker) -> boolean
 task_set_outcome(p_id, p_actor, p_outcome, p_reason, p_replaced_by) -> text  -- done rows only (migration 062)
+task_set_wait(p_id, p_actor, p_waiting_for, p_recheck_at) -> text  -- not on cancelled rows (migration 063)
 ```
 
 `done` means that the worker stopped. What the work was worth is `agent_tasks.outcome`: NULL (not judged), `accepted`,
@@ -135,6 +136,11 @@ task_set_outcome(p_id, p_actor, p_outcome, p_reason, p_replaced_by) -> text  -- 
 `replaced_by`. `task_set_outcome` returns `ok`, `not_found`, `not_done` or `invalid:<field>`; `rejected` and `replaced`
 need a reason or `replaced_by`, and a NULL outcome clears all three. It writes an event and leaves `updated_at` alone.
 The views `suggestion_results` and `worker_efficiency` count `rejected` as trouble and leave `replaced` out.
+
+A task, or its open pull request, that waits for something outside (a store review, a release day, a person) has
+`agent_tasks.waiting_for` and `recheck_at`, both set or both NULL. `task_set_wait` returns `ok`, `not_found` or
+`invalid:<field>`: `recheck_at` must be in the future and at most 60 days ahead, both NULL clears, and a cancelled row
+can only be cleared (`invalid:status`). It writes an event and leaves `updated_at` alone. The task page shows the wait.
 
 Marking a row done fires the trigger `task_release_dependents`: every row on `hold`/`deps` whose dependencies are now all done becomes `queued`.
 

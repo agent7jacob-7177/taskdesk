@@ -77,6 +77,7 @@ on planned starts, due dates and the scheduled-jobs mirror.
 | `task_work_stop(id, actor)` | Clear started_at and worker |
 | `task_close(id, actor, result[, url])` | Mark a task as done |
 | `task_set_outcome(id, actor, outcome, reason, replaced_by)` | Judge a done task: `accepted`, `rejected` or `replaced` |
+| `task_set_wait(id, actor, waiting_for, recheck_at)` | Record what a task waits for outside; both NULL clears |
 | `task_cancel(id, actor)` | Cancel a task |
 | `task_retry(id, actor, note)` | Move blocked/failed back to queued |
 | `task_reopen(id, actor[, hold])` | Move done/cancelled back to queued |
