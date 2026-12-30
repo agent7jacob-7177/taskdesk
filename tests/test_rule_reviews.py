@@ -1,4 +1,4 @@
-"""066_rule_reviews.sql (task 3179): rule R11 of rule_violations and task_set_review."""
+"""066_rule_reviews.sql (task 3179) and 068: rule R11 of rule_violations and task_set_review."""
 import pytest
 
 from tests.conftest import SQL_DIR
@@ -156,6 +156,42 @@ def test_finished_before_the_keys_date(r11):
     setting(r11, "2026-12-03")
     assert listed(r11) == []
     setting(r11, "2026-12-02")
+    assert listed(r11) == [(t, NONE)]
+
+
+# --- words between the number and the colon (068) --------------------------------------------------------------------
+
+REPEAT = (SQL_DIR / "068_repeat_review_title.sql").read_text()
+
+
+def test_repeat_migration_applies_twice(r11):
+    r11.execute(REPEAT)
+    r11.execute(REPEAT)
+
+
+@pytest.mark.parametrize("words", [" again", " second pass", " (" + "x" * 37 + ")"])
+def test_repeated_review_counts(r11, words):
+    built(r11)
+    review(r11, title=f"Review one #7{words}: the change")
+    assert listed(r11) == []
+
+
+def test_repeated_review_with_the_link_is_not_listed(r11):
+    built(r11, title="Review one #7 again: x")
+    assert listed(r11) == []
+
+
+def test_repeated_review_is_not_a_builder(r11):
+    t = built(r11, assignee="alpha-main")
+    built(r11, assignee="gamma", title="Review one #7 again: x")
+    assert set_review(r11, t, by="gamma") == "ok"
+
+
+@pytest.mark.parametrize("title", ["Review one #7 " + "x" * 40 + ": y", "Review one #7 and #8: y",
+                                   "Review of the notes for #7: y"])
+def test_still_not_a_review(r11, title):
+    t = built(r11)
+    review(r11, title=title)
     assert listed(r11) == [(t, NONE)]
 
 

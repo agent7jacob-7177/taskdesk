@@ -229,7 +229,7 @@ CREATE TABLE task_pull_requests (
 --   R11 a finished task with a merged pull request (kind task, finished 24 hours ago or more) has a review by another
 --       agent. One row per pull request (same repository and number), on the tracked (parent) task before its lane
 --       copy. A review is a done task "Review <repo name> #<number>: ..." (its github_ref, when set, is that
---       owner/name), or progress.reviewed_by (an agent key). The builder is the assignee of the machine-lane task with
+--       owner/name; up to 40 characters without "#" may stand between the number and the colon, as in "#7 again:"), or progress.reviewed_by (an agent key). The builder is the assignee of the machine-lane task with
 --       the pull request, else of the listed task; a lane (kind lane) counts as its host. Detail: "no review by another
 --       agent" or "reviewed only by the agent that built it". Not listed: review tasks, outcome rejected or replaced,
 --       pull requests not merged (R8), and with progress.no_review (why no review was needed). task_set_review(id,
