@@ -46,6 +46,9 @@
   <div class="note run lockmsg" role="note"><b aria-hidden="true"></b><span{% if worker %} title="{{ worker }}"{% endif %}>An agent is running this task{% if worker %} ({{ worker|lane_label }}){% endif %}</span><span class="lk">{{ icon("lock", 12) }}</span></div>
   {% endif %}
   <div class="pbody">
+    {% if task.waiting_for and task.status != "cancelled" %}
+    <p id="wait-{{ task.id }}">Waits for {{ task.waiting_for }}, checked again {{ recheck_text }}</p>
+    {% endif %}
     <div id="fields-{{ task.id }}">
       <div class="fields t-facts">
         {% call prop("Assignee") %}{{ avatar(task.assignee) }} <span title="{{ task.assignee }}">{{ task.assignee|lane_label }}</span>{% endcall %}

@@ -214,16 +214,19 @@ def _panel_context(request: Request, db: Database | None, task: dict | None, in_
 
 def _schedule_context(db: Database, task: dict) -> dict:
     """Planned start, due date (Eastern time) and the jobs that name this task (task 1517)."""
+    from taskdesk.views.flow import local_tz
     from taskdesk.views.scheduled import _now, relative, stamp
     now = _now()
     due = task.get("due_at")
     start = task.get("start_after")
+    recheck = task["recheck_at"].astimezone(local_tz()) if task.get("recheck_at") else None
     jobs = ScheduledStore(db).jobs_for_task(task["id"])
     for job in jobs:
         job["next"] = stamp(job["next_run_at"]) if job["next_run_at"] else "–"
         job["rel"] = relative(job["next_run_at"], now) if job["next_run_at"] else ""
     return {"planned_text": stamp(start) if start else "", "due_text": stamp(due) if due else "",
             "overdue": bool(due and due < now and task["status"] not in ("done", "cancelled")),
+            "recheck_text": f"{recheck:%b} {recheck.day}" if recheck else "",
             "sched_jobs": jobs}
 
 

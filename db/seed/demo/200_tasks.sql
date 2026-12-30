@@ -451,3 +451,14 @@ BEGIN
   UPDATE agent_task_events e SET at = t.updated_at
     FROM agent_tasks t WHERE t.id = e.task_id AND e.kind = 'outcome' AND e.task_id = ANY (v_ids);
 END $$;
+
+-- One finished task that waits for something outside (migration 063), checked again in five days.
+DO $$
+DECLARE
+  v_id bigint;
+BEGIN
+  SELECT id INTO v_id FROM agent_tasks WHERE status = 'done' AND kind = 'task' ORDER BY id OFFSET 2 LIMIT 1;
+  PERFORM task_set_wait(v_id, 'owner', 'the store review', pg_temp.demo_at(-5, 9));
+  UPDATE agent_task_events e SET at = t.updated_at
+    FROM agent_tasks t WHERE t.id = e.task_id AND e.kind = 'wait' AND e.task_id = v_id;
+END $$;
