@@ -204,7 +204,7 @@ CREATE TABLE task_pull_requests (
   merged_at  timestamptz,
   checked_at timestamptz NOT NULL DEFAULT now()
 );
--- View rule_violations (migrations 039, 046, 047, 054, 064), one row per violation of a working-model rule: rule,
+-- View rule_violations (migrations 039, 046, 047, 054, 064, 066), one row per violation of a working-model rule: rule,
 -- subject_type, subject_id, project, title, detail, since. "finished" = the last done event, else updated_at.
 --   R1  a done task by a Claude worker records a lane_reason or escalated_from; a lane_reason that is only
 --       "suggested model" does not count (rules_v2_since)
@@ -226,9 +226,19 @@ CREATE TABLE task_pull_requests (
 --       "review" or label review). progress.not_release (a reason) opts out
 --   R10 nothing sits unnoticed: a running or claimed task has an update, heartbeat or comment within 24 hours; a
 --       failed or blocked task has an update or comment within 3 days. Hidden while the task waits
+--   R11 a finished task with a merged pull request (kind task, finished 24 hours ago or more) has a review by another
+--       agent. One row per pull request (same repository and number), on the tracked (parent) task before its lane
+--       copy. A review is a done task "Review <repo name> #<number>: ..." (its github_ref, when set, is that
+--       owner/name), or progress.reviewed_by (an agent key). The builder is the assignee of the machine-lane task with
+--       the pull request, else of the listed task; a lane (kind lane) counts as its host. Detail: "no review by another
+--       agent" or "reviewed only by the agent that built it". Not listed: review tasks, outcome rejected or replaced,
+--       pull requests not merged (R8), and with progress.no_review (why no review was needed). task_set_review(id,
+--       actor, reviewed_by, no_review) (roles agents and taskdesk_app) writes the two keys on a done task: exactly one
+--       value, both NULL clears; reviewed_by must be a registered agent and not the builder
 -- R2 and R8 count tasks finished on or after entity_settings rules_since; R1, R9 and done rows of R6 count tasks
 -- created on or after it. entity_settings rules_v2_since (YYYY-MM-DD): the newer R1 and R9 checks count tasks finished
--- from that day; while the key is missing, R1 and R9 do without them.
+-- from that day; while the key is missing, R1 and R9 do without them. entity_settings rules_v3_since (YYYY-MM-DD): R11
+-- counts tasks finished from that day and lists nothing while the key is missing.
 
 -- Daily record of rule violations (task 3148, migration 065). rule_violations_snapshot() (group role agents) writes
 -- today's rows (date in America/New_York) and returns how many it added. A later run the same day adds what is new and

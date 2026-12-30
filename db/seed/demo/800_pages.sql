@@ -168,7 +168,9 @@ END $$;
 -- The rules about finished work count from this day on (no row: they count nothing).
 INSERT INTO entity_settings (key, value, note) VALUES
   ('rules_since', to_char(pg_temp.demo_at(2, 0) AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'),
-   'rules about finished work count from this day');
+   'rules about finished work count from this day'),
+  ('rules_v3_since', to_char(pg_temp.demo_at(2, 0) AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'),
+   'the review rule (R11) counts tasks finished from this day');
 
 -- ------------------------------------------------------------------------------ Wiki: the pages kept at hand
 -- The pages are in wiki/ next to this file; tests/e2e/preview.py makes a git repository of them.
