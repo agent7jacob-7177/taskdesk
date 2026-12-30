@@ -127,7 +127,14 @@ task_close(p_id, p_actor, p_result, p_result_url) -> boolean  -- -> done; refuse
 task_cancel(p_id, p_actor) -> boolean
 task_retry(p_id, p_actor, p_note) -> boolean            -- blocked/failed -> queued
 task_cost(p_id, p_actor, p_cost numeric, p_worker) -> boolean
+task_set_outcome(p_id, p_actor, p_outcome, p_reason, p_replaced_by) -> text  -- done rows only (migration 062)
 ```
+
+`done` means that the worker stopped. What the work was worth is `agent_tasks.outcome`: NULL (not judged), `accepted`,
+`rejected` (reviewed, not usable) or `replaced` (superseded without being judged bad), with `outcome_reason` and
+`replaced_by`. `task_set_outcome` returns `ok`, `not_found`, `not_done` or `invalid:<field>`; `rejected` and `replaced`
+need a reason or `replaced_by`, and a NULL outcome clears all three. It writes an event and leaves `updated_at` alone.
+The views `suggestion_results` and `worker_efficiency` count `rejected` as trouble and leave `replaced` out.
 
 Marking a row done fires the trigger `task_release_dependents`: every row on `hold`/`deps` whose dependencies are now all done becomes `queued`.
 

@@ -24,7 +24,7 @@ DEMO_SCHEMA = f"taskdesk_test_{SCHEMA.split('_')[2]}_{int(SCHEMA.split('_')[3]) 
 ANCHORS = dict(re.findall(r"^anchor: (.+?) = (.+?)\s*$", (DEMO / "README.md").read_text(), re.M))
 
 STATUSES = {"done": 98, "running": 9, "queued": 20, "hold": 24, "failed": 3, "blocked": 3, "cancelled": 4}
-ROWS = {"agent_tasks": 161, "agent_task_events": 462, "agent_task_deps": 7, "agent_task_runs": 55,
+ROWS = {"agent_tasks": 161, "agent_task_events": 464, "agent_task_deps": 7, "agent_task_runs": 55,
         "agent_notes": 19, "agent_project_events": 8, "agent_projects": 7, "agent_task_attachments": 3,
         "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1, "resources": 5}
 

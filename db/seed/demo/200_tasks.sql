@@ -438,3 +438,16 @@ BEGIN
       SELECT count(*)::int FROM agent_task_events WHERE task_id = v_id)]));
   END LOOP;
 END $$;
+
+-- Outcomes of two finished tasks (migration 062). The events are dated with the task's last change, not the seed run.
+DO $$
+DECLARE
+  v_ids bigint[];
+BEGIN
+  SELECT array_agg(id ORDER BY id) INTO v_ids
+    FROM (SELECT id FROM agent_tasks WHERE status = 'done' AND kind = 'task' ORDER BY id LIMIT 2) x;
+  PERFORM task_set_outcome(v_ids[1], 'owner', 'accepted', NULL, NULL);
+  PERFORM task_set_outcome(v_ids[2], 'owner', 'rejected', 'The result did not do what the brief asked for.', NULL);
+  UPDATE agent_task_events e SET at = t.updated_at
+    FROM agent_tasks t WHERE t.id = e.task_id AND e.kind = 'outcome' AND e.task_id = ANY (v_ids);
+END $$;
