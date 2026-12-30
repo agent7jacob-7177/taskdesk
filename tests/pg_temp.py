@@ -6,17 +6,21 @@ Used when PG_TEST_DSN is unset so tests never fall back to a live database.
 from __future__ import annotations
 
 import configparser
+import fcntl
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from psycopg.conninfo import make_conninfo
 
 PREFIX = "tdpg-"
 MIN_PG_MAJOR = 16
+LOCK_NAME = "owner.lock"     # its owner holds an flock on it for as long as the instance is in use
+UNLOCKED_MAX_AGE = 24 * 60 * 60  # seconds a directory without a lock file is kept at least
 MISSING_BINARIES_MSG = (
     "PostgreSQL 16+ server binaries (initdb, pg_ctl) not found; install PostgreSQL 16+ or set PG_TEST_DSN"
 )
@@ -98,24 +102,73 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+_held_locks: set[int] = set()
+
+
+def _close_locks_in_child() -> None:
+    """A forked child shares the lock with its parent and would keep it held after the parent has died."""
+    for fd in _held_locks:
+        os.close(fd)
+    _held_locks.clear()
+
+
+os.register_at_fork(after_in_child=_close_locks_in_child)
+
+
+def _take_lock(root_dir: Path) -> int:
+    """Lock the instance directory. The file gets its name only once locked, so no cleanup finds it free too early.
+    The descriptor is not inheritable (os.open default): postgres and other started programs do not hold the lock."""
+    pending = root_dir / f"{LOCK_NAME}.new"
+    fd = os.open(pending, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+    _held_locks.add(fd)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    pending.rename(root_dir / LOCK_NAME)
+    return fd
+
+
+def _release_lock(fd: int | None) -> None:
+    if fd in _held_locks:
+        _held_locks.remove(fd)
+        os.close(fd)
+
+
+def _is_old_and_dead(entry: Path) -> bool:
+    """For a directory without a lock file: its recorded pid is gone and it is older than UNLOCKED_MAX_AGE."""
+    try:
+        pid = int((entry / "data" / "postmaster.pid").read_text(encoding="utf-8").splitlines()[0].strip())
+        age = time.time() - entry.stat().st_mtime
+    except (OSError, IndexError, ValueError):
+        return False
+    return age > UNLOCKED_MAX_AGE and not _pid_alive(pid)
+
+
 def cleanup_stale(base_dir: Path | str | None = None) -> None:
-    """Remove leftover ``tdpg-*`` directories whose recorded postmaster pid is no longer running."""
+    """Remove leftover ``tdpg-*`` directories that no run owns any more.
+
+    The owner's lock decides, because a pid says nothing across pid namespaces: a sandboxed run sees the pids of no
+    other run. A directory without a lock file (older helper, or just being created) goes by pid and age.
+    """
     base = Path(base_dir) if base_dir is not None else short_temp_base()
     if not base.is_dir():
         return
     for entry in base.iterdir():
         if not entry.is_dir() or not entry.name.startswith(PREFIX):
             continue
-        pid_file = entry / "data" / "postmaster.pid"
-        if not pid_file.is_file():
+        try:
+            fd = os.open(entry / LOCK_NAME, os.O_RDWR)
+        except FileNotFoundError:
+            if _is_old_and_dead(entry):
+                shutil.rmtree(entry, ignore_errors=True)
+            continue
+        except OSError:
             continue
         try:
-            first_line = pid_file.read_text(encoding="utf-8").splitlines()[0].strip()
-            pid = int(first_line)
-        except (OSError, IndexError, ValueError):
-            continue
-        if not _pid_alive(pid):
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             shutil.rmtree(entry, ignore_errors=True)
+        except BlockingIOError:
+            pass
+        finally:
+            os.close(fd)
 
 
 def _run_pg(cmd: list[str], *, what: str) -> None:
@@ -141,6 +194,7 @@ class PgTemp:
         self.user = user
         self.service_name = service_name
         self.root_dir: Path | None = None
+        self._lock_fd: int | None = None
         self.data_dir: Path | None = None
         self.service_file: Path | None = None
         self.dsn: str | None = None
@@ -164,6 +218,7 @@ class PgTemp:
         log_file = self.root_dir / "pg.log"
 
         try:
+            self._lock_fd = _take_lock(self.root_dir)
             _run_pg(
                 [str(initdb), "-D", str(self.data_dir), "-U", self.user, "-A", "trust", "-E", "UTF8", "--locale=C"],
                 what="initdb",
@@ -235,3 +290,4 @@ class PgTemp:
 
         if self.root_dir is not None and self.root_dir.exists():
             shutil.rmtree(self.root_dir, ignore_errors=True)
+        _release_lock(self._lock_fd)
