@@ -128,6 +128,18 @@ def test_holds_up_counts_open_tasks_directly_and_through_others(wp):
     assert (r["holds_up"], r["project"], r["person"]) == (3, "p1", "owner")
 
 
+@pytest.mark.parametrize("between", ["done", "cancelled"])
+def test_holds_up_stops_at_a_finished_task(wp, between):
+    root = task(wp)
+    middle = task(wp, assignee="alpha", status=between)
+    last = task(wp, assignee="alpha", status="hold")
+    dep(wp, middle, root)
+    dep(wp, last, middle)
+    assert rows(wp)[root]["holds_up"] == 0
+    q = question(wp, task_id=middle, project=None)
+    assert rows(wp, "question")[q]["holds_up"] == 0
+
+
 def test_a_dependency_cycle_ends(wp):
     root = task(wp)
     a, b = (task(wp, assignee="alpha", status="hold") for _ in range(2))

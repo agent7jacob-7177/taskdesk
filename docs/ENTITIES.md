@@ -249,7 +249,7 @@ CREATE TABLE task_pull_requests (
 --             owner, else the first key), NULL without one; title = the first 200 characters of the question;
 --             due_at = that of its task
 -- days = whole days since then. holds_up = open tasks (not done, not cancelled) that wait for the task, or for the
--- question's task, directly or through other tasks (agent_task_deps); 0 for a question without a task.
+-- question's task, directly or through other open tasks (agent_task_deps); 0 for a question without a task.
 -- Readers as for rule_violations.
 
 -- Daily record of rule violations (task 3148, migration 065). rule_violations_snapshot() (group role agents) writes

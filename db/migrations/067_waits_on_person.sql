@@ -27,18 +27,19 @@ WITH RECURSIVE item AS (
 due AS MATERIALIZED (
   SELECT i.* FROM item i WHERE i.since < now() - interval '7 days'
 ),
--- every task behind a listed one; UNION drops pairs seen before, so a dependency cycle ends
+-- every open task behind a listed one, through open tasks only: nothing waits behind a finished one. UNION drops
+-- pairs seen before, so a dependency cycle ends
 behind (root, task_id) AS (
-  SELECT d.depends_on, d.task_id FROM agent_task_deps d WHERE d.depends_on IN (SELECT task_id FROM due)
+  SELECT t.id, t.id FROM agent_tasks t
+   WHERE t.id IN (SELECT task_id FROM due) AND t.status NOT IN ('done', 'cancelled')
   UNION
-  SELECT b.root, d.task_id FROM behind b JOIN agent_task_deps d ON d.depends_on = b.task_id
+  SELECT b.root, t.id
+    FROM behind b
+    JOIN agent_task_deps d ON d.depends_on = b.task_id
+    JOIN agent_tasks t ON t.id = d.task_id AND t.status NOT IN ('done', 'cancelled')
 ),
 held AS (
-  SELECT b.root, count(*) AS n
-    FROM behind b
-    JOIN agent_tasks t ON t.id = b.task_id
-   WHERE b.task_id <> b.root AND t.status NOT IN ('done', 'cancelled')
-   GROUP BY b.root
+  SELECT b.root, count(*) AS n FROM behind b WHERE b.task_id <> b.root GROUP BY b.root
 )
 SELECT d.kind, d.id, d.person, d.project, d.title, d.since,
        floor(extract(epoch FROM now() - d.since) / 86400)::int AS days,
@@ -47,7 +48,7 @@ SELECT d.kind, d.id, d.person, d.project, d.title, d.since,
   LEFT JOIN held h ON h.root = d.task_id;
 
 COMMENT ON VIEW waits_on_person IS
-  'What has waited on a person for more than 7 days (task 3181), one row each. kind task: a queued task assigned to a person (entity_people); since = when it last became queued by its events, else created_at; rows on hold are left out. kind question: a row of agent_notes in state question; since = its created_at, person = the project''s sponsor (the owner first of several) or NULL, title = its first 200 characters, due_at = that of its task. days: whole days since then. holds_up: open tasks that wait for the task (for a question, for its task), directly or through other tasks; 0 without a task. Informs only: no rule, no message, no alert. Read-only.';
+  'What has waited on a person for more than 7 days (task 3181), one row each. kind task: a queued task assigned to a person (entity_people); since = when it last became queued by its events, else created_at; rows on hold are left out. kind question: a row of agent_notes in state question; since = its created_at, person = the project''s sponsor (the owner first of several) or NULL, title = its first 200 characters, due_at = that of its task. days: whole days since then. holds_up: open tasks that wait for the task (for a question, for its task), directly or through other open tasks; 0 without a task. Informs only: no rule, no message, no alert. Read-only.';
 
 -- Same grants as rule_violations (046). A missing role is skipped.
 DO $$
