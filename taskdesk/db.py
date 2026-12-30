@@ -77,7 +77,7 @@ _ROW_SELECT = sql.SQL(
 )
 
 # Finance, Efficiency drill-downs (task 2507). One task per row of the group it counts in: the rules of the views
-# worker_efficiency and time_results (migration 050), which only give the numbers. tests/test_finance_efficiency.py
+# worker_efficiency (050, 062) and time_results (050), which only give the numbers. tests/test_finance_efficiency.py
 # checks every group's list against the view.
 EFFICIENCY_GROUP = re.compile(r"([a-z][a-z0-9_-]*)\.(XS|S|M|L|XL)\.(work|review)")
 _EFFICIENCY_TASKS = (
@@ -86,6 +86,8 @@ _EFFICIENCY_TASKS = (
     " FROM task_run_times r WHERE r.counts GROUP BY r.task_id, r.size, r.review) k"
     " JOIN agent_tasks x ON x.id = k.task_id AND x.status IN ('done', 'failed', 'blocked')"
     " WHERE k.model = %s AND k.size = %s AND k.review = %s"
+    " AND NOT EXISTS (SELECT 1 FROM agent_tasks o WHERE (o.id = x.id"
+    " OR (NOT k.review AND o.id = x.parent_id AND o.kind <> 'epic')) AND o.outcome = 'replaced')"
 )
 _ACCEPTED = (
     " AND x.status = 'done' AND NOT EXISTS (SELECT 1"
@@ -94,7 +96,9 @@ _ACCEPTED = (
     " AND e.kind IN ('failed', 'blocked', 'retried', 'reopened'))"
     " OR EXISTS (SELECT 1 FROM agent_task_runs a WHERE a.task_id = s.id AND (a.rework OR a.result = 'crashed'))"
     " OR EXISTS (SELECT 1 FROM agent_tasks c WHERE c.parent_id = s.id"
-    r" AND c.result ~* '\mVERDICT\s*:?\s*CHANGES\M'))"
+    r" AND c.result ~* '\mVERDICT\s*:?\s*CHANGES\M')"
+    " OR EXISTS (SELECT 1 FROM agent_tasks o WHERE o.id = s.id AND o.outcome = 'rejected'"
+    " AND (o.id = x.id OR o.kind <> 'epic')))"
 )
 _CLOSE = "r.first_run_minutes BETWEEN r.{0}typical_minutes / 2 AND r.{0}typical_minutes * 2"
 # pred_part -> condition on time_results. "changed*" are the tasks whose prediction was changed, by the changed values.

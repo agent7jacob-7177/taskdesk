@@ -29,3 +29,4 @@
 059_api_credit.sql
 060_api_credit_default_rights.sql
 061_api_credit_open_until.sql
+062_task_outcome.sql
