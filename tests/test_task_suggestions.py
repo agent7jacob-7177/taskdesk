@@ -32,8 +32,9 @@ def result(db, tid):
 
 
 def test_applies_twice(db):
-    db.execute(MIGRATION)
-    db.execute(MIGRATION)
+    with db.transaction(force_rollback=True):  # do not leave the old view in the shared schema
+        db.execute(MIGRATION)
+        db.execute(MIGRATION)
 
 
 @pytest.mark.parametrize("col,val", [("size", "XL"), ("size", "xs"), ("size_confidence", 1.1),
@@ -95,6 +96,23 @@ def test_worker_agrees(db, worker, model, agrees):
     suggest(db, tid, model=model)
     run(db, tid, worker)
     assert result(db, tid)["worker_agrees"] is agrees
+
+
+def test_gpt_worker_agrees_without_confusing_the_usage_pool(db):
+    tid = task(db)
+    suggest(db, tid, model="sonnet")
+    run(db, tid, "Claude Code Sonnet (antigravity_claude_gpt)")
+    assert result(db, tid)["worker_agrees"] is True
+
+    tid = task(db)
+    suggest(db, tid, model="sonnet")
+    run(db, tid, "GPT (ChatGPT) on beta")
+    assert result(db, tid)["worker_agrees"] is False  # known family, not NULL
+    db.execute("UPDATE task_suggestions SET model = 'gpt' WHERE task_id = %s", (tid,))
+    assert result(db, tid)["worker_agrees"] is True
+
+    db.execute((SQL_DIR / "069_gpt_model_family.sql").read_text())
+    assert result(db, tid)["worker_agrees"] is True
 
 
 def test_first_real_run_decides(db):
