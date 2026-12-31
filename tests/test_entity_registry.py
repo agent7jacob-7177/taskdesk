@@ -381,7 +381,7 @@ def test_unknown_model_refused(db):
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         db.execute(
             "INSERT INTO agent_model_access (agent, model, via) "
-            "VALUES ('beta', 'gpt', 'local')"
+            "VALUES ('beta', 'unknown-model', 'local')"
         )
 
 

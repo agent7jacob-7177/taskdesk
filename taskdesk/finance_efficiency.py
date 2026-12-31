@@ -15,7 +15,7 @@ SIZES = ("S", "M", "XS", "L")  # panel order; XL is split before work starts
 MIN_ROW = 3  # a model needs this many tasks of a size to get a row
 MIN_CHART = 20  # finished predicted tasks before the chart shows
 GOAL = (80, 95)  # percent within the limit
-SLOTS = {"local": 3, "gemini": 1, "sonnet": 0, "opus": 5, "haiku": 7}  # colour slot per model
+SLOTS = {"local": 3, "gemini": 1, "sonnet": 0, "opus": 5, "haiku": 7, "gpt": 2}  # colour slot per model
 OTHER_SLOT = 6
 TICKS = (1, 3, 10, 30, 60, 120, 360, 720, 1440, 2880, 10080)  # minutes, the log axis
 

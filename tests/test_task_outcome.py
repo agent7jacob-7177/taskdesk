@@ -14,11 +14,6 @@ MIGRATION = (SQL_DIR / "062_task_outcome.sql").read_text()
 SIGNATURE = "task_set_outcome(bigint, text, text, text, bigint)"
 
 
-@pytest.fixture(autouse=True)
-def current(db):
-    db.execute(MIGRATION)  # the "applies twice" tests of 041 and 050 put the older views back
-
-
 def judge(db, tid, outcome, reason=None, by=None, actor="owner"):
     return db.execute("SELECT task_set_outcome(%s, %s, %s, %s, %s) AS r",
                       (tid, actor, outcome, reason, by)).fetchone()["r"]
@@ -35,7 +30,9 @@ def events(db, tid):
 
 
 def test_applies_twice(db):
-    db.execute(MIGRATION)
+    with db.transaction(force_rollback=True):  # do not leave the old views in the shared schema
+        db.execute(MIGRATION)
+        db.execute(MIGRATION)
 
 
 def test_set_and_clear_leave_updated_at_alone(db):
@@ -91,7 +88,9 @@ def test_definer_and_grants_match_task_close(db):
             "p.proacl, acldefault('f', p.proowner))) a ORDER BY 1) AS grantees FROM pg_proc p "
             "WHERE p.oid = %s::regprocedure", (signature,)).fetchone()
 
-    assert facts(SIGNATURE) == facts("task_close(bigint, text, text, text)")
+    with db.transaction(force_rollback=True):  # reapply grants without replacing the current views
+        db.execute(MIGRATION)
+        assert facts(SIGNATURE) == facts("task_close(bigint, text, text, text)")
 
 
 @pytest.mark.parametrize("outcome,trouble", [(None, False), ("accepted", False), ("rejected", True)])

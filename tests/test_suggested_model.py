@@ -82,7 +82,9 @@ def test_edit_is_logged(db):
     assert "suggested_thinking: medium -> high" in detail["detail"]
 
 
-@pytest.mark.parametrize("model,thinking", [("gpt", None), (None, "extreme"), ("Sonnet", "low"), ("opus", "HIGH")])
+@pytest.mark.parametrize("model,thinking", [
+    ("unknown-model", None), (None, "extreme"), ("Sonnet", "low"), ("opus", "HIGH"),
+])
 def test_unknown_values_are_refused(db, model, thinking):
     with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.ForeignKeyViolation)):
         plan(db, model=model, thinking=thinking)
@@ -91,7 +93,7 @@ def test_unknown_values_are_refused(db, model, thinking):
 
 def test_unknown_values_are_refused_by_edit(db):
     tid = plan(db)
-    for changes, code in [('{"suggested_model": "gpt"}', "invalid:suggested_model"),
+    for changes, code in [('{"suggested_model": "unknown-model"}', "invalid:suggested_model"),
                           ('{"suggested_thinking": "max"}', "invalid:suggested_thinking"),
                           ('{"suggested_model": 3}', "invalid:suggested_model")]:
         assert db.execute("SELECT task_edit(%s, 'owner', %s::jsonb, NULL) AS r", (tid, changes)).fetchone()["r"] == code
@@ -101,7 +103,7 @@ def test_unknown_values_are_refused_by_edit(db):
 def test_raw_update_with_unknown_value_is_refused(db):
     tid = plan(db)
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
-        db.execute("UPDATE agent_tasks SET suggested_model = 'gpt' WHERE id = %s", (tid,))
+        db.execute("UPDATE agent_tasks SET suggested_model = 'unknown-model' WHERE id = %s", (tid,))
     with pytest.raises(psycopg.errors.CheckViolation):
         db.execute("UPDATE agent_tasks SET suggested_thinking = 'max' WHERE id = %s", (tid,))
 

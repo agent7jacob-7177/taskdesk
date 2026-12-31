@@ -54,8 +54,9 @@ def result(db, tid):
 
 
 def test_applies_twice(db):
-    db.execute(MIGRATION)
-    db.execute(MIGRATION)
+    with db.transaction(force_rollback=True):  # do not leave the old views in the shared schema
+        db.execute(MIGRATION)
+        db.execute(MIGRATION)
 
 
 def test_every_column_has_a_comment(db):
@@ -84,6 +85,41 @@ def test_events_run_from_the_first_start_to_done(db):
         event(db, tid, kind, minute)
     [r] = times(db, tid)
     assert (r["source"], float(r["minutes"]), r["model"]) == ("events", 30.0, "local")
+
+
+@pytest.mark.parametrize("used_model,worker", [
+    ("gpt-6.2-sol", "Worker on beta"),
+    ("gpt", "Worker on beta"),
+    (None, "GPT (ChatGPT) on beta"),
+])
+def test_gpt_run_family_and_efficiency(db, used_model, worker):
+    tid = task(db, worker=worker)
+    run(db, tid, worker=worker, used_model=used_model)
+    [row] = times(db, tid)
+    assert (row["model"], row["counts"]) == ("gpt", True)
+    summary = efficiency(db, model="gpt")
+    assert summary is not None
+    assert (summary["tasks"], summary["accepted_first_time"], summary["typical_minutes"]) == (1, 1, 10)
+
+
+def test_gpt_keeps_existing_families_separate(db):
+    for model, used_model, worker in (
+        ("opus", "claude-opus-9", "Claude Code Opus"),
+        ("sonnet", "claude-sonnet-9", "Claude Code Sonnet (antigravity_claude_gpt)"),
+        ("haiku", "claude-haiku-9", "Claude Code Haiku"),
+        ("gemini", "gemini-9", "Gemini in Antigravity"),
+        ("local", "qwen-9", "local Qwen on beta"),
+    ):
+        for recorded in (used_model, None):
+            tid = task(db, worker=worker)
+            run(db, tid, worker=worker if recorded is None else "Worker on beta", used_model=recorded)
+            [row] = times(db, tid)
+            assert row["model"] == model
+        assert efficiency(db, model=model)["tasks"] == 2
+
+    run(db, task(db), worker="GPT (ChatGPT) on beta", used_model="gpt-6.2-sol")
+    summary = efficiency(db, model="gpt")
+    assert summary is not None and summary["tasks"] == 1
 
 
 @pytest.mark.parametrize("restart", ["requeued", "retried", "reopened", "stopped"])
@@ -345,8 +381,15 @@ def test_deleting_a_task_takes_its_predictions_and_adjustments(db):
         assert db.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"] == 0  # noqa: S608 fixed names
 
 
-def test_rights(db):
-    db.execute(MIGRATION)  # repeats the grants for a role made after the schema was built
+@pytest.fixture
+def grants_db(db):
+    with db.transaction(force_rollback=True):
+        db.execute(MIGRATION)  # repeats the grants for a role made after the schema was built
+        yield db
+
+
+def test_rights(grants_db):
+    db = grants_db
     assert db.execute("SELECT count(*) AS n FROM pg_proc p WHERE p.pronamespace = current_schema()::regnamespace "
                       "AND p.proname LIKE '%%time\\_%%adjust%%' AND EXISTS (SELECT 1 FROM aclexplode(coalesce("
                       "p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)").fetchone()["n"] == 0

@@ -95,6 +95,16 @@ def test_redo_is_hatched_after_the_typical_time(client, db):
     assert '<rect class="redo"' in html and ">75%</a>" in html
 
 
+def test_gpt_has_its_own_label_colour_and_drilldown(client, db):
+    group(db, 3, worker="GPT (ChatGPT) on beta")
+    page = client.get("/finance/efficiency")
+    assert page.status_code == 200
+    panel = sections(page.text)["M"]
+    assert names(panel) == ["GPT (ChatGPT)"]
+    assert 'data-pc="2"' in panel
+    assert listed(client, "/list?efficiency=gpt.M.work") == 3
+
+
 def test_every_number_lists_exactly_its_tasks(client, db):
     ids = group(db, 6)
     event(db, ids[0], "failed", 1)
