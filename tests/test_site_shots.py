@@ -110,6 +110,7 @@ def test_no_reading_or_link_of_the_caller_reaches_the_app(monkeypatch, tmp_path)
     real_url = f"http://127.0.0.1:{real.server_address[1]}"
     try:
         caller = {"PATH": os.environ.get("PATH", ""), "TASKDESK_PROMETHEUS_URL": real_url,
+                  "TASKDESK_PROMETHEUS_FALLBACK_URL": real_url,
                   "TASKDESK_GRAFANA_URL": real_url, "TASKDESK_GRAFANA_FALLBACK_URL": real_url,
                   "TASKDESK_QMD_URL": real_url, "TASKDESK_ACTOR": "somebody", "PGSERVICE": "live",
                   "HTTP_PROXY": real_url}

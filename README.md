@@ -122,6 +122,7 @@ setting is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `TASKDESK_WIKI_DIR` | none | Folder of markdown notes the Wiki shows (read-only). Unset or missing: `/wiki` says no folder is configured, search and wiki attachments stay quiet |
 | `TASKDESK_QMD_URL` | `http://127.0.0.1:8181/mcp` | QMD endpoint for wiki search |
 | `TASKDESK_PROMETHEUS_URL` | `http://localhost:9090` | Prometheus HTTP API for quota data |
+| `TASKDESK_PROMETHEUS_FALLBACK_URL` | empty | Second Prometheus with the same metrics, asked while the first does not answer |
 | `TASKDESK_FLOW_CREDITS` | `0` | `1` adds the Google Flow credits row to Finance > Usage; needs an exporter of the `flow_credits_*` metrics (`docs/USAGE.md`) |
 | `TASKDESK_QUIET_HOURS` | `2` | Hours without activity before an interactive task shows "quiet" |
 | `TASKDESK_ATTACH_DIR` | `~/.local/share/taskdesk-attachments` | Uploaded review files |

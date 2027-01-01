@@ -20,8 +20,8 @@ brief and this page differ, this page wins. If something here is impossible, sto
   selection does not change this view." Links to other Finance views keep the selection as today.
 - **Never fails.** Prometheus down or slow (2 s timeout) renders the page with the empty state per card; the ledger
   part still shows. No 500 because of a metric.
-- **One reader.** Every Prometheus call goes through `quota._get` (60 s cache, settings `prometheus_url`). No second
-  HTTP client, no new setting.
+- **One reader.** Every Prometheus call goes through `quota._get` (60 s cache, settings `prometheus_url`, and
+  `prometheus_fallback_url` while the first does not answer). No second HTTP client.
 - **Eastern time** for every time shown (`views/flow.local_tz()`); resets as "in 3 h 10 min" under a day, else
   "Thu 14:00".
 - **Tokens only** (`docs/DESIGN_SYSTEM.md`). Thresholds as the Grafana bands: used `< 70` = `--done` (green),
