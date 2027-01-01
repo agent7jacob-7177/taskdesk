@@ -21,7 +21,8 @@
   {% if page %}
   {% if page.meta %}
   <p class="wmeta">
-    {% for key in ("Status", "Updated", "Keywords") if page.meta[key] %}
+    {% for key in ("Status", "Updated", "Keywords", "Project", "About")
+       if page.meta[key] and not (key in ("Project", "About") and page.meta[key]|lower == "none") %}
     <span><b>{{ key }}</b> {{ page.meta[key] }}</span>
     {% endfor %}
   </p>

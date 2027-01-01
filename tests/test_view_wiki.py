@@ -314,8 +314,8 @@ def results(page):
     return re.findall(r'<li><a href="([^"]*)">([^<]*)</a>', page.split('class="wresults"')[-1])
 
 
-def hit(file, snippet="1: @@ -1,2 @@ (0 before, 3 after)\n2: # 📊 METADATA BLOCK\n3: Goal: <i>x</i>"):
-    return {"file": file, "snippet": snippet}
+def hit(file, snippet="1: @@ -1,2 @@ (0 before, 3 after)\n2: # 📊 METADATA BLOCK\n3: Goal: <i>x</i>", title=None):
+    return {"file": file, "snippet": snippet, **({} if title is None else {"title": title})}
 
 
 def test_search_through_qmd(client, fake_qmd):
@@ -812,3 +812,70 @@ def test_wiki_pins_absent_when_all_missing(tmp_path, monkeypatch):
     )
     html = get(TestClient(app), "/wiki")
     assert "Pinned" not in html and 'href="/wiki/README.md">About this wiki</a>' in html
+
+
+# -- page header with and without "#" (task 3425) ----------------------------------------------
+
+BOTH_FORMS = pytest.mark.parametrize("first", ["# 📊 METADATA BLOCK", "📊 METADATA BLOCK"], ids=["hash", "bare"])
+
+
+def headed(first, project="ops", about="host:alpha, service:database", body="# Votes\n\nThree make a quorum.\n"):
+    return f"{first}\nStatus: Done\nKeywords: zebra\nProject: {project}\nAbout: {about}\n\n---\n\n{body}"
+
+
+@BOTH_FORMS
+def test_split_metadata_reads_both_header_forms(first):
+    from taskdesk import wiki
+    meta, body = wiki.split_metadata(headed(first))
+    assert meta == {"Status": "Done", "Keywords": "zebra", "Project": "ops", "About": "host:alpha, service:database"}
+    assert body.strip() == "# Votes\n\nThree make a quorum."
+
+
+@BOTH_FORMS
+def test_plain_and_qmd_clean_drop_the_header(first):
+    from taskdesk import wiki
+    assert wiki.plain(headed(first)) == "Votes Three make a quorum."
+    assert wiki.plain(qmd._clean(f"1: @@ -1,3 @@\n2: {first}\n3: Project: ops\n4: About: none")) == ""
+    assert "METADATA" not in qmd._clean(f"1: {first}")
+
+
+@BOTH_FORMS
+@pytest.mark.parametrize("needle", ["alpha", "metadata"])
+def test_scan_snippet_of_a_header_match_shows_the_pages_own_text(client, root, first, needle):
+    (root / "notes/meta.md").write_text(headed(first))
+    page = get(client, f"/wiki/search?q={needle}")
+    snippet = re.search(r'notes/meta\.md</small><p>(.*?)</p>', page).group(1)
+    assert snippet == "Votes Three make a quorum."
+
+
+@BOTH_FORMS
+def test_folder_summary_skips_an_unclosed_header(first):
+    from taskdesk import wiki
+    assert wiki.folder_summary(f"{first}\nAbout: none\n\nThe guides.\n") == "The guides."
+
+
+@BOTH_FORMS
+def test_page_shows_project_and_about_unless_none(client, root, first):
+    (root / "notes/meta.md").write_text(headed(first))
+    page = get(client, "/wiki/notes/meta.md")
+    meta = re.search(r'<p class="wmeta">(.*?)</p>', page, re.S).group(1)
+    assert "<b>Project</b> ops" in meta and "<b>About</b> host:alpha, service:database" in meta
+    assert "METADATA" not in article(page)
+    (root / "notes/meta.md").write_text(headed(first, project="none", about="None"))
+    meta = re.search(r'<p class="wmeta">(.*?)</p>', get(client, "/wiki/notes/meta.md"), re.S).group(1)
+    assert "<b>Status</b> Done" in meta and "Project" not in meta and "About" not in meta
+
+
+@BOTH_FORMS
+@pytest.mark.parametrize(("found", "shown"), [
+    ("The `Quorum` page", "The Quorum page"),
+    ("📊 METADATA BLOCK", "Votes"),
+    ("meta", "Votes"),
+    ("meta.md", "Votes"),
+    ("", "Votes"),
+    (None, "Votes"),
+])
+def test_search_hit_uses_qmds_title_only_when_it_is_one(client, fake_qmd, root, first, found, shown):
+    (root / "notes/meta.md").write_text(headed(first))
+    fake_qmd.hits = [hit("agent-notes/notes/meta.md", title=found)]
+    assert results(get(client, "/wiki/search?q=quorum")) == [("/wiki/notes/meta.md", shown)]

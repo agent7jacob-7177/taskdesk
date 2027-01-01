@@ -150,7 +150,9 @@ Route `/wiki` · template `taskdesk/templates/wiki/page.html` · view
   folder's `README.md`, a listing of markdown pages and subfolders, and a chip to
   show or hide the archive and raw source folders.
 - When a wiki page is open, its rendered markdown content with a metadata line
-  (Status, Updated, Keywords) when the file includes a metadata block.
+  (Status, Updated, Keywords, and Project and About when they are not `none`)
+  when the page has a header: a first line `📊 METADATA BLOCK` (older pages have
+  a `#` before it), `Key: value` lines and a closing `---`.
 - A search results page listing files by title, path, and a text snippet, with
   the search backend shown (QMD or file scan).
 
