@@ -152,6 +152,19 @@ def test_who_may_load_and_read(ep, schema):
             assert ok.fetchone()["ok"], (role, table)
 
 
+def test_write_rights_from_default_privileges_are_taken_back(ep, schema):
+    roles = {r["rolname"] for r in ep.execute("SELECT rolname FROM pg_roles").fetchall()}
+    if "agents" not in roles:
+        pytest.skip("no role agents here")
+    with ep.transaction(force_rollback=True):
+        ep.execute(f"GRANT ALL ON TABLE {', '.join(TABLES)} TO agents")  # what default privileges do on a real site
+        ep.execute(MIGRATION)
+        for table in TABLES:
+            for right, expected in (("SELECT", True), ("INSERT", False), ("UPDATE", False), ("DELETE", False)):
+                ok = ep.execute("SELECT has_table_privilege('agents', %s, %s) AS ok", (f"{schema}.{table}", right))
+                assert ok.fetchone()["ok"] == expected, (table, right)
+
+
 def test_every_table_and_column_has_a_comment(ep):
     bare = ep.execute(
         "SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid"

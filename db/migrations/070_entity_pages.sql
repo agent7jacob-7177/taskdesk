@@ -183,13 +183,15 @@ COMMENT ON FUNCTION task_pages_replace(jsonb) IS
 -- Default privileges may have handed out more. The loader runs on an agent host.
 REVOKE ALL ON FUNCTION entity_pages_replace(jsonb), task_pages_replace(jsonb) FROM PUBLIC;
 
--- Read grants as waits_on_person (067). A missing role is skipped.
+-- Read grants as waits_on_person (067). Default privileges may give `agents` write rights on a new table: take them
+-- back first (as 065), so that only the two functions write. A missing role is skipped.
 DO $$
 DECLARE
   r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['agents', 'agent_workers', 'taskdesk_app', 'grafana_ro', 'agent_inbox'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON TABLE entity_pages, entity_page_links, task_page_links, entity_about FROM %I', r);
       EXECUTE format('GRANT SELECT ON TABLE entity_pages, entity_page_links, task_page_links, entity_about TO %I', r);
     ELSE
       RAISE NOTICE 'role % does not exist; grant skipped', r;
