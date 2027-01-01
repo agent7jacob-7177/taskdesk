@@ -250,3 +250,12 @@ def test_the_walk_seed_adds_what_the_walks_need(demo):
         assert count("SELECT count(*) AS n FROM agent_tasks WHERE project = 'taskdesk' AND status = 'queued'") == 1
         assert count("SELECT count(*) AS n FROM agent_task_events WHERE at > now()") == 0
     assert count("SELECT count(*) AS n FROM agent_projects WHERE key = 'taskdesk'") == 0
+
+
+def test_three_wiki_pages_with_links(demo):
+    pages = demo.execute("SELECT p.path, count(l.key) AS n FROM entity_pages p"
+                         " LEFT JOIN entity_page_links l USING (path) GROUP BY p.path").fetchall()
+    assert len(pages) == 3 and all(r["n"] >= 1 for r in pages)
+    assert sum(r["n"] for r in pages) == 6  # no key of the seed is unknown
+    for r in pages:
+        assert (DEMO / "wiki" / r["path"]).is_file(), r["path"]
