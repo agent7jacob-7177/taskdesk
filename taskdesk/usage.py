@@ -418,8 +418,9 @@ HISTORY_SERIES = (  # (series name, PromQL giving % used)
     ("Actions storage",
      f"100 * {quota.no_test('github_actions_private_storage_gb')}"
      f" / {quota.no_test('github_actions_private_storage_quota_gb')}"),
-    ("ChatGPT 5 h", quota.no_test('chatgpt_used_percent{window="5h"}')),
-    ("ChatGPT weekly", quota.no_test('chatgpt_used_percent{window="7d"}')),
+    # max(): one line across a change of plan, which starts a new series (label "plan")
+    ("ChatGPT 5 h", f"max({quota.no_test('chatgpt_used_percent{window="5h"}')})"),
+    ("ChatGPT weekly", f"max({quota.no_test('chatgpt_used_percent{window="7d"}')})"),
 )
 
 

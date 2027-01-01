@@ -1,6 +1,8 @@
 """The Attachments partial of the task panel (task 992), against the throwaway schema; files go to tmp_path."""
 import hashlib
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -93,7 +95,8 @@ def test_image_thumbnail_lazy_and_lightbox_hooks(app, client, db, task):
     html = partial(client, task)
     assert re.search(rf'<img src="/attachment/{pid}/shot%20one\.png" loading="lazy" alt="Login screen">', html)
     assert "data-att-full" in html and f"/attachment/{pid}?download=1" in html
-    assert "for review" in html and "beta" in html and "Dec" in html and "<time" in html
+    assert "for review" in html and "beta" in html and "<time" in html
+    assert f"{datetime.now(ZoneInfo('America/New_York')):%b}" in html
     assert "<script" not in html and " on" not in re.sub(r'"[^"]*"', "", html).replace(" one", "")
 
 

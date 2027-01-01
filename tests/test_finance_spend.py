@@ -295,7 +295,9 @@ def client(world, readings, tmp_path, monkeypatch):
     return TestClient(app)
 
 
-def test_page_renders_and_old_sections_are_gone(client):
+def test_page_renders_and_old_sections_are_gone(client, monkeypatch):
+    real = finance_spend.context
+    monkeypatch.setattr(finance_spend, "context", lambda store, sel, **kw: real(store, sel, NOW, **kw))
     page = client.get("/finance")
     assert page.status_code == 200, page.text
     html = page.text

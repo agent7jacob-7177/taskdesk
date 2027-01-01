@@ -141,7 +141,7 @@ def test_a_broken_metric_leaves_the_other_cards(broken, garbage, left):
 def test_history_has_chatgpt():
     def fetch(url):
         query = parse_qs(urlparse(url).query)["query"][0]
-        rows = [{"metric": {}, "values": [[T, "22"]]}] if query.startswith("chatgpt_") else []
+        rows = [{"metric": {}, "values": [[T, "22"]]}] if query.startswith("max(chatgpt_") else []
         return {"status": "success", "data": {"result": rows}}
 
     assert list(usage.history(NOW, fetch)) == ["ChatGPT 5 h", "ChatGPT weekly"]

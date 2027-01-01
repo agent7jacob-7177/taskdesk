@@ -136,11 +136,14 @@ def readings(name: str, t: float, now: float) -> list[tuple[dict, float]]:
 
 
 def select(query: str, t: float, now: float) -> list[tuple[dict, float]]:
-    """The few forms of PromQL the app sends: a metric with labels, "100 - metric" and "100 * metric / metric". As in
+    """The few forms of PromQL the app sends: a metric with labels, "100 - metric", "100 * metric / metric" and "max(metric)". As in
     Prometheus, the result of arithmetic has no metric name."""
     def unnamed(q):
         return [({k: v for k, v in labels.items() if k != "__name__"}, value) for labels, value in select(q, t, now)]
 
+    if query.startswith("max("):
+        values = [v for _labels, v in unnamed(query[4:-1])]
+        return [({}, max(values))] if values else []
     if query.startswith("100 - "):
         return [(labels, 100 - v) for labels, v in unnamed(query[6:])]
     if query.startswith("100 * "):
