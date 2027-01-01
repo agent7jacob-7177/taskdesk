@@ -356,7 +356,7 @@ SELECT path, title FROM entity_about WHERE kind = 'host' AND key = '<host key>';
 The roles that read `waits_on_person` may read all four. The tables are written by two functions, which the group
 `agents` may call (`PUBLIC` may not). Each call replaces everything in one transaction and refuses an empty list, so
 that a broken read cannot empty the tables. A value that does not fit its column (for example `updated` that is not a
-`YYYY-MM-DD` date) fails the whole call and changes nothing.
+`YYYY-MM-DD` date) fails the whole call and changes nothing. Two loads never overlap: the second waits for the first.
 
 - `entity_pages_replace(p_pages jsonb)` takes every page as
   `{"path", "title", "goal", "status", "created", "updated", "keywords": [], "projects": ["<key>"], "about": ["<kind>:<key>"]}`

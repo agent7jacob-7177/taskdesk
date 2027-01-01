@@ -139,6 +139,32 @@ def test_a_bad_task_link_fails_the_whole_call(ep, bad):
     assert task_links(ep) == [(link["task_id"], "a.md", "brief")]
 
 
+@pytest.mark.parametrize("bad", [{"source": "comment"}, {"source": None}, {"path": ""}, {"path": None}])
+def test_a_bad_link_of_an_unknown_task_fails_the_call_too(ep, bad):
+    link = {"task_id": task(ep), "path": "a.md", "source": "brief"}
+    load_tasks(ep, [link])
+    with pytest.raises(psycopg.errors.CheckViolation):
+        load_tasks(ep, [{**link, "task_id": link["task_id"] + 1000, **bad}])
+    assert task_links(ep) == [(link["task_id"], "a.md", "brief")]
+
+
+def test_two_loads_do_not_overlap(ep, schema, test_dsn):
+    t = task(ep)
+    with psycopg.connect(test_dsn, autocommit=True) as other:
+        other.execute(f"SET search_path TO {schema}")
+        other.execute("SET lock_timeout = '300ms'")
+        with ep.transaction(force_rollback=True):
+            load(ep, [{"path": "a.md"}])
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                other.execute("""SELECT entity_pages_replace('[{"path": "b.md"}]')""")
+            assert other.execute("SELECT count(*) FROM entity_pages").fetchone() == (0,)  # readers are not held up
+        with ep.transaction(force_rollback=True):
+            load_tasks(ep, [{"task_id": t, "path": "a.md", "source": "brief"}])
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                other.execute("SELECT task_pages_replace(%s::jsonb)",
+                              (json.dumps([{"task_id": t, "path": "b.md", "source": "brief"}]),))
+
+
 def test_who_may_load_and_read(ep, schema):
     roles = {r["rolname"] for r in ep.execute("SELECT rolname FROM pg_roles").fetchall()}
     for function in FUNCTIONS:

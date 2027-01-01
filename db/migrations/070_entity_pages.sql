@@ -85,6 +85,8 @@ BEGIN
   IF jsonb_typeof(p_pages) IS DISTINCT FROM 'array' OR p_pages = '[]'::jsonb THEN
     RAISE EXCEPTION 'entity_pages_replace needs a list of pages that is not empty' USING ERRCODE = '22023';
   END IF;
+  -- one load at a time: two that overlap would leave the pages of both. Readers are not held up.
+  LOCK TABLE entity_pages IN SHARE ROW EXCLUSIVE MODE;
   -- entity_services comes with a later migration: until then no service key is known
   IF to_regclass('entity_services') IS NOT NULL THEN
     EXECUTE 'SELECT coalesce(array_agg(key), ''{}'') FROM entity_services' INTO v_services;
@@ -156,13 +158,21 @@ BEGIN
   IF jsonb_typeof(p_links) IS DISTINCT FROM 'array' OR p_links = '[]'::jsonb THEN
     RAISE EXCEPTION 'task_pages_replace needs a list of links that is not empty' USING ERRCODE = '22023';
   END IF;
+  -- also for a task that does not exist, whose link the INSERT below never sees
+  IF EXISTS (SELECT 1 FROM jsonb_to_recordset(p_links) AS r(path text, source text)
+              WHERE coalesce(r.path, '') = ''
+                 OR coalesce(r.source, '') NOT IN ('brief', 'result', 'result_url', 'attachment')) THEN
+    RAISE EXCEPTION 'task_pages_replace: every link needs a path and a source (brief, result, result_url or attachment)'
+      USING ERRCODE = '23514';
+  END IF;
+  LOCK TABLE task_page_links IN SHARE ROW EXCLUSIVE MODE;  -- one load at a time, as in entity_pages_replace
 
   DELETE FROM task_page_links o
    WHERE NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(p_links) AS r(task_id bigint, path text, source text)
                       WHERE r.task_id = o.task_id AND r.path = o.path AND r.source = o.source);
   GET DIAGNOSTICS v_removed = ROW_COUNT;
 
-  -- a task that does not exist is reported, not stored; a bad path or source fails the whole call
+  -- a task that does not exist is reported, not stored; a link without a task id fails the whole call
   INSERT INTO task_page_links (task_id, path, source)
   SELECT r.task_id, r.path, r.source
     FROM jsonb_to_recordset(p_links) AS r(task_id bigint, path text, source text)
