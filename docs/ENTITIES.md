@@ -328,6 +328,44 @@ Notes:
   (nullable). `entity_agents.program` records the program running the agent (e.g. `'hermes'`). Both are addition
   only: existing rows are unaffected. An agent without a host row has `runs_on IS NULL`.
 
+### Wiki pages and what they are about (migration 070)
+
+The wiki is a folder of markdown pages. The first line of a page is `📊 METADATA BLOCK`, without a leading `#`, so
+that the search engine takes the page's own `# Title` as the title. The header has `Key: value` lines and ends with
+`---`. Two of the lines follow `Keywords:`:
+
+- `Project:` keys of `agent_projects`, comma-separated, or `none`.
+- `About:` what the page describes, as comma-separated `kind:key`, or `none`. Kinds: `host` (`entity_hosts`),
+  `service` (`entity_services`), `agent` (`entity_agents`, kind agent). Only what the page is really about, usually one
+  to four.
+
+The header is the source for the page links; the tables are a copy that a loader rewrites. `agent_db` stays the only
+store.
+
+| Table or view | Holds |
+|---|---|
+| `entity_pages` | one row per page: `path` (relative to the wiki root, the key), `title`, `goal`, `status`, `created`, `updated`, `keywords`, `loaded_at` |
+| `entity_page_links` | `(path, kind, key)`, kind `project`, `host`, `service` or `agent`; goes with its page. No foreign key on `key` |
+| `task_page_links` | `(task_id, path, source)`, source `brief`, `result`, `result_url` or `attachment`; goes with its task. No foreign key on `path`: a page can be renamed later |
+| `entity_about` (view) | `kind, key, path, title, status, updated`: the pages about one thing |
+
+```sql
+SELECT path, title FROM entity_about WHERE kind = 'host' AND key = '<host key>';
+```
+
+The roles that read `waits_on_person` may read all four. The tables are written by two functions, which the group
+`agents` may call (`PUBLIC` may not). Each call replaces everything in one transaction and refuses an empty list, so
+that a broken read cannot empty the tables. A value that does not fit its column (for example `updated` that is not a
+`YYYY-MM-DD` date) fails the whole call and changes nothing. Two loads never overlap: the second waits for the first.
+
+- `entity_pages_replace(p_pages jsonb)` takes every page as
+  `{"path", "title", "goal", "status", "created", "updated", "keywords": [], "projects": ["<key>"], "about": ["<kind>:<key>"]}`
+  (all but `path` may be left out; `none` in a header is an empty list here). It removes pages that are not in the list
+  and returns `{"pages", "links", "removed", "unknown"}`; `unknown` lists the `kind:key` pairs it does not know and did
+  not store. Until the table `entity_services` exists, every `service` key is unknown.
+- `task_pages_replace(p_links jsonb)` takes every link as `{"task_id", "path", "source"}` and returns
+  `{"links", "removed", "unknown"}`; `unknown` lists task ids that do not exist.
+
 ---
 
 ## c. SQL that hard-codes a name, and what reads the registry instead

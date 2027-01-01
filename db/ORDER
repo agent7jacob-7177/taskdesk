@@ -37,3 +37,4 @@
 067_waits_on_person.sql
 068_repeat_review_title.sql
 069_gpt_model_family.sql
+070_entity_pages.sql
