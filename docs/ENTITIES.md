@@ -362,9 +362,38 @@ that a broken read cannot empty the tables. A value that does not fit its column
   `{"path", "title", "goal", "status", "created", "updated", "keywords": [], "projects": ["<key>"], "about": ["<kind>:<key>"]}`
   (all but `path` may be left out; `none` in a header is an empty list here). It removes pages that are not in the list
   and returns `{"pages", "links", "removed", "unknown"}`; `unknown` lists the `kind:key` pairs it does not know and did
-  not store. Until the table `entity_services` exists, every `service` key is unknown.
+  not store. `service` keys are checked against `entity_services` (below).
 - `task_pages_replace(p_links jsonb)` takes every link as `{"task_id", "path", "source"}` and returns
   `{"links", "removed", "unknown"}`; `unknown` lists task ids that do not exist.
+
+### Services and what stops when a host is down (migration 071)
+
+A service is something that runs all the time and that other things rely on. The tables are filled by a site's own
+seed (the demo seed has five invented services); only the schema owner writes them, and the roles that read
+`waits_on_person` may read them and call `host_impact`.
+
+| Table | Holds |
+|---|---|
+| `entity_services` | `key`, `label`, `kind`, `description`, `needs_hosts` (how many of its hosts must be up: 1 by default, 2 for a quorum of 3), `sort` |
+| `entity_service_hosts` | `(service, host, role)`: the hosts of a service, role `primary` or `standby` |
+| `entity_service_deps` | `(service, depends_on, strength, note)`: `hard` = it does not work without it, `soft` = it works with less. No service depends on itself; longer cycles are allowed |
+
+`host_impact(p_hosts text[])` answers "what stops if these hosts go down?". It returns `(service, effect, because)`,
+one row per affected service with its worst effect, in this order:
+
+| Effect | When |
+|---|---|
+| `down` | a host is lost and fewer than `needs_hosts` are left, or a hard dependency is down (through any number of steps) |
+| `degraded` | a soft dependency is down. It is not passed on: what depends on a degraded service is not affected by that |
+| `failover` | a `primary` host is lost, and the service is neither down nor degraded |
+
+Services that are not affected have no row. `because` gives the reason for the effect shown, for example
+`primary lost: demo-nfs-01`. An unknown host key, or `NULL`, is an error. The function reads these tables only: it does
+not look at what is running.
+
+```sql
+SELECT * FROM host_impact(ARRAY['<host key>']);
+```
 
 ---
 

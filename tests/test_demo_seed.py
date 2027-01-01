@@ -26,7 +26,8 @@ ANCHORS = dict(re.findall(r"^anchor: (.+?) = (.+?)\s*$", (DEMO / "README.md").re
 STATUSES = {"done": 98, "running": 9, "queued": 20, "hold": 24, "failed": 3, "blocked": 3, "cancelled": 4}
 ROWS = {"agent_tasks": 161, "agent_task_events": 465, "agent_task_deps": 7, "agent_task_runs": 55,
         "agent_notes": 19, "agent_project_events": 8, "agent_projects": 7, "agent_task_attachments": 3,
-        "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1, "resources": 5}
+        "agent_schedules": 14, "agent_schedule_hosts": 6, "fin_ledger": 7, "agent_heartbeats": 1, "resources": 5,
+        "entity_services": 5, "entity_service_hosts": 8, "entity_service_deps": 3}
 
 TODAY = dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 SCREENS = ["/board", "/list", "/live", "/task/{task}", "/task/{question task}", "/projects", "/project/{project}",
@@ -256,6 +257,14 @@ def test_three_wiki_pages_with_links(demo):
     pages = demo.execute("SELECT p.path, count(l.key) AS n FROM entity_pages p"
                          " LEFT JOIN entity_page_links l USING (path) GROUP BY p.path").fetchall()
     assert len(pages) == 3 and all(r["n"] >= 1 for r in pages)
-    assert sum(r["n"] for r in pages) == 6  # no key of the seed is unknown
+    assert sum(r["n"] for r in pages) == 7  # no key of the seed is unknown
     for r in pages:
         assert (DEMO / "wiki" / r["path"]).is_file(), r["path"]
+
+
+def test_host_impact_on_the_demo_services(demo):
+    found = demo.execute("SELECT service, effect FROM host_impact(ARRAY['demo-nfs-01'])").fetchall()
+    assert [(r["service"], r["effect"]) for r in found] == [
+        ("file-share", "down"), ("nightly-copy", "down"), ("database", "failover")]
+    gpu = demo.execute("SELECT service, effect FROM host_impact(ARRAY['demo-gpu-01'])").fetchall()
+    assert [(r["service"], r["effect"]) for r in gpu] == [("model-server", "down"), ("task-board", "degraded")]

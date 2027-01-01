@@ -90,12 +90,10 @@ def test_without_entity_services_every_service_is_unknown(ep):
 
 def test_a_registered_service_is_stored(ep):
     with ep.transaction(force_rollback=True):
-        ep.execute("DROP TABLE IF EXISTS entity_services CASCADE")
-        ep.execute("CREATE TABLE entity_services (key text PRIMARY KEY)")
-        ep.execute("INSERT INTO entity_services VALUES ('database')")
-        result = load(ep, [{"path": "a.md", "about": ["service:database", "service:other"]}])
+        ep.execute("INSERT INTO entity_services (key, label, kind) VALUES ('page-test', 'P', 'test')")
+        result = load(ep, [{"path": "a.md", "about": ["service:page-test", "service:other"]}])
         assert (result["unknown"], result["links"]) == (["service:other"], 1)
-        assert links(ep) == [("a.md", "service", "database")]
+        assert links(ep) == [("a.md", "service", "page-test")]
 
 
 @pytest.mark.parametrize("bad", ["[]", "null", "{}", None])
