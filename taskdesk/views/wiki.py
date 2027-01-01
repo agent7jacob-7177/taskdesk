@@ -120,7 +120,7 @@ def _qmd_results(root: Path, hits: list[dict], show_all: bool, query: str = "") 
                 # A hit in the metadata block leaves nothing to show: take the snippet from the page itself.
                 shown = wiki.plain(hit["snippet"]) or wiki.plain(text)
                 results.append({"path": rel, "snippet": wiki.snippet_parts(shown, query), "href": wiki.wiki_url(rel),
-                                "title": wiki.title_of(text, posixpath.basename(rel))})
+                                "title": wiki.hit_title(hit["title"], text, posixpath.basename(rel))})
             break
     return results
 

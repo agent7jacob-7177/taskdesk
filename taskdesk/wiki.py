@@ -34,7 +34,9 @@ SHOWN_WITH_ALL = frozenset({"_Archive", "00_Raw_Sources"})
 HIDDEN = SHOWN_WITH_ALL | {"scripts", "services", "skills", "tests", "draft_sql", "04_Templates"}
 # Ids the app shell uses (htmx targets): a heading must not take them.
 _SHELL_IDS = ("main", "panel", "dialog", "toasts")
-_META_KEYS = ("Status", "Updated", "Keywords")
+_META_KEYS = ("Status", "Updated", "Keywords", "Project", "About")
+# The first line of a page header, with or without the leading "#".
+_HEADER_RE = re.compile(r"#?\s*📊\s*METADATA BLOCK")
 
 
 def resolve(root: Path, rel: str) -> Path | None:
@@ -75,10 +77,10 @@ def read_text(path: Path) -> str | None:
 
 
 def split_metadata(text: str) -> tuple[dict[str, str], str]:
-    """Take off a leading '# 📊 METADATA BLOCK' section (up to the first '---' line)."""
+    """Take off a leading '📊 METADATA BLOCK' section, '#' or not (up to the first '---' line)."""
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if line.strip()), None)
-    if start is None or not re.match(r"#\s*📊\s*METADATA BLOCK", lines[start].strip()):
+    if start is None or not _HEADER_RE.match(lines[start].strip()):
         return {}, text
     meta: dict[str, str] = {}
     for i in range(start + 1, len(lines)):
@@ -91,6 +93,21 @@ def split_metadata(text: str) -> tuple[dict[str, str], str]:
     return {}, text  # no closing line: show the page as it is
 
 
+def _clean_title(heading: str) -> str:
+    """A heading's text without closing '#'s, link targets, code and bold marks."""
+    title = re.sub(r"\s+#+\s*$", "", heading).strip()
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title).replace("`", "").replace("**", "")
+
+
+def hit_title(found: str, text: str, name: str) -> str:
+    """The title of a search hit: *found* (QMD's) when it is a real one, else the page's own. QMD takes the
+    header line of a page not converted yet, or the file name of a page without a heading: neither is a title."""
+    title = _clean_title(found)
+    if not title or _HEADER_RE.match(title) or title in (name, posixpath.splitext(name)[0]):
+        return title_of(text, name)
+    return title
+
+
 def title_of(text: str, fallback: str) -> str:
     """First '# ' heading after the metadata block (code fences skipped), else *fallback*."""
     fence = None
@@ -99,15 +116,14 @@ def title_of(text: str, fallback: str) -> str:
         if mark:
             fence = None if fence == mark.group(1) else fence or mark.group(1)
         elif fence is None and line.startswith("# "):
-            title = re.sub(r"\s+#+\s*$", "", line[2:]).strip()
-            title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title).replace("`", "").replace("**", "")
+            title = _clean_title(line[2:])
             if title:
                 return title
     return fallback
 
 
 _META_RE = re.compile(
-    r"^(?:Goal|Status|Priority|Associated Skill/Workflow|Keywords|Created|Updated):",
+    r"^(?:Goal|Status|Priority|Associated Skill/Workflow|Keywords|Created|Updated|Project|About):",
     re.IGNORECASE,
 )
 _TABLE_SEP_RE = re.compile(r"^\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$")
@@ -118,7 +134,8 @@ def plain(text: str) -> str:
     lines = []
     for line in text.splitlines():
         line = line.strip()
-        if not line or line == "---" or line.startswith("# 📊") or _META_RE.match(line) or _TABLE_SEP_RE.match(line):
+        if (not line or line == "---" or line.startswith("# 📊") or _HEADER_RE.match(line)
+                or _META_RE.match(line) or _TABLE_SEP_RE.match(line)):
             continue
         line = re.sub(r"^#{1,6}\s+", "", line)
         line = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", line)
@@ -477,7 +494,10 @@ def scan(root: Path, query: str, show_all: bool = False, limit: int = 50) -> lis
         if line is None:
             continue
         shown = plain(line)
-        line = shown if needle in shown.casefold() else line  # the match may sit in a link target
+        if not shown:  # a header line: take the snippet from the page itself
+            line = plain(text)
+        elif needle in shown.casefold():  # else the match sits in a link target: show the line as it is
+            line = shown
         found.append({"path": rel, "title": title_of(text, posixpath.basename(rel)),
                       "snippet": snippet_parts(line, query), "href": wiki_url(rel)})
         if len(found) >= limit:
@@ -571,7 +591,7 @@ def folder_summary(text: str, max_len: int = FOLDER_DESC_MAX) -> str:
             if para_lines:
                 break
             continue
-        if (stripped.startswith("#") or _HR_RE.match(stripped) or _META_RE.match(stripped)
+        if (stripped.startswith("#") or _HEADER_RE.match(stripped) or _HR_RE.match(stripped) or _META_RE.match(stripped)
                 or stripped.startswith("|") or re.match(r"^(?:[-*+]|\d+[.)])\s+", stripped)):
             if para_lines:
                 break

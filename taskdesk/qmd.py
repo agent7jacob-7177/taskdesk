@@ -68,12 +68,12 @@ def _clean(snippet: str) -> str:
     """QMD numbers the snippet's lines and starts with a diff-style '@@' line; keep only the file's own lines.
     ``wiki.plain`` takes the Markdown out of them."""
     lines = (re.sub(r"^\d+: ?", "", line).strip() for line in snippet.splitlines())
-    return "\n".join(line for line in lines if line and not line.startswith(("@@ ", "# 📊")))
+    return "\n".join(line for line in lines if line and not line.startswith(("@@ ", "# 📊", "📊 METADATA BLOCK")))
 
 
 def search(url: str, text: str, limit: int = 20, timeout: float = 5.0,
            collections: tuple[str, ...] = ()) -> list[dict]:
-    """Keyword search; [{file, snippet}] in QMD's order. No collections = the server's default ones."""
+    """Keyword search; [{file, title, snippet}] in QMD's order. No collections = the server's default ones."""
     deadline = time.monotonic() + timeout
     try:
         hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -90,7 +90,8 @@ def search(url: str, text: str, limit: int = 20, timeout: float = 5.0,
         result = answer["result"]
         if result.get("isError"):
             raise QmdError("the query tool reported an error")
-        return [{"file": str(hit["file"]), "snippet": _clean(str(hit.get("snippet") or ""))}
+        return [{"file": str(hit["file"]), "title": str(hit.get("title") or ""),
+                 "snippet": _clean(str(hit.get("snippet") or ""))}
                 for hit in result["structuredContent"]["results"]]
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise QmdError(str(exc) or type(exc).__name__) from exc
