@@ -324,6 +324,9 @@ def test_timed_window_without_reset_time_is_not_a_level(data, monkeypatch):
 
 def test_stale_reading_shows_no_verdict_and_no_reading_since(client, db, monkeypatch):
     real = usage.usage
+    real_context = finance_usage.context
+    late = NOW.replace(day=28)  # so late in the month the fresh GitHub minutes (69 %) are on pace
+    monkeypatch.setattr(finance_usage, "context", lambda store, sel, **kw: real_context(store, sel, late, **kw))
     monkeypatch.setattr(usage, "history", lambda now=None, fetch_=None: {})
     # 30 min old: Claude & Antigravity stale (>15 min), Actions still fresh (<4 h)
     old_30m = NOW + timedelta(minutes=30)

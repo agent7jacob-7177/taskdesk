@@ -19,6 +19,9 @@ ACTIONS_STALE_DELTA = timedelta(hours=4)
 FLOW_STALE_DELTA = timedelta(days=2)
 FLOW_MONTHLY = 1_000  # credits a month in the Google AI Pro plan; no metric carries the plan's figure
 FLOW_NOT_EMPTY_PCT = 99.0  # the most that is shown as used while credits are left, so "Used up" means a real 0
+# The ChatGPT exporter runs every 10 min and keeps the old numbers, with their old read time, when a reading fails.
+CHATGPT_STALE_DELTA = timedelta(minutes=30)
+API_CREDIT_STALE_DELTA = timedelta(hours=1)  # since the quota planner's last run
 
 # Window label maps: metric label -> display label
 _CLAUDE_WINDOW_LABELS = {"5h": "5 h", "7d": "Weekly"}
@@ -76,6 +79,7 @@ class Window:
     used_pct: float | None
     resets_at: datetime | None = None
     detail: str = ""
+    left: str = ""  # the amount still free, where the allowance is counted in amounts; not in GET /api/usage
 
 
 @dataclass(frozen=True)
@@ -116,10 +120,12 @@ def _actions_cards(raws: dict[str, list[dict]], last_success_raw: list[dict], no
         windows = []
         if v["used"] is not None and v["quota"]:
             windows.append(Window(label="Minutes", used_pct=100 * v["used"] / v["quota"],
-                                  detail=f"{int(v['used']):,} of {int(v['quota']):,} min"))
+                                  detail=f"{int(v['used']):,} of {int(v['quota']):,} min",
+                                  left=f"{max(0, int(v['quota']) - int(v['used'])):,} of {int(v['quota']):,} min"))
         if v["gb"] is not None and v["gb_quota"]:
             windows.append(Window(label="Storage", used_pct=100 * v["gb"] / v["gb_quota"],
-                                  detail=f"{v['gb']:.2f} of {v['gb_quota']:.2f} GB"))
+                                  detail=f"{v['gb']:.2f} of {v['gb_quota']:.2f} GB",
+                                  left=f"{max(0.0, v['gb_quota'] - v['gb']):.2f} of {v['gb_quota']:.2f} GB"))
         notes = []
         if v["elapsed"] is not None and v["total"]:
             notes.append(f"month: {round(100 * v['elapsed'] / v['total'])}% gone")
@@ -158,12 +164,86 @@ def _flow_card(remaining_raw: list[dict], reset_raw: list[dict], read_raw: list[
         if remaining > 0:
             used_pct = min(used_pct, FLOW_NOT_EMPTY_PCT)
         left = f"{int(remaining):,}"
-        window = Window(label="Monthly", used_pct=used_pct, resets_at=reset_at,
-                        detail=f"{left} credits left" if remaining > FLOW_MONTHLY
-                        else f"{left} of {FLOW_MONTHLY:,} credits left")
+        amount = f"{left} credits" if remaining > FLOW_MONTHLY else f"{left} of {FLOW_MONTHLY:,} credits"
+        window = Window(label="Monthly", used_pct=used_pct, resets_at=reset_at, detail=f"{amount} left", left=amount)
         read_at = datetime.fromtimestamp(read, UTC) if read is not None else None
     return Allowance(key="flow", name="Google Flow", windows=[window], read_at=read_at,
                      stale=over or read_at is None or now - read_at > FLOW_STALE_DELTA)
+
+
+def _samples(name: str, fetch) -> list[tuple[dict, float, float]]:
+    """(labels, value, timestamp) per series of an optional metric. A failing query or a bad sample is left out, so
+    that it cannot take the other cards down."""
+    try:
+        raw = list(_get_raw(name, fetch))
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for r in raw:
+        try:
+            sample = (dict(r["metric"]), float(r["value"][1]), float(r["value"][0]))
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if math.isfinite(sample[1]):
+            out.append(sample)
+    return out
+
+
+def _latest(samples: list[tuple[dict, float, float]]) -> float | None:
+    """The value of the newest sample: old label sets can stay next to the current one."""
+    return max(samples, key=lambda s: s[2])[1] if samples else None
+
+
+def _when(value: float | None) -> datetime | None:
+    try:
+        return None if value is None else datetime.fromtimestamp(value, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _ahead(value: float | None, now: datetime) -> datetime | None:
+    """A reset time. One that has passed says nothing about the next one."""
+    at = _when(value)
+    return at if at is not None and at > now else None
+
+
+def _chatgpt_card(now: datetime, fetch) -> Allowance | None:
+    """ChatGPT plan: 5 h and weekly windows. None where there is no used series (an install without the plan)."""
+    def by_window(name: str) -> dict[str, tuple[dict, float, float]]:
+        return {s[0].get("window"): s for s in sorted(_samples(name, fetch), key=lambda s: s[2])}
+
+    used = {w: s for w, s in by_window("chatgpt_used_percent").items() if w in _CLAUDE_WINDOW_LABELS}
+    if not used:
+        return None
+    resets = by_window("chatgpt_resets_at_seconds")
+    reads = _samples("chatgpt_read_at_seconds", fetch)
+    read_at = _when(max((s[1] for s in reads), default=None))
+    plan = max(used.values(), key=lambda s: s[2])[0].get("plan", "")
+    windows = [Window(label=label, used_pct=used[w][1] if w in used else None,
+                      resets_at=_ahead(resets[w][1], now) if w in resets else None)
+               for w, label in _CLAUDE_WINDOW_LABELS.items()]
+    return Allowance(key="chatgpt", name=f"ChatGPT {plan}".strip(), windows=windows, read_at=read_at,
+                     stale=read_at is None or now - read_at > CHATGPT_STALE_DELTA)
+
+
+def _api_credit_card(now: datetime, fetch) -> Allowance | None:
+    """The Claude API credit of the month, as the quota planner reports it. "Closed" (agents may not spend it now) is
+    a state, not a fault: it is said in the detail and gives no colour."""
+    def latest(name: str) -> float | None:
+        return _latest(_samples(f"quota_planner_api_credit_{name}", fetch))
+
+    used, limit = latest("used_usd"), latest("limit_usd")
+    if used is None or limit is None or limit <= 0:
+        return None
+    closed = " · closed for agents" if latest("closed") == 1 else ""
+    runs = _samples("quota_planner_last_run_timestamp_seconds", fetch)
+    read_at = _when(max((s[1] for s in runs), default=None))
+    window = Window(label="Monthly", used_pct=100 * used / limit,
+                    resets_at=_ahead(latest("cycle_end_seconds"), now),
+                    detail=f"${used:,.2f} of ${limit:,.2f}{closed}",
+                    left=f"${max(0.0, limit - used):,.2f} of ${limit:,.2f}{closed}")
+    return Allowance(key="claude_api", name="Claude API credit", windows=[window], read_at=read_at,
+                     stale=read_at is None or now - read_at > API_CREDIT_STALE_DELTA)
 
 
 def usage(now: datetime | None = None, fetch=None) -> Usage:
@@ -270,6 +350,9 @@ def usage(now: datetime | None = None, fetch=None) -> Usage:
         )
     )
 
+    # ChatGPT and the Claude API credit, where this install has them
+    allowances.extend(c for c in (_chatgpt_card(now, fetch), _api_credit_card(now, fetch)) if c is not None)
+
     # 2. Antigravity pools
     for pool_key, pool_name in [("gemini", "Antigravity Gemini"), ("claude_gpt", "Antigravity Claude/GPT")]:
         windows = []
@@ -335,6 +418,9 @@ HISTORY_SERIES = (  # (series name, PromQL giving % used)
     ("Actions storage",
      f"100 * {quota.no_test('github_actions_private_storage_gb')}"
      f" / {quota.no_test('github_actions_private_storage_quota_gb')}"),
+    # max(): one line across a change of plan, which starts a new series (label "plan")
+    ("ChatGPT 5 h", f"max({quota.no_test('chatgpt_used_percent{window="5h"}')})"),
+    ("ChatGPT weekly", f"max({quota.no_test('chatgpt_used_percent{window="7d"}')})"),
 )
 
 

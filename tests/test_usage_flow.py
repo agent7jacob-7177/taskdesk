@@ -48,7 +48,7 @@ def card(now=NOW, **kw):
 
 
 def row(data, monkeypatch, now=NOW, **kw):  # noqa: F811
-    """The page's row for the card, or None when it is in the "Hardly used" line; and the whole context."""
+    """The summary's row for the card, or None when it is only in the table; and the whole context."""
     quota._cache.clear()
     monkeypatch.setattr(usage, "usage", lambda now=None, fetch_=None: REAL(now, FlowFetch(**kw)))
     monkeypatch.setattr(usage, "history", lambda now=None, fetch_=None: {})
@@ -96,7 +96,8 @@ def test_more_than_the_plan_is_nothing_used(data, monkeypatch):  # noqa: F811
     w = card(left="1200").windows[0]
     assert (w.used_pct, w.detail) == (0, "1,200 credits left")
     r, ctx = row(data, monkeypatch, left="1200")
-    assert r is None and "Google Flow (month)" in ctx["hardly_used"]
+    assert r is None
+    assert [(q["used"], q["left"]) for q in ctx["quotas"] if q["key"] == "flow"] == [(0, "1,200 credits")]
 
 
 @pytest.mark.parametrize("left", [None, "NaN"])

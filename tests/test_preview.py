@@ -82,16 +82,21 @@ def test_every_verdict_of_the_usage_page(readings):
     assert of("gemini", "5 h", hours) == "runs out early"
     assert windows["gemini", "5 h"].used_pct >= 90  # red
     assert of("claude_gpt", "Weekly", week, "Claude/GPT weekly") == "slowing down"
-    assert windows["claude_gpt", "5 h"].used_pct < 5  # "Hardly used"
+    assert windows["claude_gpt", "5 h"].used_pct < 5  # only in the table
     assert of("actions:example-org", "Storage", None) == "nearly full"
     assert of("actions:example-user", "Storage", None) == "fine"
     assert windows["actions:example-user", "Minutes"].used_pct < 5
+    assert of("chatgpt", "Weekly", week, "ChatGPT weekly") == "on pace"
+    assert of("chatgpt", "5 h", hours) == "on pace"
+    credit = windows["claude_api", "Monthly"]
+    assert (credit.used_pct, credit.detail) == (0, "$0.00 of $95.00 · closed for agents")
 
 
 def test_history_ends_at_the_value_read_now(readings):
     found, history, now = readings
     windows = {(a.key, w.label): w for a in found.allowances for w in a.windows}
-    for name, key in (("Claude weekly", "claude"), ("Gemini weekly", "gemini"), ("Claude/GPT weekly", "claude_gpt")):
+    for name, key in (("Claude weekly", "claude"), ("Gemini weekly", "gemini"), ("Claude/GPT weekly", "claude_gpt"),
+                      ("ChatGPT weekly", "chatgpt")):
         assert history[name][-1][1] == pytest.approx(windows[key, "Weekly"].used_pct, abs=1), name
     assert {"Actions, example-org", "Actions, example-user"} <= history.keys()
 

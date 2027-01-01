@@ -112,9 +112,16 @@ Route `/finance/usage` · template `taskdesk/templates/finance/usage.html` · vi
 
 - **Headline sentence and key**: whether the main allowance is fine and which windows to watch (or "No reading since …"
   when readings are stale), followed by a one-line key for used, watch it, the time-gone mark, and the 7-day line.
-- **Allowance windows (riskiest first)**: name, account and reset time, usage bar with a vertical time-gone mark,
+- **Summary, the windows from 5 % up (riskiest first)**: name, account and reset time, usage bar with a vertical time-gone mark,
   7-day sparkline (hidden on phones), % used with verdict (`Used up`, `Runs out early`, `Slowing down`, `On pace`, `Just reset`,
-  `Nearly full`, `Full`, `Fine`), and projected or remaining amount. Windows under 5% appear on the **Hardly used** line.
+  `Nearly full`, `Full`, `Fine`), and projected or remaining amount. Old and missing readings are listed too; when no
+  window reaches 5 %, one line says so.
+- **All quotas**: a table with one row for every window of every allowance, in a fixed order: quota, % used, what is
+  left, when it resets and how old the reading is. Below 720 px each row is a small block.
+- **Allowances**: Claude Max, ChatGPT and the Claude API credit (each only where Prometheus has its series),
+  Antigravity Gemini and Claude/GPT, GitHub Actions per account, and Google Flow where switched on. A reading counts
+  as old after 15 min (Claude, Antigravity), 30 min (ChatGPT), 1 h (API credit, since the quota planner's last run),
+  4 h (GitHub Actions) or 2 days (Google Flow).
 - **Where the week went**: finished tasks' recorded API cost since the main allowance's last reset, split into the
   six largest projects and "others"; each part links to `/list` with the matching count and sum.
 

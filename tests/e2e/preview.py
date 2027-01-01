@@ -46,12 +46,17 @@ AG_WINDOWS = {
     ("gemini", "weekly"): (62, 4 * DAY, WEEK, 14),      # runs out early, amber
     ("gemini", "five_hour"): (92, 2 * HOUR, FIVE_H, 0),  # runs out early, red
     ("claude_gpt", "weekly"): (55, 4 * DAY, WEEK, 3),   # slowing down
-    ("claude_gpt", "five_hour"): (2, 3 * HOUR, FIVE_H, 0),  # hardly used
+    ("claude_gpt", "five_hour"): (2, 3 * HOUR, FIVE_H, 0),  # under 5 %: only in the table
 }
+CHATGPT_WINDOWS = {
+    "7d": (22, 5 * DAY, WEEK, 3),                      # on pace
+    "5h": (35, 3 * HOUR, FIVE_H, 0),                   # on pace
+}
+API_CREDIT_LIMIT_USD, API_CREDIT_CYCLE_LEFT = 95, 20 * DAY  # nothing spent, closed for agents
 # GitHub account: minutes used of 2,000 (they reset with the month), GB used of 0.50 (a level, no reset)
 ACTIONS = {
     "example-org": (1200, 0.43),   # storage nearly full
-    "example-user": (60, 0.20),    # minutes hardly used, storage fine
+    "example-user": (60, 0.20),    # minutes under 5 %, storage fine
 }
 MINUTES_QUOTA, GB_QUOTA = 2000, 0.5
 
@@ -91,9 +96,19 @@ def readings(name: str, t: float, now: float) -> list[tuple[dict, float]]:
     month_start, month_end = _month(now)
     single = {"claude_max_scrape_ok": 1, "claude_max_scrape_timestamp_seconds": t,
               "antigravity_allowance_read_at_seconds": t, "antigravity_signed_in": 1,
-              "github_actions_usage_last_success_timestamp_seconds": t}
+              "github_actions_usage_last_success_timestamp_seconds": t,
+              "chatgpt_read_at_seconds": t, "quota_planner_last_run_timestamp_seconds": t,
+              "quota_planner_api_credit_used_usd": 0, "quota_planner_api_credit_limit_usd": API_CREDIT_LIMIT_USD,
+              "quota_planner_api_credit_cycle_end_seconds": now + API_CREDIT_CYCLE_LEFT,
+              "quota_planner_api_credit_closed": 1}
     if name in single:
         return [(claude, single[name])]
+    if name == "chatgpt_used_percent":
+        return [({**claude, "plan": "Plus", "window": w}, used_at(t, now, *spec))
+                for w, spec in CHATGPT_WINDOWS.items()]
+    if name == "chatgpt_resets_at_seconds":
+        return [({**claude, "plan": "Plus", "window": w}, reset_at(t, now, spec[1], spec[2]))
+                for w, spec in CHATGPT_WINDOWS.items()]
     if name == "claude_max_utilization_percent":
         return [({**claude, "window": w}, used_at(t, now, *spec)) for w, spec in CLAUDE_WINDOWS.items()]
     if name == "claude_max_resets_at_seconds":
@@ -121,11 +136,14 @@ def readings(name: str, t: float, now: float) -> list[tuple[dict, float]]:
 
 
 def select(query: str, t: float, now: float) -> list[tuple[dict, float]]:
-    """The few forms of PromQL the app sends: a metric with labels, "100 - metric" and "100 * metric / metric". As in
+    """The few forms of PromQL the app sends: a metric with labels, "100 - metric", "100 * metric / metric" and "max(metric)". As in
     Prometheus, the result of arithmetic has no metric name."""
     def unnamed(q):
         return [({k: v for k, v in labels.items() if k != "__name__"}, value) for labels, value in select(q, t, now)]
 
+    if query.startswith("max("):
+        values = [v for _labels, v in unnamed(query[4:-1])]
+        return [({}, max(values))] if values else []
     if query.startswith("100 - "):
         return [(labels, 100 - v) for labels, v in unnamed(query[6:])]
     if query.startswith("100 * "):
@@ -139,7 +157,7 @@ def select(query: str, t: float, now: float) -> list[tuple[dict, float]]:
 
 
 def _is_quota(query: str) -> bool:
-    return bool(re.search(r"\b(claude_max|antigravity|github_actions)_", query))
+    return bool(re.search(r"\b(claude_max|antigravity|github_actions|chatgpt|quota_planner)_", query))
 
 
 def series(query: str, now: float) -> list[tuple[dict, float]]:
