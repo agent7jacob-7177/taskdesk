@@ -38,10 +38,10 @@ per row (grid cards like `.list-tbl` under `max-width: 719.98px`), long sub-line
 1. **Tiles** (one row of six on desktop): Claude weekly used, Claude 5 h used, Gemini weekly used, Actions minutes
    used, Actions storage used, Subscriptions per month. Each tile: value as `73%` (coloured by threshold), one line
    under it ("resets Thu 14:00", "16 days left in the month", "$108.33 a month, 1 price unknown").
-2. **Allowances**: one card per provider, in this order: Claude Max, Antigravity Gemini, Antigravity Claude/GPT,
+2. **Allowances**: one card per provider, in this order: Claude Max, ChatGPT, Claude API credit, Antigravity Gemini, Antigravity Claude/GPT,
    GitHub Actions (one card per GitHub account, since each has its own quota), Google Flow (where switched on). Each card: two bars (5 h and weekly; Actions: minutes and storage), the % used
    at the end of the bar, the reset line under each bar, and a footer "read 4 min ago" or "stale: no reading since
-   Mon 09:12" (stale = older than 15 min, Actions older than 4 h, Google Flow older than 2 days, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
+   Mon 09:12" (stale = older than 15 min, ChatGPT older than 30 min, the API credit older than 1 h, Actions older than 4 h, Google Flow older than 2 days, or `claude_max_scrape_ok == 0`, or `antigravity_signed_in == 0`, which
    reads "signed out"). Actions also shows "month: 66% gone" so minutes used can be compared with time passed, and
    "overage $0.00" from `github_actions_net_usd`. Google Flow has one bar, the month, and shows
    "106 of 1,000 credits left". A provider with no series shows the empty state "No reading".
@@ -88,6 +88,13 @@ Prometheus keeps old label sets for some metrics: per provider and window, keep 
 | `github_actions_month_hours_elapsed` / `github_actions_month_hours_total` | `owner` | how much of the billing month has gone |
 | `github_actions_net_usd` | `owner` | overage billed this month |
 | `github_actions_usage_last_success_timestamp_seconds` | - | last good read, unix s |
+| `chatgpt_used_percent` | `window` = `5h` \| `7d`, `plan` (optional) | % used (already a percent); no series = no ChatGPT card |
+| `chatgpt_resets_at_seconds` | `window`, `plan` | next reset, unix s; one that has passed reads "not known" |
+| `chatgpt_read_at_seconds` | - | last good reading, unix s; old after 30 min (the exporter runs every 10 min and keeps the old numbers when a reading fails) |
+| `quota_planner_api_credit_used_usd` / `quota_planner_api_credit_limit_usd` | - | Claude API credit of the month; no series or a limit of 0 = no card |
+| `quota_planner_api_credit_cycle_end_seconds` | - | end of the credit's month, unix s; one that has passed reads "not known" |
+| `quota_planner_api_credit_closed` | - | 1 = agents may not spend it now ("closed for agents"; a state, not a fault) |
+| `quota_planner_last_run_timestamp_seconds` | - | the planner's last run, unix s: the credit's read time, old after 1 h |
 | `flow_credits_remaining` | - | Google Flow credits left of the month's 1,000; daily extras can lift it above that |
 | `flow_credits_reset_timestamp_seconds` | - | next monthly reset, unix s |
 | `flow_credits_read_at_seconds` | - | last good read, unix s (once a day) |
@@ -118,11 +125,12 @@ class Window:          # one bar
     used_pct: float | None
     resets_at: datetime | None   # None for Actions (month end instead)
     detail: str = ""   # "1,381 of 2,000 min", "0.51 of 0.50 GB"
+    left: str = ""     # "619 of 2,000 min": the page's "Left" column; not in the API
 
 @dataclass
 class Allowance:       # one card
-    key: str           # "claude", "gemini", "claude_gpt", "actions", "flow"
-    name: str          # "Claude Max", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)", "Google Flow"
+    key: str           # "claude", "chatgpt", "claude_api", "gemini", "claude_gpt", "actions", "flow"
+    name: str          # "Claude Max", "ChatGPT Plus", "Claude API credit", "Antigravity Gemini", "Antigravity Claude/GPT", "GitHub Actions (private repos)", "Google Flow"
     windows: list[Window]
     read_at: datetime | None
     stale: bool
@@ -248,3 +256,15 @@ Mockups (desktop and phone, dark and light) are in the private design archive, `
 - No balance in Prometheus gives "no reading". A reading counts as old after 2 days, and also once its reset has
   passed: the balance is then last month's, and the row says "reset time not known" until the next reading.
 - No 7-day line and so no 48-hour rate: "Runs out early" follows from the month's average alone.
+
+### Task 3418 (ChatGPT, Claude API credit, "All quotas")
+- Two more allowances after Claude Max: `chatgpt` ("ChatGPT" and the plan; windows `5 h` and `Weekly`, both with a
+  7-day line) and `claude_api` ("Claude API credit", window `Monthly`). Their queries run apart from the others: a
+  failing or unreadable one leaves its own card out or old, never another card. `GET /api/usage` has them in the same
+  shape.
+- The page has an "All quotas" table under the summary with every window; the "Hardly used" line is gone
+  (`docs/PAGES.md` "Usage").
+- "Left" is the remaining amount ("619 of 2,000 min"), not `detail`, which counts what is used for Actions and the
+  credit.
+- A ChatGPT reset that has passed reads "not known", as the credit's and Google Flow's do.
+- The headline sentence looks at all windows, so fresh readings under 5 % no longer read as "No reading since".

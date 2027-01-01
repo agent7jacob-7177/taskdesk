@@ -68,8 +68,9 @@ Question: am I running out of anything?
 |---|---|
 | Sentence | the answer: "<main allowance> is fine. C is used up, back Tue 08:09. Watch A and B." or "All fine." When the reading is old: "No reading since 14:05" |
 | Key, one line | bar = used, amber bar = watch it, vertical mark = how much of the period is gone, small line = last 7 days |
-| One row per allowance window, riskiest first | name; account and reset time; bar with mark; 7-day line; percentage with verdict; what it means at the reset, and the amount |
-| "Hardly used" line | the windows under 5 %, by name, so that nothing is missing |
+| Summary: one row per allowance window from 5 % up (old and missing readings too), riskiest first | name; account and reset time; bar with mark; 7-day line; percentage with verdict; what it means at the reset, and the amount |
+| "No window has reached 5 %" line | only then: the summary is empty on purpose |
+| "All quotas" table, with the number of windows | every window of every allowance, also at 0 %, old or without a reading, always at the same place (provider order, 5 h before weekly): quota and GitHub account, % used ("<1%" under 1 %) in the state's colour, what is left, the reset, and how old the reading is |
 | Where the week went | one bar split by project with a key: cost of finished tasks since the main allowance's last reset, each part opening the list. One sentence says it is the API price of the work, not money paid |
 | "Spend" button | where the money is |
 

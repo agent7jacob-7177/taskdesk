@@ -65,7 +65,8 @@ def test_multi_account_rows_and_disambiguated_sentence(monkeypatch):
     assert {r["acc"] for r in storages} == {"org-b", "user-a"}
     assert {r["acc"]: r["verdict"] for r in storages} == {"org-b": "Nearly full", "user-a": "Full"}
     assert "GitHub storage (user-a) is full. Watch" in ctx["sentence"] and "GitHub storage (org-b)" in ctx["sentence"]
-    assert "GitHub minutes org-b" in ctx["hardly_used"]  # 10/2000 = 0.5% < 5%
+    assert ("GitHub minutes", "org-b") not in [(r["name"], r["acc"]) for r in ctx["rows"]]  # 10/2000 = 0.5% < 5%
+    assert [r["pct_text"] for r in ctx["quotas"] if (r["name"], r["acc"]) == ("GitHub minutes", "org-b")] == ["<1%"]
 
 
 def test_history_has_a_line_per_account_and_drops_the_unlabelled_leftover():

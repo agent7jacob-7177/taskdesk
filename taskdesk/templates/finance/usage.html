@@ -12,7 +12,7 @@
   </div>
 
   <section class="u-panel" aria-label="Allowances">
-    {% if ok and (rows or hardly_used) %}
+    {% if ok and quotas %}
       {% for r in rows %}
       <div class="u-row {{ r.state_cls }}">
         <div class="u-name">
@@ -42,13 +42,35 @@
         </div>
       </div>
       {% endfor %}
-      {% if hardly_used %}
-      <div class="u-row u-hardly"><span class="mut">Hardly used: {{ hardly_used|join(", ") }}.</span></div>
+      {% if none_reach_min %}
+      <div class="u-row u-low"><span class="mut">No window has reached 5 %.</span></div>
       {% endif %}
     {% else %}
       <div class="u-row u-empty"><span class="mut">{{ no_reading }}</span></div>
     {% endif %}
   </section>
+
+  {% if ok and quotas %}
+  <section class="u-panel u-all" aria-labelledby="u-all-h">
+    <h3 class="u-all-h" id="u-all-h">All quotas, {{ quotas|length }} {{ 'window' if quotas|length == 1 else 'windows' }}</h3>
+    <table class="u-table">
+      <thead>
+        <tr><th scope="col">Quota</th><th scope="col">Used</th><th scope="col">Left</th><th scope="col">Resets</th><th scope="col">Read</th></tr>
+      </thead>
+      <tbody>
+        {% for r in quotas %}
+        <tr class="u-q {{ r.state_cls }}">
+          <th scope="row" class="u-q-name">{{ r.name }}{% if r.acc %} <small>{{ r.acc }}</small>{% endif %}</th>
+          <td class="u-q-used" data-label="Used">{{ r.pct_text }}</td>
+          <td data-label="Left">{{ r.left }}</td>
+          <td data-label="Resets">{{ r.resets }}</td>
+          <td data-label="Read">{{ r.read }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
 
   {% if week %}
   <section class="u-panel u-week" aria-label="Where the week went">

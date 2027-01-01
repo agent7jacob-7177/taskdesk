@@ -436,7 +436,8 @@ RANGE_CLAUDE = _load_fixture("range_claude")
 # Responses per HISTORY_SERIES query. The computed series come back without a metric name, as from Prometheus.
 RANGE_BY_QUERY = dict(zip([q for _, q in usage.HISTORY_SERIES],
                           ["range_claude5h", "range_claude7d", "range_gemini_used", "range_claudegpt_used",
-                           "range_actions_pct", "range_actions_storage_pct"], strict=True))
+                           "range_actions_pct", "range_actions_storage_pct", "range_claude5h", "range_claude7d"],
+                          strict=True))
 
 
 class HistoryFetch:

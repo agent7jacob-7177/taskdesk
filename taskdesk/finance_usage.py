@@ -18,7 +18,7 @@ NO_READING = "No reading: Prometheus did not answer"
 STALE_NOTE = "signed out"
 AI_PRO = "Google AI Pro (Antigravity)"
 CATEGORIES = ("subscription", "account")
-HARDLY_USED_PCT = 5.0
+SUMMARY_MIN_PCT = 5.0  # below this a fresh window is only in the "All quotas" table
 RECENT_WINDOW = timedelta(hours=48)
 RECENT_MIN_SPAN = timedelta(hours=1)
 RESET_DROP = 2.0  # points: % used only falls this far when the window starts again
@@ -298,6 +298,8 @@ def sparkline(pts: Sequence[tuple[datetime, float]] | None, now: datetime, gid: 
 def _history_key(key: str, label: str, account: str) -> str:
     if key == "claude":
         return "Claude 5 h" if label == "5 h" else "Claude weekly"
+    if key == "chatgpt":
+        return "ChatGPT 5 h" if label == "5 h" else "ChatGPT weekly"
     if key == "gemini" and label == "Weekly":
         return "Gemini weekly"
     if key == "claude_gpt" and label == "Weekly":
@@ -309,16 +311,37 @@ def _history_key(key: str, label: str, account: str) -> str:
     return ""
 
 
-def _window_display(key: str, label: str, account: str) -> str:
+def _window_display(key: str, label: str, name: str) -> str:
     win = _WINDOW_NAMES.get(label, label.lower())
     if key.startswith("actions"):
         return f"GitHub {win}"
-    provider = _PROVIDER_SHORT.get(key, key)
+    provider = _PROVIDER_SHORT.get(key, name)
     return f"{provider} ({win})"
 
 
-def _hardly_label(row: dict) -> str:
-    return f"{row['name']} {row['acc']}" if row.get("acc") else row["name"]
+def _pct_text(used: float | None) -> str:
+    if used is None:
+        return "–"
+    return "<1%" if 0 < used < 1 else f"{used:.0f}%"
+
+
+def _left_text(used: float | None, amount: str) -> str:
+    """What is still free: the amount where the allowance has one, else the rest of 100 %."""
+    if used is None:
+        return "no reading"
+    if amount:
+        return amount
+    return ">99 %" if 0 < used < 1 else f"{max(0, 100 - round(used))} %"
+
+
+def _read_text(read_at: datetime | None, stale: bool, note: str, now: datetime, tz) -> str:
+    """How far to trust the number: its age, or since when it is old."""
+    if stale:
+        text = f"stale since {fmt_since(read_at, now, tz)}" if read_at else "stale, read time not known"
+        return f"{text} · {STALE_NOTE}" if note == STALE_NOTE else text
+    if read_at is None:
+        return "time not known"
+    return "just now" if (now - read_at).total_seconds() < 60 else _ago(read_at, now)
 
 
 def _meaning_text(verdict: str | None, proj: float | None, detail: str, *, has_reading: bool, stale: bool, note: str,
@@ -442,7 +465,7 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
     if not u.ok:
         return {
             "ready": True, "subtitle": "no reading", "ok": False, "no_reading": NO_READING,
-            "sentence": "No reading", "has_red": False, "rows": [], "hardly_used": [], "week": None,
+            "sentence": "No reading", "has_red": False, "rows": [], "quotas": [], "week": None,
         }
 
     hist = usage_mod.history(now)
@@ -471,8 +494,9 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
                 verdict, colour, proj = None, "stale", None
             else:
                 verdict, colour, proj = window_verdict(w.used_pct, elapsed, even, recent, stale=a.stale)
-            name = _window_display(a.key, w.label, a.account)
-            when = (f"resets {fmt_reset(resets_at, now, tz)}" if resets_at
+            name = _window_display(a.key, w.label, a.name)
+            back = fmt_reset(resets_at, now, tz)
+            when = (f"resets {back}" if resets_at
                     else "does not reset" if period is None else "reset time not known")
             sub = f"{a.account} · {when}" if a.account else when
             gid = "sp-" + re.sub(r"[^a-z0-9]+", "-", f"{a.key}-{w.label}".lower()).strip("-")
@@ -484,7 +508,10 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
                 "sub": sub,
                 "used": w.used_pct,
                 "width": 0.0 if w.used_pct is None else max(0.0, min(100.0, w.used_pct)),
-                "pct_text": "–" if w.used_pct is None else f"{w.used_pct:.0f}%",
+                "pct_text": _pct_text(w.used_pct),
+                "left": _left_text(w.used_pct, w.left),
+                "resets": back or ("does not reset" if period is None else "not known"),
+                "read": _read_text(a.read_at, a.stale, a.note, now, tz),
                 "elapsed": elapsed,
                 "even": even,
                 "recent": recent,
@@ -497,7 +524,7 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
                 "spark": sparkline(h_pts, now, gid),
                 "stale": a.stale,
                 "read_at": a.read_at,
-                "back": fmt_reset(resets_at, now, tz),
+                "back": back,
             }
             if a.key == "claude" and w.label == "Weekly":
                 main_row = row
@@ -505,17 +532,11 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
                 main_reset = w.resets_at
             all_rows.append(row)
 
-    rows = []
-    hardly_used = []
-    for r in all_rows:
-        if not r["stale"] and r["used"] is not None and r["used"] < HARDLY_USED_PCT:
-            hardly_used.append(r)
-        else:
-            rows.append(r)
-
-    rows.sort(key=row_order_key)
-    hardly_names = [_hardly_label(r) for r in hardly_used]
-    sentence = verdict_sentence(rows, ok=u.ok, main_row=main_row, main_name=main_name,
+    # The summary: old and missing readings, and the windows from 5 % up, riskiest first. The table has them all.
+    rows = sorted((r for r in all_rows if r["stale"] or r["used"] is None or r["used"] >= SUMMARY_MIN_PCT),
+                  key=row_order_key)
+    # Over all windows: a fresh one below 5 % is a reading too.
+    sentence = verdict_sentence(sorted(all_rows, key=row_order_key), ok=u.ok, main_row=main_row, main_name=main_name,
                                 now=now, tz=tz, read_at=latest_read)
 
     week = None
@@ -531,6 +552,7 @@ def context(store, sel, now: datetime | None = None, *, lanes) -> dict:
         "sentence": sentence,
         "has_red": any(r["colour"] == "red" for r in rows),
         "rows": rows,
-        "hardly_used": hardly_names,
+        "quotas": all_rows,  # in the order of usage(), never by risk: a quota is always at the same place
+        "none_reach_min": not any(r["used"] is not None and r["used"] >= SUMMARY_MIN_PCT for r in all_rows),
         "week": week,
     }
