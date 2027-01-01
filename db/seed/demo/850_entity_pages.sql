@@ -2,7 +2,7 @@
 -- page loader writes them.
 SELECT entity_pages_replace($$[
   {"path": "guides/backups.md", "title": "Backups", "status": "current",
-   "projects": ["demo-ops"], "about": ["host:demo-nfs-01"]},
+   "projects": ["demo-ops"], "about": ["host:demo-nfs-01", "service:nightly-copy"]},
   {"path": "guides/build-machine.md", "title": "Build machine", "status": "current",
    "projects": ["demo-ops"], "about": ["host:demo-compute-01", "agent:alpha"]},
   {"path": "weather/station.md", "title": "Station", "status": "current",

@@ -71,6 +71,7 @@ anchor: attachment = 500
 | `600_finance.sql` | the ledger: subscriptions, a domain, electricity, hardware, one revenue line |
 | `700_live.sql` | the last hour (Live flow): two tasks finished, one back for review, with their run records |
 | `800_pages.sql` | what `docs/PAGES.md` needs on top (24 rows): owner items that hold up work and ones not yet due to start, starts and due dates in the next 14 days, quiet and review cards on every host, three leases, one broken rule, the pinned wiki pages |
+| `840_services.sql` | five services on the demo hosts and what they depend on (`host_impact`); no screen reads them yet |
 | `850_entity_pages.sql` | three wiki pages and what they are about (`entity_pages`, `entity_page_links`); no screen reads them yet |
 | `wiki/` | the wiki's pages. `tests/e2e/preview.py` makes a git repository of them with five commits |
 
