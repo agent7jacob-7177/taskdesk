@@ -105,7 +105,7 @@
     {% endif %}
     {% include "task/_deps.html" %}
     {% if task.parent %}
-    <section class="sec" id="parent-{{ task.id }}"><h4>Parent epic</h4><div class="dv"><a class="dchip" href="/task/{{ task.parent.id }}" hx-get="/task/{{ task.parent.id }}" hx-target="{{ host }}" hx-swap="innerHTML" data-task-link><span class="id">#{{ task.parent.id }}</span><span class="dt">{{ task.parent.title }}</span></a></div></section>
+    <section class="sec" id="parent-{{ task.id }}"><h4>{% if task.parent.kind == "epic" %}Parent epic{% else %}Parent{% endif %}</h4><div class="dv"><a class="dchip" href="/task/{{ task.parent.id }}" hx-get="/task/{{ task.parent.id }}" hx-target="{{ host }}" hx-swap="innerHTML" data-task-link><span class="id">#{{ task.parent.id }}</span><span class="dt">{{ task.parent.title }}</span></a></div></section>
     {% endif %}
     {% if task.children %}
     <section class="sec" id="children-{{ task.id }}"><h4>Children <span class="count">{{ task.children|length }}</span></h4><div class="dv col">{% for row in task.children %}{{ dep_chip(row, host) }}{% endfor %}</div></section>
