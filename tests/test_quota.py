@@ -1,5 +1,6 @@
 """Quota resets from Prometheus (task 1563; docs/CALENDAR.md "Quota resets"). Recorded-shape responses, no network."""
 from datetime import UTC, datetime, timedelta
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -62,8 +63,10 @@ class Fetch:
 @pytest.fixture(autouse=True)
 def clear_cache():
     quota._cache.clear()
+    quota._down.clear()
     yield
     quota._cache.clear()
+    quota._down.clear()
 
 
 def evs(res, provider=None):
@@ -236,3 +239,74 @@ def test_answers_past_their_time_leave_the_cache(monkeypatch):
         quota._get("/api/v1/query_range", {"query": "up", "end": i}, lambda url: {"status": "success"})
         clock[0] += quota.TTL_S
     assert len(quota._cache) == 1
+
+
+# ---- a second Prometheus (task 3468) ----
+class TwoCopies:
+    """Two addresses; *down* maps an address to the error it raises."""
+
+    def __init__(self, down=None):
+        self.down, self.asked = down or {}, []
+
+    def __call__(self, url):
+        host = urlparse(url).netloc
+        self.asked.append(host)
+        if host in self.down:
+            raise self.down[host]
+        return {"status": "success", "from": host}
+
+
+@pytest.fixture
+def two(monkeypatch):
+    monkeypatch.setenv("TASKDESK_PROMETHEUS_URL", "http://first:9090/")
+    monkeypatch.setenv("TASKDESK_PROMETHEUS_FALLBACK_URL", "http://second:9090")
+    clock = [1000.0]
+    monkeypatch.setattr(quota.time, "monotonic", lambda: clock[0])
+    return clock
+
+
+def ask(fetch, n):
+    return quota._get("/api/v1/query", {"query": f"m{n}"}, fetch)["from"]
+
+
+def http_error(code):
+    return HTTPError("http://x", code, "no", None, None)
+
+
+def test_the_second_copy_is_not_asked_while_the_first_answers(two):
+    f = TwoCopies()
+    assert [ask(f, 1), ask(f, 2)] == ["first:9090"] * 2
+    assert f.asked == ["first:9090"] * 2
+
+
+@pytest.mark.parametrize("error", [ConnectionRefusedError(), TimeoutError(), URLError("no route"), http_error(503)])
+def test_the_second_copy_answers_while_the_first_does_not(two, error):
+    f = TwoCopies({"first:9090": error})
+    assert [ask(f, n) for n in range(5)] == ["second:9090"] * 5
+    assert f.asked.count("first:9090") == 1  # one wait, not one per query
+    two[0] += quota.TTL_S
+    f.down.clear()
+    assert ask(f, 9) == "first:9090"  # back to the first once it answers
+
+
+def test_a_refused_query_is_not_sent_to_the_second_copy(two):
+    f = TwoCopies({"first:9090": http_error(400)})
+    with pytest.raises(HTTPError):
+        ask(f, 1)
+    assert f.asked == ["first:9090"]
+
+
+def test_both_copies_down_raises_and_either_may_come_back(two):
+    f = TwoCopies({"first:9090": OSError("down"), "second:9090": OSError("down")})
+    with pytest.raises(OSError, match="down"):
+        ask(f, 1)
+    del f.down["second:9090"]
+    assert ask(f, 1) == "second:9090"
+
+
+def test_without_a_second_address_the_error_reaches_the_caller(two, monkeypatch):
+    monkeypatch.delenv("TASKDESK_PROMETHEUS_FALLBACK_URL")
+    f = TwoCopies({"first:9090": OSError("down")})
+    with pytest.raises(OSError, match="down"):
+        ask(f, 1)
+    assert f.asked == ["first:9090"]

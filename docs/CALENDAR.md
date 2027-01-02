@@ -90,7 +90,8 @@ Sources: Hermes cron via croniter (or the job's `every Nm` / `once at` form), sy
 human `schedule` text. Past runs use `last_run_at` / `last_status` only (no run history in the first build).
 
 ### Quota resets (task 1563, `taskdesk/quota.py`)
-Read from Prometheus (`TASKDESK_PROMETHEUS_URL`, default `http://localhost:9090`), cached 60 s, 2 s timeout:
+Read from Prometheus (`TASKDESK_PROMETHEUS_URL`, default `http://localhost:9090`; while it does not answer,
+`TASKDESK_PROMETHEUS_FALLBACK_URL` if set), cached 60 s, 2 s timeout:
 
 | Metric | Labels | Meaning |
 | --- | --- | --- |

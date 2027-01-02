@@ -7,6 +7,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -23,6 +24,7 @@ WINDOWS = {"5h": "5h", "five_hour": "5h", "7d": "weekly", "weekly": "weekly"}
 NO_TEST = 'test=""'
 
 _cache: dict[str, tuple[float, dict]] = {}
+_down: dict[str, float] = {}  # Prometheus address: when it last did not answer
 
 
 def no_test(selector: str) -> str:
@@ -32,16 +34,41 @@ def no_test(selector: str) -> str:
     return f"{selector}{{{NO_TEST}}}"
 
 
+def _read(url: str) -> dict:
+    with urlopen(url, timeout=TIMEOUT_S) as resp:  # noqa: S310 - fixed LAN URL from settings
+        return json.loads(resp.read())
+
+
+def _ask(query: str, fetch) -> dict:
+    """The answer of the first Prometheus that gives one: prometheus_url, then prometheus_fallback_url.
+
+    An address that did not answer is asked last for TTL_S, so a page with many queries waits for it once. A refused
+    query (4xx) is an answer: the second copy would refuse it too."""
+    s = get_settings()
+    bases = list(dict.fromkeys(u.rstrip("/") for u in (s.prometheus_url, s.prometheus_fallback_url) if u.strip()))
+    now = time.monotonic()
+    bases.sort(key=lambda b: b in _down and now - _down[b] < TTL_S)  # stable: the first stays first while it answers
+    for i, base in enumerate(bases):
+        try:
+            body = (fetch or _read)(base + query)
+        except OSError as e:  # refused, unreachable, timed out, or an HTTP error
+            if isinstance(e, HTTPError) and e.code < 500:
+                raise
+            _down[base] = time.monotonic()
+            if i == len(bases) - 1:
+                raise
+        else:
+            _down.pop(base, None)
+            return body
+    raise ValueError("prometheus: no address set")
+
+
 def _get(path: str, params: dict, fetch=None) -> dict:
-    url = f"{get_settings().prometheus_url.rstrip('/')}{path}?{urlencode(params)}"
+    url = f"{path}?{urlencode(params)}"
     hit = _cache.get(url)
     if hit and time.monotonic() - hit[0] < TTL_S:
         return hit[1]
-    if fetch is not None:
-        body = fetch(url)
-    else:
-        with urlopen(url, timeout=TIMEOUT_S) as resp:  # noqa: S310 - fixed LAN URL from settings
-            body = json.loads(resp.read())
+    body = _ask(url, fetch)
     if body.get("status") != "success":
         raise ValueError(f"prometheus: {body.get('error', 'bad response')}")
     now = time.monotonic()

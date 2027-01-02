@@ -58,6 +58,9 @@ class Settings:
     prometheus_url: str = field(
         default_factory=lambda: os.environ.get(
             "TASKDESK_PROMETHEUS_URL", "http://localhost:9090"))
+    # Task 3468: a second Prometheus with the same metrics, asked while the first does not answer. Empty: none.
+    prometheus_fallback_url: str = field(
+        default_factory=lambda: os.environ.get("TASKDESK_PROMETHEUS_FALLBACK_URL", ""))
     # Task 1016: an interactive task in progress with no activity for this many hours gets a "quiet" badge.
     quiet_hours: float = field(default_factory=lambda: _hours("TASKDESK_QUIET_HOURS", 2.0))
     # Task 991: uploaded review files, content-addressed (<sha[:2]>/<sha>), created mode 700.
