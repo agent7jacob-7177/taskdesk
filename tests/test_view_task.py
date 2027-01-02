@@ -289,6 +289,24 @@ def test_parent_and_children(client, data):
     assert f'id="parent-{epic}"' not in panel(client, epic)
 
 
+def test_parent_heading_uses_epic_or_plain(client, data, db):
+    """Council members hang under a plain task (kind 'task'); children of an epic show 'Parent epic'."""
+    # Council member: parent is a plain task
+    epic = make(data, "The epic", kind="epic")
+    child = make(data, "A child", parent_id=epic)
+    child_page = panel(client, child)
+    child_parent = section(child_page, f"parent-{child}")
+    assert "<h4>Parent epic</h4>" in child_parent
+
+    # Council member: parent is a plain task
+    member_parent = make(data, "Council parent", kind="task")
+    member = make(data, "Council member", parent_id=member_parent)
+    member_page = panel(client, member)
+    member_parent_section = section(member_page, f"parent-{member}")
+    assert "<h4>Parent</h4>" in member_parent_section
+    assert "Parent epic" not in member_parent_section
+
+
 # -- history -----------------------------------------------------------------------------------
 
 EVENTS = [

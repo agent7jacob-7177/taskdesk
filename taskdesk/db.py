@@ -587,7 +587,7 @@ class Database:
                 "SELECT d.id, d.title, d.state FROM agent_task_deps x JOIN agent_task_dash d ON d.id = x.task_id"
                 " WHERE x.depends_on = %s ORDER BY d.id", (task_id,)).fetchall()
             row["parent"] = conn.execute(
-                "SELECT id, title FROM agent_tasks WHERE id = %s", (row["parent_id"],)).fetchone()
+                "SELECT id, title, kind FROM agent_tasks WHERE id = %s", (row["parent_id"],)).fetchone()
             row["children"] = conn.execute(
                 "SELECT d.id, d.title, d.state FROM agent_tasks t JOIN agent_task_dash d ON d.id = t.id"
                 " WHERE t.parent_id = %s ORDER BY d.id", (task_id,)).fetchall()

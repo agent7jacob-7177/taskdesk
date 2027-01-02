@@ -206,7 +206,7 @@ def test_task_returns_row_and_relations(data, db):
     assert datetime.fromisoformat(task["updated_at"]) == row(db, task_id)["updated_at"]
     assert task["waits_on"] == [{"id": dep, "title": "dep", "state": "todo"}]
     assert task["blocks"] == [{"id": blocked, "title": "later", "state": "waiting"}]
-    assert task["parent"] == {"id": parent, "title": "parent"}
+    assert task["parent"] == {"id": parent, "title": "parent", "kind": "epic"}
     assert task["children"] == [{"id": child, "title": "child", "state": "todo"}]
     assert [e["kind"] for e in task["events"]] == ["held", "created"]
     assert set(task["events"][0]) == {"at", "actor", "kind", "detail"}
